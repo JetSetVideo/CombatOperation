@@ -3,18 +3,22 @@
 use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
+pub mod animation;
 pub mod ballistics;
+pub mod bots;
 pub mod camera;
 pub mod combat;
+pub mod destruction;
+pub mod fx;
 pub mod hud;
 pub mod input;
+pub mod mission;
+pub mod net;
 pub mod player;
 pub mod render;
 pub mod rig;
-pub mod bots;
+pub mod settings;
 pub mod world;
-pub mod destruction;
-pub mod net;
 
 pub struct GamePlugins;
 
@@ -23,7 +27,9 @@ impl PluginGroup for GamePlugins {
         PluginGroupBuilder::start::<Self>()
             .add(world::WorldPlugin)
             .add(input::InputPlugin)
+            .add(settings::SettingsPlugin)
             .add(player::PlayerPlugin)
+            .add(animation::AnimationPlugin)
             .add(rig::RigPlugin)
             .add(bots::BotsPlugin)
             .add(combat::CombatPlugin)
@@ -31,7 +37,9 @@ impl PluginGroup for GamePlugins {
             .add(destruction::DestructionPlugin)
             .add(camera::CameraPlugin)
             .add(render::RenderPlugin)
+            .add(fx::FxPlugin)
             .add(hud::HudPlugin)
+            .add(mission::MissionPlugin)
             .add(net::NetPlugin)
     }
 }

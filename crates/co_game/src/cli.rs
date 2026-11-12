@@ -11,6 +11,8 @@ pub struct Args {
     /// Directory for screenshots + metrics.jsonl (harness only).
     pub shots: Option<String>,
     pub duration: f32,
+    /// Set when `--duration` was given explicitly: wins over the scenario file.
+    pub duration_override: Option<f32>,
     pub shot_every: f32,
     pub layout: String,
     pub vsync: bool,
@@ -31,6 +33,7 @@ impl Default for Args {
             scenario: None,
             shots: None,
             duration: 12.0,
+            duration_override: None,
             shot_every: 2.0,
             layout: "auto".into(),
             vsync: false,
@@ -58,7 +61,10 @@ impl Args {
                 "--mission" => a.mission = next(&mut i).parse().unwrap_or(0),
                 "--scenario" => a.scenario = Some(next(&mut i)),
                 "--shots" => a.shots = Some(next(&mut i)),
-                "--duration" => a.duration = next(&mut i).parse().unwrap_or(12.0),
+                "--duration" => {
+                    a.duration = next(&mut i).parse().unwrap_or(12.0);
+                    a.duration_override = Some(a.duration);
+                }
                 "--shot-every" => a.shot_every = next(&mut i).parse().unwrap_or(2.0),
                 "--layout" => a.layout = next(&mut i),
                 "--vsync" => a.vsync = true,

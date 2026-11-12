@@ -10,7 +10,7 @@ pub struct RigPlugin;
 
 impl Plugin for RigPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (build_rigs, pose_rigs).chain().in_set(CoSet::Animation));
+        app.add_systems(Update, (build_rigs, pose_rigs).chain().in_set(CoSet::Rig));
     }
 }
 

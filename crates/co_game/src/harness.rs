@@ -51,9 +51,20 @@ pub struct Key {
     pub thermal: bool,
     #[serde(default)]
     pub aim_at: Option<String>,
+    /// Scripted camera: {"pos":[x,y,z], "look_at":[x,y,z], "fov": 60}. Holds until a key without it.
+    #[serde(default)]
+    pub cam: Option<CamKey>,
     /// Free text label written into metrics (what this segment exercises).
     #[serde(default)]
     pub label: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct CamKey {
+    pub pos: [f32; 3],
+    pub look_at: [f32; 3],
+    #[serde(default)]
+    pub fov: Option<f32>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -161,6 +172,7 @@ fn script_intent(
     time: Res<Time>,
     real: Res<Time<Real>>,
     mut intent: ResMut<PlayerIntent>,
+    mut cam_override: ResMut<CameraOverride>,
     player: Query<(&AimState, &GlobalTransform), With<Player>>,
     cam: Query<&GlobalTransform, With<MainCamera>>,
     bots: Query<(&HitboxSet, &Health, &GlobalTransform), With<Bot>>,
@@ -225,6 +237,7 @@ fn script_intent(
         }
     }
     *intent = it;
+    cam_override.0 = k.cam.as_ref().map(|c| CameraShot { pos: Vec3::from(c.pos), look_at: Vec3::from(c.look_at), fov_deg: c.fov.unwrap_or(60.0) });
     h.prev_held = k;
 }
 
@@ -252,7 +265,7 @@ fn record_and_capture(
     h.frame_ms.push(dt_ms);
     h.window_ms.push(dt_ms);
     h.t += time.delta_secs();
-    let duration = h.scenario.duration.unwrap_or(args.duration);
+    let duration = args.duration_override.or(h.scenario.duration).unwrap_or(args.duration);
     let every = h.scenario.shot_every.unwrap_or(args.shot_every);
 
     if let Some(at) = h.exit_at {

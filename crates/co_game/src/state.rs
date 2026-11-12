@@ -21,8 +21,10 @@ pub enum CoSet {
     Script,
     /// Character controller, stance, kinematics. (MOTION lane)
     Movement,
-    /// Skeleton pose, foot IK, hit box placement, ragdoll. (BODY + MOTION lanes)
+    /// Procedural pose generation -> `PoseC`. (MOTION lane)
     Animation,
+    /// Mesh placement + hit boxes from `PoseC`, secondary motion. (BODY lane)
+    Rig,
     /// AI perception + decisions. (AI lane)
     Ai,
     /// Weapons, reticle, switching, firing. (COMBAT lane)
@@ -353,6 +355,110 @@ impl Default for LevelInfo {
 #[derive(Component)]
 pub struct MainCamera;
 
+/// This frame's skeleton pose (character-local). Writer: MOTION lane in
+/// `CoSet::Animation`. Reader: BODY lane (rig meshes + hit boxes) in `CoSet::Rig`.
+/// `ragdoll = true` means the joints are WORLD-space ragdoll particles.
+#[derive(Component, Clone, Debug, Default)]
+pub struct PoseC {
+    pub pose: co_body::Pose,
+    pub ragdoll: bool,
+}
+
+/// Silhouette of an actor. Writer: spawners (from `NeedsRig`); readers: BODY, MOTION.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct ProportionsC(pub co_body::Proportions);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum AlertState {
+    #[default]
+    Unaware,
+    Suspicious,
+    Searching,
+    Alerted,
+    Combat,
+}
+
+/// A bot's perception of the player. Writer: AI lane. Readers: HUD (radar,
+/// detection meter), MISSIONS (stealth objective), CAMERA.
+#[derive(Component, Clone, Debug, Default)]
+pub struct Awareness {
+    /// 0..1 how close to full detection.
+    pub level: f32,
+    pub state: AlertState,
+    pub last_known: Option<Vec3>,
+    /// Which sense raised it last: "sight", "hearing", "corpse", "alarm".
+    pub cause: String,
+}
+
+/// Runtime state of an interactive level object (spawned by WORLD from
+/// `co_world::InteractiveDef`). Writers: DESTRUCTION (damage, explosions,
+/// power), MISSIONS (doors/documents via interact). Readers: AI, RENDER, HUD.
+#[derive(Component, Clone, Debug)]
+pub struct InteractiveC {
+    pub id: u32,
+    pub kind: co_world::InteractiveKind,
+    pub on: bool,
+    pub hp: f32,
+    pub links: Vec<u32>,
+}
+
+/// Light sources the sim reasons about (stealth light level, eye adaptation).
+/// Writer: WORLD at load; DESTRUCTION/MISSIONS flip `on`.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct WorldLights {
+    /// (position, intensity 0..1 normalised, range m, on, powered_by)
+    pub lights: Vec<(Vec3, f32, f32, bool, Option<u32>)>,
+    /// 0..1 sky/sun/moon contribution in the open.
+    pub sky: f32,
+}
+
+/// Mission progress. Writer: MISSIONS lane. Readers: HUD, harness.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct MissionStatus {
+    /// (id, label, done, optional)
+    pub objectives: Vec<(u32, String, bool, bool)>,
+    pub in_end_zone: bool,
+    pub alarm_raised: bool,
+    pub shots_fired: u32,
+    pub shots_hit: u32,
+    pub headshots: u32,
+    pub style_points: u32,
+    pub score: u32,
+    pub finished: bool,
+    /// Briefing screen is up (sim paused for the player).
+    pub briefing_open: bool,
+}
+
+/// Comic palette of the running level. Writer: WORLD at load. Readers: RENDER, FXHUD.
+#[derive(Resource, Clone, Debug)]
+pub struct Palette {
+    pub paper: Color,
+    pub ink: Color,
+    pub accents: [Color; 3],
+}
+
+impl Default for Palette {
+    fn default() -> Self {
+        Self {
+            paper: Color::srgb(0.95, 0.92, 0.84),
+            ink: Color::srgb(0.08, 0.07, 0.10),
+            accents: [Color::srgb(0.85, 0.15, 0.10), Color::srgb(0.98, 0.80, 0.20), Color::srgb(0.15, 0.35, 0.65)],
+        }
+    }
+}
+
+/// Scripted camera (map overviews, art shots). Writer: harness (`"cam"` key).
+/// Reader: CAMERA lane — when Some, the gameplay rig is bypassed.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct CameraOverride(pub Option<CameraShot>);
+
+#[derive(Clone, Debug)]
+pub struct CameraShot {
+    pub pos: Vec3,
+    pub look_at: Vec3,
+    pub fov_deg: f32,
+}
+
 /// Where actors spawn. Writer: WORLD lane at level load. Readers: PLAYER, BOTS.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct SpawnPoints {
@@ -387,6 +493,10 @@ impl Plugin for StatePlugin {
             .init_resource::<WorldSolids>()
             .init_resource::<CameraFx>()
             .init_resource::<Telemetry>()
+            .init_resource::<WorldLights>()
+            .init_resource::<Palette>()
+            .init_resource::<CameraOverride>()
+            .init_resource::<MissionStatus>()
             .configure_sets(
                 Update,
                 (
@@ -394,6 +504,7 @@ impl Plugin for StatePlugin {
                     CoSet::Script,
                     CoSet::Movement,
                     CoSet::Animation,
+                    CoSet::Rig,
                     CoSet::Ai,
                     CoSet::Combat,
                     CoSet::Ballistics,

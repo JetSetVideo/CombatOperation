@@ -52,10 +52,18 @@ fn follow(
     time: Res<Time>,
     solids: Res<WorldSolids>,
     fx: Res<CameraFx>,
+    over: Res<CameraOverride>,
     player: Query<(&Transform, &AimState, &Kinematics), (With<Player>, Without<MainCamera>)>,
     mut cam: Query<(&mut Transform, &mut Projection, &mut CamRig), With<MainCamera>>,
 ) {
     let dt = time.delta_secs();
+    if let (Some(shot), Ok((mut ctf, mut proj, _))) = (&over.0, cam.single_mut()) {
+        *ctf = Transform::from_translation(shot.pos).looking_at(shot.look_at, Vec3::Y);
+        if let Projection::Perspective(p) = proj.as_mut() {
+            p.fov = shot.fov_deg.to_radians();
+        }
+        return;
+    }
     let (Ok((ptf, aim, k)), Ok((mut ctf, mut proj, mut rig))) = (player.single(), cam.single_mut()) else { return };
     rig.t += dt;
     let crouch_t = if k.stance == Stance::Crouch { 1.0 } else { 0.0 };
