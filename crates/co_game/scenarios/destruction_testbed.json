@@ -1,0 +1,18 @@
+{
+  "duration": 22,
+  "night": true,
+  "shots_at": [1.0, 3.0, 4.2, 4.6, 5.5, 8.0, 12.0, 16.0, 21.5],
+  "keys": [
+    {"t": 0.0, "slot": 2, "label": "test bed at night: barrel 6 m ahead, shed right, lamps lit"},
+    {"t": 1.0, "label": "level aim on the barrel (on a crate, 0.7..1.6 m)"},
+    {"t": 2.6, "fire": true, "aim": true, "label": "shoot the barrel"},
+    {"t": 3.1, "fire": false, "aim": true, "label": "punctured -> fuse -> blast cuts cable A, shed ignites"},
+    {"t": 6.0, "label": "lamp A dark, lamp B lit, fire spreading (gameplay cam)"},
+    {"t": 10.0, "label": "wide shot of the burning shed (cam override)",
+     "cam": {"pos": [7.5, 3.2, 21.0], "look_at": [1.5, 1.0, 13.5], "fov": 60}},
+    {"t": 14.0, "label": "fire spreads along the shed",
+     "cam": {"pos": [7.5, 3.2, 21.0], "look_at": [1.5, 1.0, 13.5], "fov": 60}},
+    {"t": 18.0, "label": "late fire",
+     "cam": {"pos": [-2.0, 2.5, 20.0], "look_at": [1.5, 1.0, 13.5], "fov": 60}}
+  ]
+}

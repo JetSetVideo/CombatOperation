@@ -1,0 +1,13 @@
+{
+  "duration": 12,
+  "shots_at": [1.0, 2.5, 4.0, 6.5, 8.5, 10.0, 11.8],
+  "keys": [
+    {"t": 0.0, "slot": 2, "look": [-0.15, 0.0], "label": "draw rifle, turn left toward the wood crate stack (-3.5,1.5,12)"},
+    {"t": 1.2, "fire": true, "aim": true, "look": [-0.12, 0.0], "label": "rifle sweep across the crates"},
+    {"t": 4.2, "fire": false, "reload": true, "look": [0.12, 0.0], "label": "reload, swing back"},
+    {"t": 6.7, "fire": true, "aim": true, "look": [-0.12, -0.02], "label": "second sweep over the crates"},
+    {"t": 9.2, "fire": false, "label": "splinters settle"},
+    {"t": 10.5, "label": "close-up of the crates (cam override)",
+     "cam": {"pos": [-1.0, 2.0, 15.5], "look_at": [-3.5, 0.8, 12.0], "fov": 50}}
+  ]
+}

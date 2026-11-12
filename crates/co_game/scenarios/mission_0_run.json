@@ -1,0 +1,476 @@
+{
+ "duration": 111.8,
+ "shot_every": 8.0,
+ "shots_at": [
+  109.8,
+  111.3
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "label": "m0 briefing (auto-close 2 s)"
+  },
+  {
+   "t": 2.6,
+   "look": [
+    0.1315,
+    0.0
+   ],
+   "label": "turn to wp1"
+  },
+  {
+   "t": 3.0,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp1 [0.2, 0.0, 18.2]",
+   "sneak": true
+  },
+  {
+   "t": 6.01,
+   "look": [
+    -0.1315,
+    0.0
+   ],
+   "label": "turn to wp2"
+  },
+  {
+   "t": 6.41,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp2 [0.2, 0.0, 14.2]",
+   "sneak": true
+  },
+  {
+   "t": 9.571,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp3 [0.2, 0.0, 10.2]",
+   "sneak": true
+  },
+  {
+   "t": 12.731,
+   "look": [
+    -0.8417,
+    0.0
+   ],
+   "label": "turn to wp4"
+  },
+  {
+   "t": 13.131,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp4 [-1.2, 0.0, 6.2]",
+   "sneak": true
+  },
+  {
+   "t": 16.477,
+   "look": [
+    0.8417,
+    0.0
+   ],
+   "label": "turn to wp5"
+  },
+  {
+   "t": 16.877,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp5 [-1.2, 0.0, 2.2]",
+   "sneak": true
+  },
+  {
+   "t": 20.037,
+   "look": [
+    -1.6321,
+    0.0
+   ],
+   "label": "turn to wp6"
+  },
+  {
+   "t": 20.437,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp6 [-3.8, 0.0, -1.2]",
+   "sneak": true
+  },
+  {
+   "t": 23.815,
+   "look": [
+    0.1621,
+    0.0
+   ],
+   "label": "turn to wp7"
+  },
+  {
+   "t": 24.215,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp7 [-6.2, 0.0, -4.8]",
+   "sneak": true
+  },
+  {
+   "t": 27.629,
+   "look": [
+    0.5187,
+    0.0
+   ],
+   "label": "turn to wp8"
+  },
+  {
+   "t": 28.029,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp8 [-7.8, 0.0, -8.8]",
+   "sneak": true
+  },
+  {
+   "t": 31.429,
+   "look": [
+    0.1096,
+    0.0
+   ],
+   "label": "turn to wp9"
+  },
+  {
+   "t": 31.829,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp9 [-9.2, 0.0, -12.8]",
+   "sneak": true
+  },
+  {
+   "t": 35.174,
+   "look": [
+    0.8417,
+    0.0
+   ],
+   "label": "turn to wp10"
+  },
+  {
+   "t": 35.574,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp10 [-9.2, 0.0, -16.8]",
+   "sneak": true
+  },
+  {
+   "t": 38.735,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp11 [-9.2, 0.0, -20.8]",
+   "sneak": true
+  },
+  {
+   "t": 41.896,
+   "look": [
+    -3.3145,
+    0.0
+   ],
+   "label": "turn to wp12"
+  },
+  {
+   "t": 42.296,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp12 [-13.2, 0.0, -21.8]",
+   "sneak": true
+  },
+  {
+   "t": 45.552,
+   "label": "search at wp12"
+  },
+  {
+   "t": 47.752,
+   "look": [
+    7.2415,
+    0.0
+   ],
+   "label": "turn to wp13"
+  },
+  {
+   "t": 48.152,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp13 [-9.2, 0.0, -21.8]",
+   "sneak": true
+  },
+  {
+   "t": 51.313,
+   "look": [
+    -0.2492,
+    0.0
+   ],
+   "label": "turn to wp14"
+  },
+  {
+   "t": 51.713,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp14 [-5.2, 0.0, -22.2]",
+   "sneak": true
+  },
+  {
+   "t": 54.889,
+   "look": [
+    0.2492,
+    0.0
+   ],
+   "label": "turn to wp15"
+  },
+  {
+   "t": 55.289,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp15 [-1.2, 0.0, -22.2]",
+   "sneak": true
+  },
+  {
+   "t": 58.45,
+   "look": [
+    -0.9513,
+    0.0
+   ],
+   "label": "turn to wp16"
+  },
+  {
+   "t": 58.85,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp16 [2.8, 0.0, -23.8]",
+   "sneak": true
+  },
+  {
+   "t": 62.249,
+   "look": [
+    0.9513,
+    0.0
+   ],
+   "label": "turn to wp17"
+  },
+  {
+   "t": 62.649,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp17 [6.8, 0.5, -23.8]",
+   "sneak": true
+  },
+  {
+   "t": 65.81,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp18 [10.8, 2.0, -23.8]",
+   "sneak": true
+  },
+  {
+   "t": 68.971,
+   "look": [
+    -5.397,
+    0.0
+   ],
+   "label": "turn to wp19"
+  },
+  {
+   "t": 69.371,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp19 [8.8, 0.0, -26.8]",
+   "sneak": true
+  },
+  {
+   "t": 72.226,
+   "look": [
+    -0.4935,
+    0.0
+   ],
+   "label": "turn to wp20"
+  },
+  {
+   "t": 72.626,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp20 [5.8, 0.0, -29.8]",
+   "sneak": true
+  },
+  {
+   "t": 75.975,
+   "look": [
+    1.0122,
+    0.0
+   ],
+   "label": "turn to wp21"
+  },
+  {
+   "t": 76.375,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp21 [4.2, 0.0, -33.8]",
+   "sneak": true
+  },
+  {
+   "t": 79.774,
+   "look": [
+    0.9513,
+    0.0
+   ],
+   "label": "turn to wp22"
+  },
+  {
+   "t": 80.174,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp22 [4.2, 0.0, -37.8]",
+   "sneak": true
+  },
+  {
+   "t": 83.335,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp23 [4.2, 2.4, -41.2]",
+   "sneak": true
+  },
+  {
+   "t": 86.031,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp24 [4.2, 5.7, -43.8]",
+   "sneak": true
+  },
+  {
+   "t": 88.106,
+   "look": [
+    7.854,
+    0.0
+   ],
+   "label": "turn to wp25"
+  },
+  {
+   "t": 88.506,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp25 [4.2, 2.4, -40.8]",
+   "sneak": true
+  },
+  {
+   "t": 90.892,
+   "look": [
+    6.384,
+    0.0
+   ],
+   "label": "turn to wp26"
+  },
+  {
+   "t": 91.292,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp26 [2.2, 0.0, -43.8]",
+   "sneak": true
+  },
+  {
+   "t": 94.147,
+   "look": [
+    0.6283,
+    0.0
+   ],
+   "label": "turn to wp27"
+  },
+  {
+   "t": 94.547,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp27 [0.8, 0.0, -47.8]",
+   "sneak": true
+  },
+  {
+   "t": 97.892,
+   "look": [
+    0.8417,
+    0.0
+   ],
+   "label": "turn to wp28"
+  },
+  {
+   "t": 98.292,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp28 [0.8, 0.0, -51.8]",
+   "sneak": true
+  },
+  {
+   "t": 101.453,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp29 [0.8, 0.0, -55.8]",
+   "sneak": true
+  },
+  {
+   "t": 104.614,
+   "move": [
+    0,
+    1
+   ],
+   "label": "sneak to wp30 [0.8, 0.0, -59.8]",
+   "sneak": true
+  },
+  {
+   "t": 107.774,
+   "label": "arrived: end zone / debrief"
+  }
+ ]
+}

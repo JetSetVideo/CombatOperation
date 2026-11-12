@@ -1,0 +1,10 @@
+{
+  "duration": 8,
+  "shot_every": 0,
+  "night": true,
+  "shots_at": [2.5, 3.05, 3.25, 3.5, 3.9, 4.5, 5.5, 7.5],
+  "keys": [
+    {"t": 0.0, "cam": {"pos": [-1.0, 1.8, -27.0], "look_at": [-3.0, 0.8, -36.0], "fov": 55}, "label": "night, before flash (run with CO_RENDER_TEST_FLASH=1)"},
+    {"t": 3.0, "cam": {"pos": [-1.0, 1.8, -27.0], "look_at": [-3.0, 0.8, -36.0], "fov": 55}, "label": "flash: negative -> white page + inverted ink -> slow dark re-adaptation"}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "duration": 14,
+  "shot_every": 0,
+  "night": true,
+  "shots_at": [1.0, 2.8, 4.0, 4.6, 5.4, 6.5, 8.0, 8.6, 9.4, 10.5, 12.0, 13.5],
+  "keys": [
+    {"t": 0.0, "cam": {"pos": [30.0, 2.0, 30.0], "look_at": [0.0, 2.0, -10.0], "fov": 60}, "label": "dark field, eye night-adapted"},
+    {"t": 3.5, "cam": {"pos": [9.0, 2.0, -7.5], "look_at": [6.0, 1.5, -12.0], "fov": 60}, "label": "step into lamp pool: light adaptation (fast)"},
+    {"t": 7.5, "cam": {"pos": [30.0, 2.0, 30.0], "look_at": [0.0, 2.0, -10.0], "fov": 60}, "label": "back to dark: dark adaptation (slow)"},
+    {"t": 11.0, "cam": {"pos": [-4.0, 2.2, -10.5], "look_at": [-14.0, 2.0, -20.0], "fov": 55}, "label": "house lamp: volumetric shafts"},
+    {"t": 13.0, "label": "tps night"}
+  ]
+}

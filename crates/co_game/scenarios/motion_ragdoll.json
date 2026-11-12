@@ -1,0 +1,101 @@
+{
+ "duration": 11.0,
+ "shot_every": 100,
+ "shots_at": [
+  3.2,
+  3.5,
+  3.8,
+  4.1,
+  4.5,
+  5.0,
+  5.5,
+  6.2,
+  8.0,
+  10.0
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "slot": 2,
+   "label": "idle, draw rifle"
+  },
+  {
+   "t": 2.3,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "cam": {
+    "pos": [
+     0.42,
+     1.63,
+     23.25
+    ],
+    "look_at": [
+     2.6,
+     0.7,
+     -12.0
+    ],
+    "fov": 15
+   },
+   "label": "aim nearest bot chest (telephoto from the shooter's eye)"
+  },
+  {
+   "t": 2.8,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_chest",
+   "cam": {
+    "pos": [
+     0.42,
+     1.63,
+     23.25
+    ],
+    "look_at": [
+     2.6,
+     0.7,
+     -12.0
+    ],
+    "fov": 15
+   },
+   "label": "fire"
+  },
+  {
+   "t": 6.0,
+   "slot": 2,
+   "aim": true,
+   "cam": {
+    "pos": [
+     0.42,
+     1.63,
+     23.25
+    ],
+    "look_at": [
+     2.6,
+     0.7,
+     -12.0
+    ],
+    "fov": 15
+   },
+   "label": "cease fire, watch the body"
+  },
+  {
+   "t": 7.0,
+   "slot": 2,
+   "cam": {
+    "pos": [
+     8.0,
+     9.5,
+     -3.5
+    ],
+    "look_at": [
+     2.0,
+     0.0,
+     -11.5
+    ],
+    "fov": 62
+   },
+   "label": "wide overhead 3/4 view of the resting body"
+  }
+ ]
+}

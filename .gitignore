@@ -1,5 +1,6 @@
 /target
 /target-*
 /artifacts/shots/
+/artifacts/missions/**/*.png
 *.log
 .DS_Store

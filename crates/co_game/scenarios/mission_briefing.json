@@ -1,0 +1,2 @@
+{ "duration": 3.5, "shot_every": 0, "shots_at": [1.5, 3.0],
+  "keys": [ {"t": 0, "label": "briefing dossier (stays open: scenario name starts with mission_briefing)"} ] }

@@ -1,0 +1,15 @@
+{
+  "duration": 28.6,
+  "shot_every": 3,
+  "shots_at": [14.0, 22.5, 26.0, 28.3],
+  "keys": [
+    {"t": 0.0, "move": [0, 1], "label": "run to the concrete wall while the patrol faces east (out of its view, out of earshot)"},
+    {"t": 4.3, "crouch": true, "move": [0, 0], "label": "crouch: low silhouette"},
+    {"t": 4.6, "move": [0, 1], "label": "crouch-sneak north through the wall gap to the plywood fence"},
+    {"t": 13.2, "move": [-1, 0], "label": "sneak west along the fence (fence hides the crouched player)"},
+    {"t": 14.8, "move": [0, 0], "label": "hide behind the fence while the patrol walks west"},
+    {"t": 23.6, "move": [-1, 0], "label": "patrol turned east: slip round the fence end"},
+    {"t": 24.5, "move": [0.45, 0.9], "label": "sneak in behind its back"},
+    {"t": 27.2, "move": [0.45, 0.9], "cam": {"pos": [-9.0, 11.0, 0.0], "look_at": [1.5, 0.0, -10.5], "fov": 62}, "label": "overhead: player right behind the unaware patrol"}
+  ]
+}

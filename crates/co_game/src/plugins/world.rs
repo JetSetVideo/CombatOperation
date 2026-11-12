@@ -1,19 +1,32 @@
-//! WORLD lane. Level construction: geometry, materials, lights, zones, spawns.
-//! Wave 0: the "Proving Ground" test range used by every scenario until the
-//! ten missions from `co_world` land.
+//! WORLD lane (MAPS). Level construction from `co_world::maps::level(args.mission)`
+//! (fallback: level 0, the Proving Ground): solids (render mesh + `WorldSolids`
+//! collider), interactives (`InteractiveC` + mesh), lamps (point/spot, few shadow
+//! casters), sun/ambient/fog/sky from the level's time of day + weather, `Palette`,
+//! `LevelInfo`, `SpawnPoints`, `WorldLights`.
+//! Meshes are cached per size and materials per (material, colour): ~400 solids
+//! cost a few dozen material assets. Materials are SHARED — clone before mutating.
 use crate::cli::Args;
 use crate::state::*;
-use bevy::pbr::CascadeShadowConfigBuilder;
+use bevy::pbr::{CascadeShadowConfigBuilder, DistanceFog, FogFalloff};
 use bevy::prelude::*;
 use co_core::{Aabb, MaterialId};
+use co_world::{InteractiveKind, LevelDef, TimeOfDay, CANON};
+use std::collections::HashMap;
 
 pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<SpawnPoints>().init_resource::<LevelInfo>().add_systems(PreStartup, build_level).add_systems(Update, tick_level.in_set(CoSet::Movement));
+        app.init_resource::<SpawnPoints>()
+            .init_resource::<LevelInfo>()
+            .add_systems(PreStartup, build_level)
+            .add_systems(Update, (tick_level, apply_fog).in_set(CoSet::Movement));
     }
 }
+
+/// The running level definition (read-only after load). Writer: WORLD.
+#[derive(Resource, Clone, Debug)]
+pub struct CurrentLevel(pub LevelDef);
 
 /// Comic "clear line" flat colours per material.
 pub fn material_color(m: MaterialId) -> Color {
@@ -35,6 +48,17 @@ pub fn material_color(m: MaterialId) -> Color {
     }
 }
 
+fn pbr(m: MaterialId, color: Color) -> StandardMaterial {
+    let alpha = color.alpha() < 0.99;
+    StandardMaterial {
+        base_color: color,
+        perceptual_roughness: if matches!(m, MaterialId::Steel | MaterialId::Glass) { 0.35 } else { 0.9 },
+        metallic: if matches!(m, MaterialId::Steel | MaterialId::SheetMetal) { 0.6 } else { 0.0 },
+        alpha_mode: if alpha { AlphaMode::Blend } else { AlphaMode::Opaque },
+        ..default()
+    }
+}
+
 pub struct Builder<'a, 'w, 's> {
     pub commands: &'a mut Commands<'w, 's>,
     pub meshes: &'a mut Assets<Mesh>,
@@ -43,27 +67,70 @@ pub struct Builder<'a, 'w, 's> {
 }
 
 impl Builder<'_, '_, '_> {
-    /// Axis-aligned solid block: render mesh + ballistic/LOS collider.
+    /// Axis-aligned solid block: render mesh + ballistic/LOS collider (kept for other lanes' props).
+    #[allow(dead_code)]
     pub fn block(&mut self, center: Vec3, size: Vec3, m: MaterialId) -> Entity {
-        let color = material_color(m);
-        let alpha = color.alpha() < 0.99;
-        let mat = self.mats.add(StandardMaterial {
-            base_color: color,
-            perceptual_roughness: if matches!(m, MaterialId::Steel | MaterialId::Glass) { 0.35 } else { 0.9 },
-            metallic: if matches!(m, MaterialId::Steel | MaterialId::SheetMetal) { 0.6 } else { 0.0 },
-            alpha_mode: if alpha { AlphaMode::Blend } else { AlphaMode::Opaque },
-            ..default()
-        });
-        let e = self
-            .commands
-            .spawn((Mesh3d(self.meshes.add(Cuboid::new(size.x, size.y, size.z))), MeshMaterial3d(mat), Transform::from_translation(center), Name::new(format!("{m:?}"))))
-            .id();
+        let mat = self.mats.add(pbr(m, material_color(m)));
+        let mesh = self.meshes.add(Cuboid::new(size.x, size.y, size.z));
+        self.block_with(center, size, m, mesh, mat, &format!("{m:?}"))
+    }
+
+    pub fn block_with(&mut self, center: Vec3, size: Vec3, m: MaterialId, mesh: Handle<Mesh>, mat: Handle<StandardMaterial>, name: &str) -> Entity {
+        let e = self.commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat), Transform::from_translation(center), Name::new(name.to_string()))).id();
         let idx = self.solids.solids.len() as u32;
         self.solids.solids.push(Solid { aabb: Aabb::from_center_half(center, size * 0.5), material: m, chunk: idx, alive: true, entity: Some(e) });
         e
     }
 }
 
+fn lin(c: [f32; 3]) -> Color {
+    Color::linear_rgb(c[0], c[1], c[2])
+}
+
+/// Display colour of an interactive by kind (sRGB).
+fn interactive_color(k: InteractiveKind) -> Color {
+    use InteractiveKind::*;
+    match k {
+        Door => Color::srgb(0.55, 0.35, 0.20),
+        Window => Color::srgba(0.65, 0.85, 0.95, 0.3),
+        Lamp => Color::srgb(1.0, 0.92, 0.70),
+        LightSwitch => Color::srgb(0.95, 0.95, 0.90),
+        Generator => Color::srgb(0.85, 0.65, 0.10),
+        ExplosiveBarrel => Color::srgb(0.85, 0.15, 0.10),
+        GasCanister => Color::srgb(0.20, 0.45, 0.80),
+        Alarm => Color::srgb(0.95, 0.10, 0.10),
+        Ladder => Color::srgb(0.40, 0.42, 0.45),
+        Zipline | ElectricCable => Color::srgb(0.08, 0.08, 0.08),
+        Water => Color::srgba(0.20, 0.45, 0.70, 0.75),
+        Radio => Color::srgb(0.30, 0.35, 0.25),
+        Document => Color::srgb(0.98, 0.96, 0.85),
+        Safe => Color::srgb(0.25, 0.28, 0.30),
+        Vehicle => Color::srgb(0.30, 0.30, 0.34),
+        Curtain => Color::srgb(0.70, 0.18, 0.20),
+    }
+}
+
+fn interactive_hp(k: InteractiveKind) -> f32 {
+    use InteractiveKind::*;
+    match k {
+        Door => 150.0,
+        Window => 20.0,
+        Lamp | Document => 5.0,
+        LightSwitch | Curtain => 10.0,
+        Generator => 300.0,
+        ExplosiveBarrel => 40.0,
+        GasCanister => 25.0,
+        Alarm | Radio => 15.0,
+        Ladder => 200.0,
+        Zipline => 100.0,
+        ElectricCable => 30.0,
+        Water => 1.0e9,
+        Safe => 2000.0,
+        Vehicle => 800.0,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn build_level(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -71,97 +138,182 @@ fn build_level(
     mut solids: ResMut<WorldSolids>,
     mut spawns: ResMut<SpawnPoints>,
     mut level: ResMut<LevelInfo>,
+    mut lights: ResMut<WorldLights>,
+    mut palette: ResMut<Palette>,
+    mut telemetry: ResMut<Telemetry>,
     args: Res<Args>,
 ) {
-    let night = args.night;
+    let t0 = std::time::Instant::now();
+    let def = co_world::maps::level(args.mission).or_else(|| co_world::maps::level(0)).expect("level 0 always exists");
+    let canon = CANON.iter().find(|c| c.0 == def.mission_id);
+    let canon_night = canon.is_some_and(|c| c.6 == TimeOfDay::Night);
+    let night = canon_night || args.night;
     *level = LevelInfo {
-        mission_id: 0,
-        name: "Proving Ground".into(),
-        era_year: 1965,
+        mission_id: def.mission_id,
+        name: def.name.clone(),
+        era_year: canon.map(|c| c.1).unwrap_or(1965),
         is_night: night,
-        start_zone: Aabb::from_center_half(Vec3::new(0.0, 1.0, 22.0), Vec3::new(4.0, 1.0, 4.0)),
-        end_zone: Aabb::from_center_half(Vec3::new(0.0, 1.0, -62.0), Vec3::new(4.0, 1.0, 4.0)),
+        start_zone: def.start_zone,
+        end_zone: def.end_zone,
         elapsed: 0.0,
     };
-    // Ground (rendered plane; the collider floor is y = 0 implicitly).
+    *palette = Palette { paper: lin(def.paper), ink: lin(def.ink), accents: [lin(def.accents[0]), lin(def.accents[1]), lin(def.accents[2])] };
+
+    // --- ground (rendered plane; the collider floor is y = 0 implicitly)
+    let size = def.bounds.max - def.bounds.min;
+    let gc = def.bounds.center();
     commands.spawn((
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(220.0, 220.0))),
-        MeshMaterial3d(mats.add(StandardMaterial { base_color: Color::srgb(0.62, 0.58, 0.42), perceptual_roughness: 1.0, ..default() })),
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(size.x + 80.0, size.z + 80.0))),
+        MeshMaterial3d(mats.add(StandardMaterial { base_color: lin(def.ground_color), perceptual_roughness: 1.0, ..default() })),
+        Transform::from_xyz(gc.x, 0.0, gc.z),
         Name::new("Ground"),
     ));
-    let mut b = Builder { commands: &mut commands, meshes: &mut meshes, mats: &mut mats, solids: &mut solids };
-    use MaterialId::*;
-    // Crate cluster (wood) near the start.
-    for (x, z, h) in [(-4.0, 12.0, 1.0), (-3.0, 12.0, 1.0), (-3.5, 12.0, 2.0), (5.0, 9.0, 1.2), (6.2, 9.0, 1.2)] {
-        b.block(Vec3::new(x, h * 0.5 + if h > 1.5 { 0.5 } else { 0.0 }, z), Vec3::splat(1.0), Wood);
-    }
-    // Concrete wall with a gap, the first cover line.
-    b.block(Vec3::new(-7.0, 1.1, 2.0), Vec3::new(10.0, 2.2, 0.3), Concrete);
-    b.block(Vec3::new(8.0, 1.1, 2.0), Vec3::new(10.0, 2.2, 0.3), Concrete);
-    // Plywood fence, thin, shoot-through.
-    b.block(Vec3::new(0.0, 0.9, -6.0), Vec3::new(6.0, 1.8, 0.04), Plywood);
-    // Steel plates and glass panes.
-    b.block(Vec3::new(-10.0, 1.0, -8.0), Vec3::new(2.0, 2.0, 0.02), SheetMetal);
-    b.block(Vec3::new(10.0, 1.2, -8.0), Vec3::new(3.0, 1.6, 0.02), Glass);
-    // Brick house with door gap and flat concrete roof (height + interior).
-    let (hx, hz) = (-14.0, -22.0);
-    b.block(Vec3::new(hx, 1.6, hz - 4.0), Vec3::new(8.0, 3.2, 0.3), Brick);
-    b.block(Vec3::new(hx - 4.0, 1.6, hz), Vec3::new(0.3, 3.2, 8.0), Brick);
-    b.block(Vec3::new(hx + 4.0, 1.6, hz - 2.5), Vec3::new(0.3, 3.2, 3.0), Brick);
-    b.block(Vec3::new(hx + 4.0, 1.6, hz + 2.5), Vec3::new(0.3, 3.2, 3.0), Brick);
-    b.block(Vec3::new(hx, 1.6, hz + 4.0), Vec3::new(8.0, 3.2, 0.3), Brick);
-    b.block(Vec3::new(hx, 3.35, hz), Vec3::new(8.6, 0.3, 8.6), ReinforcedConcrete);
-    b.block(Vec3::new(hx + 1.5, 0.05, hz - 1.0), Vec3::new(0.6, 0.1, 3.0), Fabric);
-    // Raised platform with steps (heights / overwatch).
-    b.block(Vec3::new(14.0, 1.0, -24.0), Vec3::new(8.0, 2.0, 8.0), Concrete);
-    for i in 0..4 {
-        let h = 0.5 * (i + 1) as f32;
-        b.block(Vec3::new(6.5 + i as f32, h * 0.5, -24.0), Vec3::new(1.0, h, 2.0), Concrete);
-    }
-    // Watchtower (wood legs, steel cabin) far end.
-    for (dx, dz) in [(-1.2, -1.2), (1.2, -1.2), (-1.2, 1.2), (1.2, 1.2)] {
-        b.block(Vec3::new(4.0 + dx, 3.0, -46.0 + dz), Vec3::new(0.25, 6.0, 0.25), Wood);
-    }
-    b.block(Vec3::new(4.0, 6.1, -46.0), Vec3::new(3.0, 0.2, 3.0), Wood);
-    b.block(Vec3::new(4.0, 6.8, -47.4), Vec3::new(3.0, 1.2, 0.1), SheetMetal);
-    // Sandbag line and a water trough.
-    for i in 0..6 {
-        b.block(Vec3::new(-6.0 + i as f32 * 1.1, 0.35, -34.0), Vec3::new(1.0, 0.7, 0.6), Sand);
-    }
-    b.block(Vec3::new(-2.0, 0.4, -14.0), Vec3::new(3.0, 0.8, 1.0), Water);
 
-    spawns.player = Vec3::new(0.0, 0.0, 22.0);
-    spawns.player_yaw = 0.0;
-    spawns.bots = vec![
-        (Vec3::new(0.0, 0.0, -12.0), std::f32::consts::PI, vec![Vec3::new(0.0, 0.0, -12.0), Vec3::new(6.0, 0.0, -12.0)]),
-        (Vec3::new(-14.0, 0.0, -22.0), std::f32::consts::PI, vec![]),
-        (Vec3::new(14.0, 2.0, -24.0), std::f32::consts::PI, vec![Vec3::new(12.0, 2.0, -26.0), Vec3::new(16.0, 2.0, -22.0)]),
-        (Vec3::new(4.0, 6.2, -46.0), std::f32::consts::PI, vec![]),
-        (Vec3::new(-3.0, 0.0, -38.0), std::f32::consts::PI * 0.8, vec![Vec3::new(-3.0, 0.0, -38.0), Vec3::new(3.0, 0.0, -38.0)]),
-    ];
-    for i in 0..args.stress {
-        let a = i as f32 * 2.399;
-        let r = 10.0 + (i % 7) as f32 * 4.0;
-        spawns.bots.push((Vec3::new(a.cos() * r, 0.0, -20.0 + a.sin() * r), a, vec![]));
+    // --- solids (cached meshes per size, materials per (material, colour))
+    let mut mesh_cache: HashMap<[i32; 3], Handle<Mesh>> = HashMap::new();
+    let mut mat_cache: HashMap<(u8, [u32; 3]), Handle<StandardMaterial>> = HashMap::new();
+    {
+        let mut b = Builder { commands: &mut commands, meshes: &mut meshes, mats: &mut mats, solids: &mut solids };
+        for s in &def.solids {
+            let key = [(s.size.x * 1000.0) as i32, (s.size.y * 1000.0) as i32, (s.size.z * 1000.0) as i32];
+            let mesh = mesh_cache.entry(key).or_insert_with(|| b.meshes.add(Cuboid::new(s.size.x, s.size.y, s.size.z))).clone();
+            let ck = s.color.map(|c| [c[0].to_bits(), c[1].to_bits(), c[2].to_bits()]).unwrap_or([0; 3]);
+            let mat = mat_cache
+                .entry((s.material as u8, ck))
+                .or_insert_with(|| {
+                    let mut col = material_color(s.material);
+                    if let Some(c) = s.color {
+                        col = Color::linear_rgba(c[0], c[1], c[2], col.alpha());
+                    }
+                    b.mats.add(pbr(s.material, col))
+                })
+                .clone();
+            b.block_with(s.center, s.size, s.material, mesh, mat, &format!("{:?} {}", s.material, s.tag));
+        }
     }
 
-    // Lighting: day sun or night moon + lamps.
-    let (sun_lux, sun_col, amb) = if night { (0.6, Color::srgb(0.55, 0.65, 1.0), 25.0) } else { (11000.0, Color::srgb(1.0, 0.95, 0.85), 450.0) };
-    commands.insert_resource(AmbientLight { color: if night { Color::srgb(0.35, 0.42, 0.7) } else { Color::srgb(0.9, 0.92, 1.0) }, brightness: amb, ..default() });
+    // --- interactives: InteractiveC + mesh (glass panes / car bodies already render as solids)
+    let mut kind_mats: HashMap<u8, Handle<StandardMaterial>> = HashMap::new();
+    for i in &def.interactives {
+        let ic = InteractiveC { id: i.id, kind: i.kind, on: true, hp: interactive_hp(i.kind), links: i.links.clone() };
+        let name = Name::new(format!("{:?}#{}", i.kind, i.id));
+        let covered = def.solids.iter().any(|s| (i.center - s.center).abs().cmple(s.size * 0.5).all());
+        let draw = match i.kind {
+            InteractiveKind::Window | InteractiveKind::Ladder => false,
+            InteractiveKind::Vehicle => !covered,
+            _ => true,
+        };
+        if !draw {
+            commands.spawn((ic, Transform::from_translation(i.center), Visibility::Hidden, name));
+            continue;
+        }
+        let mut sz = i.size.max(Vec3::splat(0.02));
+        if i.kind == InteractiveKind::Water {
+            sz.y = 0.05; // surface sheet at the top of the volume
+        }
+        let center = if i.kind == InteractiveKind::Water { i.center + Vec3::Y * (i.size.y * 0.5 - 0.025) } else { i.center };
+        let mat = kind_mats
+            .entry(i.kind as u8)
+            .or_insert_with(|| {
+                let col = interactive_color(i.kind);
+                let mut m = pbr(i.material, col);
+                if i.kind == InteractiveKind::Lamp {
+                    m.unlit = true;
+                    m.emissive = LinearRgba::rgb(4.0, 3.4, 2.2);
+                }
+                mats.add(m)
+            })
+            .clone();
+        let key = [(sz.x * 1000.0) as i32, (sz.y * 1000.0) as i32, (sz.z * 1000.0) as i32];
+        let mesh = mesh_cache.entry(key).or_insert_with(|| meshes.add(Cuboid::new(sz.x, sz.y, sz.z))).clone();
+        commands.spawn((ic, Mesh3d(mesh), MeshMaterial3d(mat), Transform::from_translation(center), name));
+    }
+
+    // --- lights: point / spot; shadows only where flagged, max 1 point + 1 spot caster,
+    // and never on lamps in full daylight (cost without visible benefit).
+    let daylight = def.sun_lux > 5000.0 && !args.night;
+    // Shadow budget. Measured on maps_overview_8 (debug): 1 point caster p50 72.5 ms, 0 point + 1 spot
+    // 24.6 ms, none 19.0 ms -> point-light cube shadows are off by default (opt in with
+    // CO_MAX_POINT_SHADOWS=1), at most one spot caster (CO_MAX_SPOT_SHADOWS).
+    let cap = |k: &str, d: u32| std::env::var(k).ok().and_then(|v| v.parse::<u32>().ok()).unwrap_or(d);
+    let (max_point, max_spot) = (cap("CO_MAX_POINT_SHADOWS", 0), cap("CO_MAX_SPOT_SHADOWS", 1));
+    let (mut point_shadows, mut spot_shadows) = (0, 0);
+    lights.lights.clear();
+    for l in &def.lights {
+        let col = lin(l.color);
+        let tag = format!("{}#{}", if l.volumetric { "LampVol" } else { "Lamp" }, l.powered_by.unwrap_or(0));
+        match l.spot_dir {
+            Some(dir) => {
+                let shadows = l.shadows && !daylight && spot_shadows < max_spot;
+                spot_shadows += shadows as u32;
+                commands.spawn((
+                    SpotLight { intensity: l.intensity, range: l.range, color: col, shadows_enabled: shadows, outer_angle: 0.5, inner_angle: 0.3, ..default() },
+                    Transform::from_translation(l.pos).looking_to(dir, if dir.y.abs() > 0.99 { Vec3::Z } else { Vec3::Y }),
+                    Name::new(tag),
+                ));
+            }
+            None => {
+                let shadows = l.shadows && !daylight && point_shadows < max_point;
+                point_shadows += shadows as u32;
+                commands.spawn((PointLight { intensity: l.intensity, range: l.range, color: col, shadows_enabled: shadows, ..default() }, Transform::from_translation(l.pos), Name::new(tag)));
+            }
+        }
+        lights.lights.push((l.pos, (l.intensity / 150_000.0).min(1.0), l.range, true, l.powered_by));
+    }
+
+    // --- sun / moon, ambient, sky colour
+    let (sun_lux, sun_col, amb, amb_col) = if args.night && !canon_night {
+        (1.5, Color::srgb(0.55, 0.65, 1.0), 35.0, Color::srgb(0.35, 0.42, 0.7))
+    } else {
+        (def.sun_lux, lin(def.sun_color), def.ambient, lin(def.ambient_color))
+    };
+    lights.sky = (sun_lux / 11000.0).sqrt().clamp(0.05, 1.0);
+    commands.insert_resource(AmbientLight { color: amb_col, brightness: amb, ..default() });
+    let fog_col = if args.night && !canon_night { Color::srgb(0.05, 0.06, 0.11) } else { lin(def.fog_color) };
+    commands.insert_resource(ClearColor(fog_col));
+    let sun_dir = def.sun_dir.normalize_or(Vec3::NEG_Y);
     commands.spawn((
         DirectionalLight { illuminance: sun_lux, color: sun_col, shadows_enabled: true, ..default() },
-        Transform::from_xyz(30.0, 50.0, 20.0).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_translation(-sun_dir * 60.0).looking_to(sun_dir, Vec3::Y),
         CascadeShadowConfigBuilder { maximum_distance: 90.0, first_cascade_far_bound: 12.0, ..default() }.build(),
         Name::new("Sun"),
     ));
-    if night {
-        for p in [Vec3::new(-14.0, 3.0, -17.5), Vec3::new(8.0, 3.5, -10.0), Vec3::new(4.0, 7.6, -45.0), Vec3::new(0.0, 3.0, 4.0)] {
-            commands.spawn((
-                PointLight { intensity: 120_000.0, range: 18.0, color: Color::srgb(1.0, 0.78, 0.45), shadows_enabled: true, ..default() },
-                Transform::from_translation(p),
-                Name::new("Lamp"),
-            ));
+
+    // --- spawns
+    spawns.player = def.player_spawn;
+    spawns.player_yaw = def.player_yaw;
+    spawns.bots = def.bots.iter().map(|b| (b.pos, b.yaw, b.patrol.clone())).collect();
+    let c = def.bounds.center();
+    for i in 0..args.stress {
+        let a = i as f32 * 2.399;
+        let r = 10.0 + (i % 7) as f32 * 4.0;
+        let (x, z) = (c.x + a.cos() * r, c.z + a.sin() * r);
+        let y = solids.ground_height(x, z, 50.0);
+        spawns.bots.push((Vec3::new(x, y, z), a, vec![]));
+    }
+    telemetry.set("world_solids", def.solids.len() as f64);
+    telemetry.set("world_interactives", def.interactives.len() as f64);
+    telemetry.set("world_lights", def.lights.len() as f64);
+    telemetry.set("world_shadow_casters", (point_shadows + spot_shadows + 1) as f64);
+    telemetry.set("world_materials", (mat_cache.len() + kind_mats.len()) as f64);
+    telemetry.set("world_build_ms", t0.elapsed().as_secs_f64() * 1000.0);
+    commands.insert_resource(CurrentLevel(def));
+}
+
+/// Fog per weather/time on the camera (once, when it appears).
+fn apply_fog(level: Option<Res<CurrentLevel>>, args: Res<Args>, info: Res<LevelInfo>, mut cams: Query<&mut DistanceFog, Added<MainCamera>>) {
+    let Some(level) = level else { return };
+    let l = &level.0;
+    for mut fog in &mut cams {
+        if args.night && !info.is_night {
+            continue;
         }
+        let forced_night = args.night && !CANON.iter().any(|c| c.0 == l.mission_id && c.6 == TimeOfDay::Night);
+        if forced_night {
+            continue;
+        }
+        fog.color = lin(l.fog_color);
+        fog.falloff = FogFalloff::Linear { start: l.fog_start, end: l.fog_end };
     }
 }
 

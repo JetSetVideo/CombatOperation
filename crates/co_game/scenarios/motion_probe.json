@@ -1,0 +1,5 @@
+{"duration": 6, "shot_every": 1.0, "keys": [
+ {"t": 0.0, "label": "idle"},
+ {"t": 2.5, "move": [0, 1], "label": "walk"},
+ {"t": 4.5, "move": [0, 1], "sprint": true, "label": "sprint"}
+]}

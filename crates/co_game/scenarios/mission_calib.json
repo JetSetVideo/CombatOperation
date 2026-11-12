@@ -1,0 +1,6 @@
+{ "duration": 13, "shot_every": 1,
+  "keys": [ {"t": 0, "label": "briefing (auto-close 2 s)"},
+            {"t": 2.5, "move": [0, 1], "sneak": true, "label": "sneak fwd"},
+            {"t": 6.5, "look": [-1.5708, 0], "label": "turn left 90deg in 1 s"},
+            {"t": 7.5, "move": [0, 1], "label": "run fwd after turn"},
+            {"t": 10.5, "label": "stop"} ] }

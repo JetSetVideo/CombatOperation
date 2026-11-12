@@ -1,0 +1,14 @@
+{
+  "duration": 13,
+  "shot_every": 0,
+  "shots_at": [1.5, 3.5, 5.5, 7.5, 9.5, 11.5, 12.5],
+  "keys": [
+    {"t": 0.0, "label": "tps idle: cel bands + ink on player and range"},
+    {"t": 2.5, "cam": {"pos": [1.6, 1.7, 19.6], "look_at": [0.0, 1.15, 22.0], "fov": 38}, "label": "player close-up: outlines, cel terminator, rim"},
+    {"t": 4.5, "cam": {"pos": [-0.6, 2.2, 16.0], "look_at": [-3.6, 0.9, 12.0], "fov": 42}, "label": "wood crates: bands, halftone in mid shadow"},
+    {"t": 6.5, "cam": {"pos": [-3.0, 3.0, -11.0], "look_at": [-14.0, 1.4, -22.0], "fov": 50}, "label": "brick house: hatching inside door gap"},
+    {"t": 8.5, "cam": {"pos": [1.0, 2.4, -10.0], "look_at": [-2.0, 0.5, -14.0], "fov": 45}, "label": "water trough: bands + foam"},
+    {"t": 10.5, "cam": {"pos": [1.3, 1.75, -9.4], "look_at": [0.0, 1.3, -12.0], "fov": 36}, "label": "bot close-up: ink + specular stamp"},
+    {"t": 12.0, "label": "back to tps"}
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "duration": 22,
+  "shot_every": 2,
+  "shots_at": [11.5, 12.5, 19.0],
+  "keys": [
+    {"t": 0.0, "move": [0, 1], "label": "run north through the wall gap (loud footsteps)"},
+    {"t": 7.4, "move": [1, 0], "label": "run east past the plywood fence end"},
+    {"t": 9.0, "move": [0, 0], "aim": true, "aim_at": "nearest_bot_chest", "label": "aim at the patrol"},
+    {"t": 9.6, "aim": true, "fire": true, "aim_at": "nearest_bot_chest", "label": "open fire: gunshots alert every bot"},
+    {"t": 10.5, "cam": {"pos": [-3.0, 10.0, 7.0], "look_at": [7.0, 0.0, -18.0], "fov": 64}, "aim": true, "aim_at": "nearest_bot_chest", "label": "hold: bots take cover and return fire"},
+    {"t": 13.0, "aim": true, "fire": true, "aim_at": "nearest_bot_chest", "label": "second burst"},
+    {"t": 14.5, "move": [-1, 0], "label": "fall back west behind the fence"},
+    {"t": 17.0, "cam": {"pos": [-3.0, 10.0, 7.0], "look_at": [7.0, 0.0, -18.0], "fov": 64}, "move": [0, 0], "label": "hidden: bots search / peek"}
+  ]
+}

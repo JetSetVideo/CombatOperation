@@ -1,0 +1,42 @@
+{
+ "duration": 36.0,
+ "shot_every": 1.5,
+ "keys": [
+  {
+   "t": 0.0,
+   "aim_at": "nearest_bot_chest",
+   "aim": true,
+   "label": "calm, aimed"
+  },
+  {
+   "t": 1.0,
+   "aim_at": "nearest_bot_chest",
+   "aim": true,
+   "label": "SELFTEST incoming fire 1-5 s + hits leg/arm/chest"
+  },
+  {
+   "t": 5.0,
+   "aim_at": "nearest_bot_chest",
+   "aim": true,
+   "label": "fire stops; regen delay 5 s"
+  },
+  {
+   "t": 9.0,
+   "aim_at": "nearest_bot_chest",
+   "aim": true,
+   "label": "regen cycle 1 (cap 100 -> 94)"
+  },
+  {
+   "t": 16.0,
+   "aim_at": "nearest_bot_chest",
+   "aim": true,
+   "label": "hit abdomen 30; cycle 2 (cap 94 -> 88)"
+  },
+  {
+   "t": 26.0,
+   "aim_at": "nearest_bot_chest",
+   "aim": true,
+   "label": "hit hand 30; cycle 3 (cap 88 -> 82)"
+  }
+ ]
+}

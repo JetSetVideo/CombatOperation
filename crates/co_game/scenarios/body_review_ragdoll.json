@@ -1,0 +1,113 @@
+{
+ "duration": 10.0,
+ "shot_every": 100,
+ "shots_at": [
+  3.7,
+  4.3,
+  7.0,
+  8.5,
+  9.5
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "slot": 2,
+   "label": "idle, draw rifle"
+  },
+  {
+   "t": 2.3,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "cam": {
+    "pos": [
+     0.42,
+     1.63,
+     23.25
+    ],
+    "look_at": [
+     2.6,
+     0.7,
+     -12.0
+    ],
+    "fov": 15
+   },
+   "label": "aim nearest bot chest (telephoto from the shooter's eye)"
+  },
+  {
+   "t": 2.8,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_chest",
+   "cam": {
+    "pos": [
+     0.42,
+     1.63,
+     23.25
+    ],
+    "look_at": [
+     2.6,
+     0.7,
+     -12.0
+    ],
+    "fov": 15
+   },
+   "label": "fire"
+  },
+  {
+   "t": 4.8,
+   "slot": 2,
+   "aim": true,
+   "cam": {
+    "pos": [
+     0.42,
+     1.63,
+     23.25
+    ],
+    "look_at": [
+     2.6,
+     0.7,
+     -12.0
+    ],
+    "fov": 15
+   },
+   "label": "cease fire, watch the body fall and settle"
+  },
+  {
+   "t": 5.2,
+   "slot": 2,
+   "cam": {
+    "pos": [
+     3.0,
+     7.5,
+     1.0
+    ],
+    "look_at": [
+     3.0,
+     0.0,
+     -8.5
+    ],
+    "fov": 60
+   },
+   "label": "BODY review: wide overhead of x -2..8, z -14..-2 (ragdoll + hit box overlay)"
+  },
+  {
+   "t": 9.0,
+   "label": "BODY review: low side view",
+   "cam": {
+    "pos": [
+     6.5,
+     1.2,
+     -5.0
+    ],
+    "look_at": [
+     2.5,
+     0.3,
+     -7.5
+    ],
+    "fov": 50
+   }
+  }
+ ]
+}

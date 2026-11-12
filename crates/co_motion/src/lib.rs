@@ -1,2 +1,35 @@
 //! co_motion — procedural locomotion, foot IK, ragdoll, hit reactions.
-//! Owner: lane MOTION. See docs/wave1/BRIEF.md.
+//! Owner: lane MOTION. See docs/wave1/BRIEF.md and docs/wave1/MOTION-NOTES.md.
+//!
+//! Per actor per frame: `let pose = co_motion::step(&mut state, &input, dt);` — the pose is
+//! character-local (co_body convention: origin between the feet, facing -Z, +Y up).
+//! `state.foot_contact` / `state.balance` (0..1) feed reticle stability through `Kinematics`.
+//! On death: `Ragdoll::from_world(&world_joints, velocity)` + `impulse(at, dv)` + `step(dt, ground)`.
+pub mod gait;
+pub mod hit;
+pub mod ik;
+pub mod locomotion;
+pub mod ragdoll;
+pub mod skeleton;
+
+pub use gait::{load_of, Gait, GaitMode, MotionParams, Stance};
+pub use hit::HitReactions;
+pub use ik::two_bone;
+pub use locomotion::{ang_diff, basis, foot_points, step, to_world, FootState, MotionInput, MotionState};
+pub use ragdoll::Ragdoll;
+pub use skeleton::{Skeleton, BONES};
+
+/// Takeoff wind-up (pre-jump crouch) in seconds. The player controller delays the launch by
+/// this much after the jump press and the animation drives `MotionInput::jump_charge` 0 -> 1
+/// over the same window, so both sides agree without sharing a component.
+pub const JUMP_WINDUP: f32 = 0.07;
+
+/// Free-function form of [`MotionState::apply_hit`].
+pub fn apply_hit(state: &mut MotionState, part: co_core::BodyPart, dir: glam::Vec3, energy_j: f32) {
+    state.apply_hit(part, dir, energy_j);
+}
+
+/// Ragdoll impulse (velocity change, m/s) from a hit's delivered energy. Game-tuned.
+pub fn ragdoll_dv(dir: glam::Vec3, energy_j: f32) -> glam::Vec3 {
+    dir.normalize_or_zero() * (energy_j.max(0.0) * 0.0015).clamp(0.6, 4.0)
+}

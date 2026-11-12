@@ -1,0 +1,139 @@
+{
+ "duration": 26.5,
+ "shot_every": 1000,
+ "shots_at": [
+  2.4,
+  4.3,
+  9.4,
+  11.4,
+  14.0,
+  15.8,
+  17.8,
+  19.8,
+  21.8,
+  22.55,
+  22.75,
+  23.2,
+  23.45,
+  26.0
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "aim_at": "nearest_bot_head",
+   "label": "stand ADS idle",
+   "aim": true
+  },
+  {
+   "t": 2.8,
+   "aim_at": "nearest_bot_head",
+   "label": "breath hold ADS (sprint key)",
+   "aim": true,
+   "sprint": true
+  },
+  {
+   "t": 9.0,
+   "aim_at": "nearest_bot_head",
+   "label": "breath exhausted ADS (still pressing)",
+   "aim": true,
+   "sprint": true
+  },
+  {
+   "t": 9.8,
+   "aim_at": "nearest_bot_head",
+   "label": "stand hip idle"
+  },
+  {
+   "t": 11.8,
+   "aim_at": "nearest_bot_head",
+   "label": "crouch ADS idle (toggle)",
+   "aim": true,
+   "crouch": true
+  },
+  {
+   "t": 12.2,
+   "aim_at": "nearest_bot_head",
+   "label": "crouch ADS idle (toggle)",
+   "aim": true
+  },
+  {
+   "t": 14.4,
+   "aim_at": "nearest_bot_head",
+   "label": "stand up ADS (toggle)",
+   "aim": true,
+   "crouch": true
+  },
+  {
+   "t": 14.8,
+   "aim_at": "nearest_bot_head",
+   "label": "stand up ADS (toggle)",
+   "aim": true
+  },
+  {
+   "t": 16.2,
+   "aim_at": "nearest_bot_head",
+   "label": "walk ADS",
+   "aim": true,
+   "move": [
+    0,
+    0.4
+   ]
+  },
+  {
+   "t": 18.2,
+   "aim_at": "nearest_bot_head",
+   "label": "run ADS",
+   "aim": true,
+   "move": [
+    0,
+    1
+   ]
+  },
+  {
+   "t": 20.2,
+   "aim_at": "nearest_bot_head",
+   "label": "run hip",
+   "move": [
+    0,
+    1
+   ]
+  },
+  {
+   "t": 22.2,
+   "aim_at": "nearest_bot_head",
+   "label": "jump ADS (airborne)",
+   "aim": true,
+   "jump": true,
+   "move": [
+    0,
+    0.4
+   ]
+  },
+  {
+   "t": 22.6,
+   "aim_at": "nearest_bot_head",
+   "label": "jump ADS (airborne)",
+   "aim": true,
+   "move": [
+    0,
+    0.4
+   ]
+  },
+  {
+   "t": 23.15,
+   "aim_at": "nearest_bot_head",
+   "label": "land ADS",
+   "aim": true,
+   "move": [
+    0,
+    0.4
+   ]
+  },
+  {
+   "t": 24.4,
+   "aim_at": "nearest_bot_head",
+   "label": "settle ADS idle",
+   "aim": true
+  }
+ ]
+}

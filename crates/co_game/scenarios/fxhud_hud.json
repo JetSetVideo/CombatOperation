@@ -1,0 +1,64 @@
+{
+ "duration": 9.0,
+ "shot_every": 100,
+ "shots_at": [
+  0.6,
+  1.9,
+  3.3,
+  4.08,
+  4.25,
+  4.5,
+  4.8,
+  5.3,
+  7.2,
+  8.3
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "idle HUD"
+  },
+  {
+   "t": 1.0,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "label": "sprint (reticle opens, noise up)"
+  },
+  {
+   "t": 2.6,
+   "move": [
+    0,
+    0.6
+   ],
+   "sneak": true,
+   "label": "sneak (seen/noise low)"
+  },
+  {
+   "t": 4.0,
+   "move": [
+    0,
+    0
+   ],
+   "slot": 2,
+   "label": "switch SMG -> rifle: holster then draw"
+  },
+  {
+   "t": 6.4,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_head",
+   "label": "ADS sniper on nearest bot"
+  },
+  {
+   "t": 7.8,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_head",
+   "fire": true,
+   "label": "rifle shot"
+  }
+ ]
+}

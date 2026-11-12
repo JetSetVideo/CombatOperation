@@ -1,0 +1,102 @@
+{
+ "duration": 9.0,
+ "shot_every": 100,
+ "shots_at": [
+  2.7,
+  4.2,
+  5.7,
+  7.2,
+  8.5
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "briefing screen (MISSIONS) up to ~2 s"
+  },
+  {
+   "t": 1.9,
+   "label": "hitboxes bot1 front",
+   "cam": {
+    "pos": [
+     -13.7,
+     1.3,
+     -19.6
+    ],
+    "look_at": [
+     -14.0,
+     1.0,
+     -22.0
+    ],
+    "fov": 42
+   }
+  },
+  {
+   "t": 3.5,
+   "label": "hitboxes bot1 side",
+   "cam": {
+    "pos": [
+     -11.6,
+     1.2,
+     -22.3
+    ],
+    "look_at": [
+     -14.0,
+     1.0,
+     -22.0
+    ],
+    "fov": 42
+   }
+  },
+  {
+   "t": 5.0,
+   "label": "hitboxes bot1 back",
+   "cam": {
+    "pos": [
+     -14.3,
+     1.3,
+     -24.4
+    ],
+    "look_at": [
+     -14.0,
+     1.0,
+     -22.0
+    ],
+    "fov": 42
+   }
+  },
+  {
+   "t": 6.5,
+   "label": "hitboxes player front",
+   "cam": {
+    "pos": [
+     0.3,
+     1.3,
+     19.6
+    ],
+    "look_at": [
+     0.0,
+     1.0,
+     22.0
+    ],
+    "fov": 42
+   }
+  },
+  {
+   "t": 8.0,
+   "label": "hitboxes wide",
+   "cam": {
+    "pos": [
+     3.0,
+     2.4,
+     -2.0
+    ],
+    "look_at": [
+     -4.0,
+     1.0,
+     -18.0
+    ],
+    "fov": 55
+   }
+  }
+ ]
+}

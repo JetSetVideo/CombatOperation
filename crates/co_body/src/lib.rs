@@ -105,3 +105,15 @@ impl Default for Proportions {
         Self { height: 1.8, build: 0.5, shoulder_width: 0.5, leg_ratio: 0.5, arm_ratio: 1.0, head_scale: 1.0, muscle: 0.5 }
     }
 }
+
+// ---------------------------------------------------------------------------
+// BODY lane modules (everything below the frozen contract is lane-owned).
+pub mod archetype;
+pub mod cloth;
+pub mod hitbox;
+pub mod skeleton;
+
+pub use archetype::{Archetype, Era, Headgear, HairStyle, Jacket, OutfitHint, Sex};
+pub use cloth::{Chain, ChainParams};
+pub use hitbox::{all_hits, first_hit, hitboxes, hitboxes_into, hitboxes_ragdoll, mirror_part, to_world, BodyFrame, Girth};
+pub use skeleton::{enforce_lengths, pose_is_valid, relaxed_pose, rest_pose, two_bone_ik, BodyDims, BoneLengths, BONES};

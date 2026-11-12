@@ -1,0 +1,351 @@
+//! Deterministic Verlet ragdoll: one particle per `Joint`, distance constraints from the
+//! bone lengths of the pose it starts from, torso bracing, min-distance "cones" (knees,
+//! elbows, neck and spine cannot fold through themselves), a knee hinge, ground + AABB
+//! collision with friction, impulse at a hit point, settle detection.
+//!
+//! Fixed substep 1/120 s, 14 solver iterations, no RNG: same inputs -> same output.
+use crate::skeleton::BONES;
+use co_body::Joint;
+use co_core::Aabb;
+use glam::Vec3;
+
+pub const SUBSTEP: f32 = 1.0 / 120.0;
+pub const ITERATIONS: usize = 14;
+const DAMP: f32 = 0.996;
+const FRICTION: f32 = 0.55;
+/// Below this slide per substep (m) contact friction is static (sticks).
+const STATIC_SLIP: f32 = 0.0015;
+const REST_SPEED: f32 = 0.06;
+const REST_TIME: f32 = 0.6;
+const SLOW_SPEED: f32 = 0.25;
+const SLOW_TIME: f32 = 1.5;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Link {
+    pub a: u8,
+    pub b: u8,
+    pub rest: f32,
+    /// true = bone (measured by `max_bone_error`), false = bracing.
+    pub bone: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MinDist {
+    pub a: u8,
+    pub b: u8,
+    pub min: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ragdoll {
+    pub pos: [Vec3; Joint::COUNT],
+    pub prev: [Vec3; Joint::COUNT],
+    pub radius: [f32; Joint::COUNT],
+    pub inv_mass: [f32; Joint::COUNT],
+    pub links: Vec<Link>,
+    pub mins: Vec<MinDist>,
+    pub colliders: Vec<Aabb>,
+    pub rest_timer: f32,
+    pub at_rest: bool,
+    pub time: f32,
+    acc: f32,
+}
+
+fn mass_of(j: Joint) -> f32 {
+    use Joint::*;
+    match j {
+        Pelvis => 12.0,
+        SpineLower | SpineMid => 9.0,
+        Chest => 12.0,
+        Neck => 2.0,
+        Head => 4.0,
+        HeadTop => 1.0,
+        ClavicleL | ClavicleR => 1.5,
+        ShoulderL | ShoulderR => 3.0,
+        ElbowL | ElbowR => 1.8,
+        WristL | WristR => 0.6,
+        FingerTipL | FingerTipR => 0.3,
+        HipL | HipR => 7.0,
+        KneeL | KneeR => 4.0,
+        AnkleL | AnkleR => 1.2,
+        _ => 0.4,
+    }
+}
+
+fn radius_of(j: Joint) -> f32 {
+    use Joint::*;
+    match j {
+        Pelvis | SpineLower | SpineMid | Chest => 0.11,
+        Head => 0.1,
+        HeadTop => 0.05,
+        HipL | HipR => 0.08,
+        KneeL | KneeR | ShoulderL | ShoulderR => 0.055,
+        _ => 0.035,
+    }
+}
+
+impl Ragdoll {
+    /// Build from WORLD-space joint positions and an initial whole-body velocity.
+    pub fn from_world(joints: &[Vec3; Joint::COUNT], velocity: Vec3) -> Self {
+        use Joint::*;
+        let mut links = Vec::with_capacity(64);
+        let d = |a: Joint, b: Joint| (joints[a.index()] - joints[b.index()]).length();
+        for (a, b) in BONES {
+            links.push(Link { a: a as u8, b: b as u8, rest: d(a, b), bone: true });
+        }
+        let brace = [
+            (HipL, HipR),
+            (HipL, SpineLower),
+            (HipR, SpineLower),
+            (HipL, SpineMid),
+            (HipR, SpineMid),
+            (ShoulderL, ShoulderR),
+            (ClavicleL, ClavicleR),
+            (ShoulderL, Chest),
+            (ShoulderR, Chest),
+            (ShoulderL, SpineMid),
+            (ShoulderR, SpineMid),
+            (ClavicleL, Chest),
+            (ClavicleR, Chest),
+            (ShoulderL, Neck),
+            (ShoulderR, Neck),
+            (Chest, Head),
+            (Neck, HeadTop),
+            (HeelL, BallL),
+            (HeelR, BallR),
+            (AnkleL, ToeTipL),
+            (AnkleR, ToeTipR),
+            (HeelL, ToeTipL),
+            (HeelR, ToeTipR),
+        ];
+        for (a, b) in brace {
+            links.push(Link { a: a as u8, b: b as u8, rest: d(a, b), bone: false });
+        }
+        // Cones as min distances across a hinge: law of cosines with the min interior angle.
+        let mut mins = Vec::with_capacity(12);
+        let mut cone = |a: Joint, m: Joint, b: Joint, min_angle_deg: f32| {
+            let la = d(a, m);
+            let lb = d(m, b);
+            let c = min_angle_deg.to_radians().cos();
+            let min = (la * la + lb * lb - 2.0 * la * lb * c).max(0.0).sqrt();
+            mins.push(MinDist { a: a as u8, b: b as u8, min });
+        };
+        cone(HipL, KneeL, AnkleL, 40.0);
+        cone(HipR, KneeR, AnkleR, 40.0);
+        cone(ShoulderL, ElbowL, WristL, 35.0);
+        cone(ShoulderR, ElbowR, WristR, 35.0);
+        cone(Chest, Neck, HeadTop, 110.0);
+        cone(Pelvis, SpineMid, Neck, 120.0);
+        cone(KneeL, AnkleL, ToeTipL, 70.0);
+        cone(KneeR, AnkleR, ToeTipR, 70.0);
+        cone(Pelvis, HipL, KneeL, 50.0);
+        cone(Pelvis, HipR, KneeR, 50.0);
+        let mut inv_mass = [0.0; Joint::COUNT];
+        let mut radius = [0.0; Joint::COUNT];
+        for j in Joint::ALL {
+            inv_mass[j.index()] = 1.0 / mass_of(j);
+            radius[j.index()] = radius_of(j);
+        }
+        let prev = joints.map(|p| p - velocity * SUBSTEP);
+        Self { pos: *joints, prev, radius, inv_mass, links, mins, colliders: Vec::new(), rest_timer: 0.0, at_rest: false, time: 0.0, acc: 0.0 }
+    }
+
+    /// Velocity change `dv` (m/s) at world point `at`, falling off over 0.6 m. Wakes the body.
+    pub fn impulse(&mut self, at: Vec3, dv: Vec3) {
+        for i in 0..Joint::COUNT {
+            let w = (1.0 - (self.pos[i] - at).length() / 0.6).clamp(0.0, 1.0);
+            self.prev[i] -= dv * w * SUBSTEP;
+        }
+        self.at_rest = false;
+        self.rest_timer = 0.0;
+    }
+
+    /// Advance by `dt` using fixed substeps. `ground(x, z)` is the floor height.
+    pub fn step(&mut self, dt: f32, ground: &dyn Fn(f32, f32) -> f32) {
+        if self.at_rest {
+            return;
+        }
+        self.acc += dt.clamp(0.0, 0.1);
+        while self.acc >= SUBSTEP {
+            self.acc -= SUBSTEP;
+            self.substep(ground);
+            if self.at_rest {
+                self.acc = 0.0;
+                break;
+            }
+        }
+    }
+
+    fn substep(&mut self, ground: &dyn Fn(f32, f32) -> f32) {
+        let h = SUBSTEP;
+        let g = co_core::GRAVITY * h * h;
+        for i in 0..Joint::COUNT {
+            let p = self.pos[i];
+            let v = (p - self.prev[i]) * DAMP;
+            self.prev[i] = p;
+            self.pos[i] = p + v + g;
+        }
+        for it in 0..ITERATIONS {
+            for m in &self.mins {
+                let (a, b) = (m.a as usize, m.b as usize);
+                let delta = self.pos[b] - self.pos[a];
+                let len = delta.length();
+                if len >= m.min || len < 1e-6 {
+                    continue;
+                }
+                let (wa, wb) = (self.inv_mass[a], self.inv_mass[b]);
+                let corr = delta * ((len - m.min) / (len * (wa + wb)));
+                self.pos[a] += corr * wa;
+                self.pos[b] -= corr * wb;
+            }
+            self.knee_hinge();
+            self.collide(ground);
+            // Distance constraints last: bones win over bracing; the final 3 passes are bones only.
+            let last = it + 3 >= ITERATIONS;
+            for l in &self.links {
+                if last && !l.bone {
+                    continue;
+                }
+                let (a, b) = (l.a as usize, l.b as usize);
+                let delta = self.pos[b] - self.pos[a];
+                let len = delta.length();
+                if len < 1e-6 {
+                    continue;
+                }
+                let (wa, wb) = (self.inv_mass[a], self.inv_mass[b]);
+                let k = if l.bone { 1.0 } else { 0.5 };
+                let corr = delta * ((len - l.rest) / (len * (wa + wb))) * k;
+                self.pos[a] += corr * wa;
+                self.pos[b] -= corr * wb;
+            }
+            if last {
+                self.collide(ground);
+            }
+        }
+        // Settle detection.
+        let mut vmax: f32 = 0.0;
+        for i in 0..Joint::COUNT {
+            vmax = vmax.max((self.pos[i] - self.prev[i]).length() / h);
+        }
+        self.time += h;
+        // Settled = everything nearly still for REST_TIME, or only contact micro-jitter
+        // (< SLOW_SPEED, e.g. a head wedged against a box edge) for SLOW_TIME.
+        if vmax < SLOW_SPEED {
+            self.rest_timer += h;
+            if (vmax < REST_SPEED && self.rest_timer > REST_TIME) || self.rest_timer > SLOW_TIME {
+                self.at_rest = true;
+                self.prev = self.pos;
+            }
+        } else {
+            self.rest_timer = 0.0;
+        }
+    }
+
+    /// Knees only bend forward: keep each knee on the front side of its hip-ankle line.
+    fn knee_hinge(&mut self) {
+        use Joint::*;
+        let up = self.pos[SpineLower.index()] - self.pos[Pelvis.index()];
+        let right = self.pos[HipR.index()] - self.pos[HipL.index()];
+        let fwd = up.cross(right).normalize_or_zero();
+        if fwd == Vec3::ZERO {
+            return;
+        }
+        for (h, k, a) in [(HipL, KneeL, AnkleL), (HipR, KneeR, AnkleR)] {
+            let m = (self.pos[h.index()] + self.pos[a.index()]) * 0.5;
+            let off = (self.pos[k.index()] - m).dot(fwd);
+            if off < 0.0 {
+                self.pos[k.index()] -= fwd * off * 0.5;
+            }
+        }
+    }
+
+    fn collide(&mut self, ground: &dyn Fn(f32, f32) -> f32) {
+        for i in 0..Joint::COUNT {
+            let r = self.radius[i];
+            let p = self.pos[i];
+            let g = ground(p.x, p.z);
+            if p.y < g + r {
+                self.pos[i].y = g + r;
+                // Inelastic contact (no normal velocity) + friction on the tangential motion.
+                self.prev[i].y = self.pos[i].y;
+                let mv = self.pos[i] - self.prev[i];
+                let f = if mv.x * mv.x + mv.z * mv.z < STATIC_SLIP * STATIC_SLIP { 1.0 } else { FRICTION };
+                self.prev[i].x += mv.x * f;
+                self.prev[i].z += mv.z * f;
+            }
+            for b in &self.colliders {
+                let p = self.pos[i];
+                let (mn, mx) = (b.min - Vec3::splat(r), b.max + Vec3::splat(r));
+                if p.x <= mn.x || p.x >= mx.x || p.y <= mn.y || p.y >= mx.y || p.z <= mn.z || p.z >= mx.z {
+                    continue;
+                }
+                // Push out along the axis of least penetration.
+                let pens = [(p.x - mn.x, 0, -1.0), (mx.x - p.x, 0, 1.0), (p.y - mn.y, 1, -1.0), (mx.y - p.y, 1, 1.0), (p.z - mn.z, 2, -1.0), (mx.z - p.z, 2, 1.0)];
+                let mut best = pens[0];
+                for c in pens {
+                    if c.0 < best.0 {
+                        best = c;
+                    }
+                }
+                let mut n = Vec3::ZERO;
+                n[best.1] = best.2;
+                self.pos[i] += n * best.0;
+                let mv = self.pos[i] - self.prev[i];
+                let normal = mv.dot(n);
+                let tangential = mv - n * normal;
+                let f = if tangential.length_squared() < STATIC_SLIP * STATIC_SLIP { 1.0 } else { FRICTION };
+                self.prev[i] += n * normal + tangential * f;
+            }
+        }
+    }
+
+    pub fn joints(&self) -> [Vec3; Joint::COUNT] {
+        self.pos
+    }
+
+    /// Largest relative bone length error over the skeleton bones.
+    pub fn max_bone_error(&self) -> f32 {
+        self.links
+            .iter()
+            .filter(|l| l.bone && l.rest > 1e-4)
+            .map(|l| ((self.pos[l.b as usize] - self.pos[l.a as usize]).length() - l.rest).abs() / l.rest)
+            .fold(0.0, f32::max)
+    }
+
+    /// (parent, child, relative error) of the worst bone.
+    pub fn worst_bone(&self) -> (Joint, Joint, f32) {
+        let mut best = (Joint::Pelvis, Joint::Pelvis, 0.0);
+        for l in self.links.iter().filter(|l| l.bone && l.rest > 1e-4) {
+            let e = ((self.pos[l.b as usize] - self.pos[l.a as usize]).length() - l.rest).abs() / l.rest;
+            if e > best.2 {
+                best = (Joint::ALL[l.a as usize], Joint::ALL[l.b as usize], e);
+            }
+        }
+        best
+    }
+
+    pub fn max_speed(&self) -> f32 {
+        (0..Joint::COUNT).map(|i| (self.pos[i] - self.prev[i]).length() / SUBSTEP).fold(0.0, f32::max)
+    }
+
+    pub fn is_finite(&self) -> bool {
+        self.pos.iter().all(|p| p.is_finite())
+    }
+}
+
+/// Death collapse: knees buckle forward, the pelvis drops, arms let go of the weapon, so the
+/// body folds like a limp ragdoll instead of toppling like a plank. Deterministic.
+pub fn go_limp(r: &mut Ragdoll, body_yaw: f32) {
+    use Joint::*;
+    let (fwd, right) = crate::locomotion::basis(body_yaw);
+    let mut kick = |j: Joint, v: Vec3| r.prev[j.index()] -= v * SUBSTEP;
+    kick(KneeL, fwd * 1.8 + right * -0.3);
+    kick(KneeR, fwd * 1.6 + right * 0.3);
+    kick(Pelvis, Vec3::new(0.0, -1.2, 0.0));
+    kick(HipL, Vec3::new(0.0, -1.0, 0.0));
+    kick(HipR, Vec3::new(0.0, -1.0, 0.0));
+    for (j, side) in [(ElbowL, -1.0), (WristL, -1.0), (FingerTipL, -1.0), (ElbowR, 1.0), (WristR, 1.0), (FingerTipR, 1.0)] {
+        kick(j, right * (side * 1.2) + Vec3::new(0.0, -0.8, 0.0));
+    }
+    kick(Head, fwd * 0.6);
+}

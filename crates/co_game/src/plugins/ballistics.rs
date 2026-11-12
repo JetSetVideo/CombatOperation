@@ -1,83 +1,369 @@
-//! BALLISTICS lane (client side). Every projectile is tracked: spawned from
-//! `ShotFired`, stepped each frame with gravity + drag, tested against world
-//! solids (penetration by energy vs material resistance x thickness, ricochet at
-//! grazing angles) and actor hit boxes. Emits Impact / Penetration / Ricochet /
-//! BodyHit / NearMiss. Wave 1 swaps the maths for `co_ballistics`.
+//! BALLISTICS lane (client side). Drives `co_ballistics`:
+//! * `ShotFired` -> tracked `co_ballistics::Projectile`s (pellets for shotguns);
+//! * every frame: hit boxes recorded into a `HitboxHistory` (lag-compensation ready),
+//!   each live projectile stepped with `step_into` against `WorldSolids` + the
+//!   latest hit-box frame (+ implicit ground plane y = 0 as Dirt when the level has
+//!   no ground solid there);
+//! * emits `Impact` / `Penetration` / `Ricochet` / `BodyHit` / `NearMiss` / `Noise`
+//!   (impact, glass, ricochet, supersonic crack) on the `SimEvent` bus;
+//! * fills `ProjectileView` for FXHUD ink tracers; telemetry counters;
+//! * debug gizmo tracer only with env `CO_GIZMO_TRACERS=1` (FXHUD draws the real ones);
+//! * env `CO_BAL_DEBUG=1`: every shot + ballistic event printed to stderr (`[bal] ...`);
+//! * `--scenario ballistics_range`: a fixed range rig (shooter `RIG_SHOOTER`) fires each
+//!   Proving Ground material with several calibers on the harness clock;
+//! * env `CO_BOT_ARMOUR=1`: even-id bots wear a Kevlar vest + helmet (until a shared
+//!   armour field exists; see comms/requests-BALLISTICS.md).
 use crate::state::*;
 use bevy::prelude::*;
-use co_core::{geom, Caliber, EntityId, GameEvent, MaterialId, Ray, Rng};
+use co_ballistics::history::HitboxFrame;
+use co_ballistics::{step_into, Armour, BallisticEvent, BallisticWorld, BodyCandidate, HitboxHistory, NearCandidate, Projectile, ProjectileKind, SolidRef};
+use co_core::events::NoiseKind;
+use co_core::{EntityId, GameEvent, MaterialId, Ray, RayHit, Rng};
 
 pub struct BallisticsPlugin;
 
 impl Plugin for BallisticsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Projectiles>().insert_resource(BalRng(Rng::new(7))).add_systems(Update, (spawn_from_shots, step_projectiles, draw_tracers).chain().in_set(CoSet::Ballistics));
+        let gizmos = std::env::var("CO_GIZMO_TRACERS").is_ok_and(|v| v == "1");
+        let armour = std::env::var("CO_BOT_ARMOUR").is_ok_and(|v| v == "1");
+        app.init_resource::<Projectiles>()
+            .insert_resource(BalRng(Rng::new(0xBA11_1571)))
+            .insert_resource(BalConfig { gizmos, bot_armour: armour, debug: std::env::var("CO_BAL_DEBUG").is_ok() })
+            .init_resource::<BallisticHistory>()
+            .init_resource::<RangeRig>()
+            .add_systems(Startup, (zero_counters, spawn_range_dummy))
+            .add_systems(
+                Update,
+                (assign_armour, record_hitboxes, range_rig, spawn_from_shots, step_projectiles, publish_view, draw_gizmo_tracers)
+                    .chain()
+                    .in_set(CoSet::Ballistics),
+            );
     }
 }
 
 #[derive(Resource)]
 struct BalRng(Rng);
 
-#[derive(Clone, Debug)]
-pub struct Projectile {
-    pub id: u32,
-    pub shooter: EntityId,
-    pub caliber: Caliber,
-    pub pos: Vec3,
-    pub vel: Vec3,
-    pub mass: f32,
-    pub area_mm2: f32,
-    pub age: f32,
-    pub alive: bool,
-    pub trail: Vec<Vec3>,
-    pub hits: u32,
-    pub near_missed: Vec<EntityId>,
+#[derive(Resource)]
+struct BalConfig {
+    gizmos: bool,
+    debug: bool,
+    bot_armour: bool,
 }
 
-impl Projectile {
-    pub fn energy(&self) -> f32 {
-        0.5 * self.mass * self.vel.length_squared()
-    }
-    fn set_energy(&mut self, e: f32) {
-        let v = (2.0 * e.max(0.0) / self.mass).sqrt();
-        self.vel = self.vel.normalize_or_zero() * v;
+/// Armour worn by an actor (local until PARENT adds a shared field).
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct BallisticArmour {
+    pub vest: Option<Armour>,
+    pub helmet: Option<Armour>,
+}
+
+/// Per-tick hit boxes of every live actor. Latest frame = ballistics body world;
+/// older frames = NET lag compensation (`trace_at(tick, ..)`).
+#[derive(Resource)]
+pub struct BallisticHistory {
+    pub history: HitboxHistory,
+    pub tick: u32,
+}
+
+impl Default for BallisticHistory {
+    fn default() -> Self {
+        Self { history: HitboxHistory::new(64), tick: 0 }
     }
 }
+
+/// One tracked projectile + what the view needs.
+struct Tracked {
+    p: Projectile,
+    prev: co_core::Vec3,
+    /// Seconds since death (tracer fade), while it lingers.
+    dead_for: f32,
+}
+
+/// Dead projectiles linger this long so tracers can fade.
+const LINGER_S: f32 = 0.25;
+/// Hard cap on tracked projectiles (spall is dropped first when full).
+const MAX_TRACKED: usize = 768;
 
 #[derive(Resource, Default)]
-pub struct Projectiles {
-    pub list: Vec<Projectile>,
-    pub next_id: u32,
-    pub total_fired: u64,
+struct Projectiles {
+    list: Vec<Tracked>,
+    next_id: u32,
+    total_fired: u64,
+    max_live: usize,
+    /// Reused per-frame scratch (no per-frame allocation once warm).
+    events: Vec<BallisticEvent>,
+    spawned: Vec<Projectile>,
+    /// Debug marks (CO_GIZMO_TRACERS=1 only): (pos, kind 0 stop/1 pass entry/2 exit/3 ricochet/4 body, time).
+    marks: std::collections::VecDeque<(co_core::Vec3, u8, f32)>,
 }
 
-fn spawn_from_shots(mut ev: EventReader<SimEvent>, mut pj: ResMut<Projectiles>, mut rng: ResMut<BalRng>) {
+const MARK_CAP: usize = 128;
+const MARK_LIFE_S: f32 = 8.0;
+
+/// `BallisticWorld` over the client's `WorldSolids` + the latest hit-box frame.
+struct ClientWorld<'a> {
+    solids: &'a WorldSolids,
+    frame: Option<&'a HitboxFrame>,
+}
+
+/// Index used for the implicit ground plane (no `WorldSolids` entry).
+pub const GROUND_INDEX: u32 = u32::MAX - 1;
+
+impl BallisticWorld for ClientWorld<'_> {
+    fn raycast_solids(&self, ray: &Ray, max_t: f32) -> Option<(SolidRef, RayHit)> {
+        // Own loop instead of `WorldSolids::raycast`: a round that just left one box sits
+        // 1 mm inside an abutting box (DESTRUCTION re-covers broken solids with touching
+        // boxes), so entries down to -1 cm count as "entering now" instead of being skipped.
+        let mut solid: Option<(SolidRef, RayHit)> = None;
+        for (i, s) in self.solids.solids.iter().enumerate() {
+            if !s.alive {
+                continue;
+            }
+            if let Some(h) = s.aabb.ray(ray, max_t) {
+                if h.t_enter >= -0.01 && h.t_exit > 1e-4 && solid.is_none_or(|(_, b)| h.t_enter < b.t_enter) {
+                    solid = Some((SolidRef { index: i as u32, material: s.material, chunk: s.chunk }, h));
+                }
+            }
+        }
+        // Implicit ground plane y = 0 (the fallback level has no ground collider).
+        if ray.dir.y < -1e-6 && ray.origin.y >= 0.0 {
+            let t = -ray.origin.y / ray.dir.y;
+            if t <= max_t && solid.is_none_or(|(_, h)| t < h.t_enter) {
+                let hit = RayHit { t_enter: t, t_exit: t + 50.0, normal_enter: co_core::Vec3::Y, normal_exit: -co_core::Vec3::Y };
+                return Some((SolidRef { index: GROUND_INDEX, material: MaterialId::Dirt, chunk: u32::MAX }, hit));
+            }
+        }
+        solid
+    }
+    fn raycast_bodies(&self, ray: &Ray, max_t: f32, exclude: EntityId) -> Vec<BodyCandidate> {
+        let mut out = Vec::new();
+        if let Some(f) = self.frame {
+            f.raycast_into(ray, max_t, exclude, &mut out);
+        }
+        out
+    }
+    fn raycast_bodies_into(&self, ray: &Ray, max_t: f32, exclude: EntityId, out: &mut Vec<BodyCandidate>) {
+        if let Some(f) = self.frame {
+            f.raycast_into(ray, max_t, exclude, out);
+        }
+    }
+    fn near_actors(&self, a: co_core::Vec3, b: co_core::Vec3, radius: f32, exclude: EntityId, out: &mut Vec<NearCandidate>) {
+        if let Some(f) = self.frame {
+            f.near_into(a, b, radius, exclude, out);
+        }
+    }
+}
+
+fn zero_counters(mut tel: ResMut<Telemetry>) {
+    for k in ["projectiles_live", "projectiles_max_live", "projectiles_fired", "penetrations", "ricochets", "near_misses", "spall_fragments", "body_hits"] {
+        tel.set(k, 0.0);
+    }
+}
+
+fn assign_armour(mut commands: Commands, cfg: Res<BalConfig>, new_bots: Query<(Entity, &Actor), (Added<Actor>, With<Bot>)>) {
+    if !cfg.bot_armour {
+        return;
+    }
+    for (e, a) in &new_bots {
+        if a.id.0 % 2 == 0 {
+            commands.entity(e).insert(BallisticArmour { vest: Some(Armour::VEST), helmet: Some(Armour::HELMET) });
+        }
+    }
+}
+
+/// Static range dummy (ballistics_range only): a hit-box-only target standing behind the
+/// plywood fence so the fence -> body path does not depend on bot patrol timing.
+pub const RANGE_DUMMY: EntityId = EntityId(9001);
+const DUMMY_FEET: [f32; 3] = [1.5, 0.0, -9.0];
+
+#[derive(Resource)]
+struct RangeDummy {
+    parts: Vec<(co_core::BodyPart, co_core::Capsule)>,
+}
+
+fn is_range_scenario(args: &crate::cli::Args) -> bool {
+    args.scenario.as_deref() == Some("ballistics_range")
+}
+
+fn spawn_range_dummy(mut commands: Commands, args: Res<crate::cli::Args>, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<StandardMaterial>>) {
+    if !is_range_scenario(&args) {
+        return;
+    }
+    let feet = co_core::Vec3::from(DUMMY_FEET);
+    let parts = co_ballistics::mock::humanoid(feet);
+    // One-off visible silhouette (spawned once, never per frame): a capsule per hit box.
+    let mat = mats.add(StandardMaterial { base_color: Color::srgb(0.78, 0.70, 0.52), perceptual_roughness: 1.0, ..default() });
+    for (_, c) in &parts {
+        let len = c.a.distance(c.b);
+        let mid = (c.a + c.b) * 0.5;
+        let dir = (c.b - c.a).normalize_or(co_core::Vec3::Y);
+        commands.spawn((
+            Mesh3d(meshes.add(Capsule3d::new(c.radius, len))),
+            MeshMaterial3d(mat.clone()),
+            Transform::from_translation(mid).with_rotation(Quat::from_rotation_arc(co_core::Vec3::Y, dir)),
+            Name::new("RangeDummyPart"),
+        ));
+    }
+    commands.insert_resource(RangeDummy { parts });
+}
+
+fn record_hitboxes(
+    mut hist: ResMut<BallisticHistory>,
+    actors: Query<(&Actor, &HitboxSet, Option<&Health>, Option<&BallisticArmour>)>,
+    dummy: Option<Res<RangeDummy>>,
+) {
+    let tick = hist.tick;
+    hist.tick = hist.tick.wrapping_add(1);
+    let frame = hist.history.begin(tick);
+    if let Some(d) = &dummy {
+        frame.push_actor(RANGE_DUMMY, &d.parts, None, None);
+    }
+    for (actor, hb, hp, armour) in &actors {
+        if hp.is_some_and(|h| !h.alive) {
+            continue;
+        }
+        let a = armour.copied().unwrap_or_default();
+        frame.push_actor(actor.id, &hb.parts, a.vest, a.helmet);
+    }
+}
+
+/// Shooter id of the range rig (no actor behind it).
+pub const RIG_SHOOTER: EntityId = EntityId(9000);
+
+/// One scripted test-range round: fired at `t` seconds from `muzzle` toward `target`
+/// (`at_bot`: muzzle/target snap to the nearest live bot's chest, muzzle 6 m in front of it, +Z side).
+struct RigShot {
+    t: f32,
+    caliber: co_core::Caliber,
+    muzzle: [f32; 3],
+    target: [f32; 3],
+    at_bot: bool,
+}
+
+/// Fixed range rig for `--scenario ballistics_range`: shoots every Proving Ground
+/// material with several calibers, square-on and oblique, independent of the player's
+/// aim, so each material/caliber pair is exercised every run. Off for every other scenario.
+#[derive(Resource, Default)]
+struct RangeRig {
+    next: usize,
+    t: f32,
+    active: Option<bool>,
+}
+
+const fn rs(t: f32, caliber: co_core::Caliber, muzzle: [f32; 3], target: [f32; 3]) -> RigShot {
+    RigShot { t, caliber, muzzle, target, at_bot: false }
+}
+
+const RIG: &[RigShot] = {
+    use co_core::Caliber::*;
+    &[
+        // Plywood fence (z = -6, 4 cm) -> range dummy (9mm), then the nearest bot behind it (7.62).
+        rs(8.2, Para9, [1.5, 1.32, -1.0], [1.5, 1.32, -9.0]),
+        RigShot { t: 8.6, caliber: Nato762, muzzle: [0.0; 3], target: [0.0; 3], at_bot: true },
+        rs(9.0, Acp45, [-1.5, 1.0, -1.0], [-1.5, 1.0, -12.0]),
+        // Glass pane (x = 10, z = -8, 2 cm): spall.
+        rs(10.2, Para9, [10.0, 1.3, -3.0], [10.0, 1.3, -14.0]),
+        rs(10.6, Nato762, [9.6, 1.0, -3.0], [9.6, 1.0, -14.0]),
+        rs(11.0, Bmg50, [10.4, 1.6, -3.0], [10.4, 1.6, -14.0]),
+        // Sheet-metal plate (x = -10, z = -8, 2 cm).
+        rs(12.7, Para9, [-10.0, 1.3, -3.0], [-10.0, 1.3, -14.0]),
+        rs(13.1, Nato556, [-10.4, 0.8, -3.0], [-10.4, 0.8, -14.0]),
+        rs(13.5, Para9, [-6.0, 1.0, -6.9], [-10.0, 1.0, -8.0]),
+        rs(13.9, Nato762, [-4.0, 1.5, -7.0], [-10.0, 1.5, -8.0]),
+        // Concrete wall (z = 2, 30 cm).
+        rs(15.7, Para9, [-7.0, 1.2, 7.0], [-7.0, 1.2, 0.0]),
+        rs(16.1, Nato762, [-6.0, 1.0, 7.0], [-6.0, 1.0, 0.0]),
+        rs(16.5, Bmg50, [-8.0, 1.5, 7.0], [-8.0, 1.5, 0.0]),
+        rs(16.9, Nato556, [-2.5, 1.0, 3.0], [-11.0, 1.0, 2.0]),
+        // Wood crate stack (1 m cube at (-3.5, 1.5, 12)).
+        rs(18.7, Para9, [-3.5, 1.5, 16.0], [-3.5, 1.5, 12.0]),
+        rs(19.1, Nato762, [-3.4, 1.4, 16.0], [-3.4, 1.4, 12.0]),
+        rs(19.5, Gauge12, [-3.6, 1.6, 16.0], [-3.6, 1.6, 12.0]),
+    ]
+};
+
+fn range_rig(
+    time: Res<Time>,
+    args: Res<crate::cli::Args>,
+    mut rig: ResMut<RangeRig>,
+    harness: Option<Res<crate::harness::HarnessState>>,
+    bots: Query<(&HitboxSet, Option<&Health>), With<Bot>>,
+    mut out: EventWriter<SimEvent>,
+    mut tel: ResMut<Telemetry>,
+) {
+    let active = *rig.active.get_or_insert_with(|| is_range_scenario(&args));
+    if !active {
+        return;
+    }
+    // Follow the harness scenario clock (it skips boot frames) so salvos line up with the cam keys.
+    rig.t = harness.map_or(rig.t + time.delta_secs(), |h| h.t);
+    while rig.next < RIG.len() && RIG[rig.next].t <= rig.t {
+        let s = &RIG[rig.next];
+        rig.next += 1;
+        let (mut muzzle, mut target) = (co_core::Vec3::from(s.muzzle), co_core::Vec3::from(s.target));
+        if s.at_bot {
+            // Nearest live bot chest behind the fence line (z < -6).
+            let chest = bots
+                .iter()
+                .filter(|(_, h)| h.is_none_or(|h| h.alive))
+                .filter_map(|(hb, _)| hb.parts.iter().find(|(p, _)| *p == co_core::BodyPart::Chest).map(|(_, c)| (c.a + c.b) * 0.5))
+                .filter(|c| c.z < -6.2 && c.x.abs() < 2.8)
+                .min_by(|a, b| a.z.abs().total_cmp(&b.z.abs()));
+            // No bot in the window (patrol timing): fall back to the range dummy, never skip silently.
+            let c = chest.unwrap_or_else(|| {
+                tel.add("rig_dummy_fallback", 1.0);
+                co_core::Vec3::from(DUMMY_FEET) + co_core::Vec3::new(0.0, 1.32, 0.0)
+            });
+            target = c;
+            muzzle = co_core::Vec3::new(c.x, c.y, -1.0);
+        }
+        let dir = (target - muzzle).normalize_or_zero();
+        out.write(SimEvent(GameEvent::ShotFired { shooter: RIG_SHOOTER, origin: muzzle, dir, caliber: s.caliber, suppressed: false }));
+        out.write(SimEvent(GameEvent::Noise { pos: muzzle, loudness: s.caliber.props().loudness, kind: NoiseKind::Gunshot, source: RIG_SHOOTER }));
+        tel.add("rig_shots", 1.0);
+    }
+}
+
+fn spawn_from_shots(mut ev: EventReader<SimEvent>, mut pj: ResMut<Projectiles>, mut rng: ResMut<BalRng>, cfg: Res<BalConfig>) {
     for e in ev.read() {
         if let GameEvent::ShotFired { shooter, origin, dir, caliber, .. } = e.0 {
-            let p = caliber.props();
-            for k in 0..p.pellets {
+            if cfg.debug {
+                eprintln!("[bal] shot {shooter:?} {caliber:?} first_id {} origin {origin:?} dir {dir:?}", pj.next_id);
+            }
+            let pellets = caliber.props().pellets.max(1);
+            for _ in 0..pellets {
                 let mut d = dir;
-                if p.pellets > 1 {
-                    d = (dir + Vec3::new(rng.0.gauss(), rng.0.gauss(), rng.0.gauss()) * 0.025).normalize();
+                if pellets > 1 {
+                    let r = &mut rng.0;
+                    d = (dir + co_core::Vec3::new(r.gauss(), r.gauss(), r.gauss()) * 0.025).normalize();
                 }
                 let id = pj.next_id;
-                pj.next_id += 1;
+                pj.next_id = pj.next_id.wrapping_add(1);
                 pj.total_fired += 1;
-                let _ = k;
-                pj.list.push(Projectile { id, shooter, caliber, pos: origin, vel: d * p.muzzle_velocity, mass: p.mass, area_mm2: p.frontal_area_mm2(), age: 0.0, alive: true, trail: vec![origin], hits: 0, near_missed: vec![] });
+                let mut p = Projectile::new(id, shooter, caliber, origin, d, 0xC0DE);
+                p.max_age = 3.0;
+                if pj.list.len() < MAX_TRACKED {
+                    pj.list.push(Tracked { prev: origin, p, dead_for: 0.0 });
+                }
             }
         }
     }
 }
 
-/// Damage a projectile delivers for a given energy dump into a body part.
-pub fn wound_damage(energy_j: f32) -> f32 {
-    12.0 + energy_j.max(0.0).sqrt() * 0.9
+fn material_key(prefix: &str, m: MaterialId) -> String {
+    format!("{prefix}{}", format!("{m:?}").to_lowercase())
 }
 
-enum Hit {
-    World(usize, co_core::RayHit),
-    Body(Entity, EntityId, co_core::BodyPart, co_core::RayHit),
+/// Audible loudness of an impact (same scale as `CaliberProps::loudness`).
+fn impact_loudness(e: f32, m: MaterialId) -> f32 {
+    let base = 0.12 + 0.06 * (1.0 + e.max(0.0)).log10();
+    let mat = match m {
+        MaterialId::Glass | MaterialId::SheetMetal | MaterialId::Steel => 1.6,
+        MaterialId::Flesh | MaterialId::Fabric | MaterialId::Sand | MaterialId::Dirt => 0.5,
+        _ => 1.0,
+    };
+    (base * mat).min(1.0)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -85,153 +371,167 @@ fn step_projectiles(
     time: Res<Time>,
     mut pj: ResMut<Projectiles>,
     solids: Res<WorldSolids>,
-    actors: Query<(Entity, &Actor, &HitboxSet, &Health)>,
+    hist: Res<BallisticHistory>,
+    mut rng: ResMut<BalRng>,
     mut out: EventWriter<SimEvent>,
     mut tel: ResMut<Telemetry>,
+    cfg: Res<BalConfig>,
+    player: Query<&Actor, With<Player>>,
 ) {
+    let t0 = std::time::Instant::now();
+    let player_id = player.single().ok().map(|a| a.id);
     let dt = time.delta_secs().min(0.05);
-    let mut evs = Vec::new();
-    for p in pj.list.iter_mut().filter(|p| p.alive) {
-        let props = p.caliber.props();
-        let mut remaining = dt;
-        let mut guard = 0;
-        while remaining > 0.0 && p.alive && guard < 8 {
-            guard += 1;
-            let step_dt = remaining;
-            let v = p.vel;
-            let speed = v.length();
-            if speed < 1.0 {
-                p.alive = false;
-                break;
-            }
-            let seg = v * step_dt;
-            let seg_len = seg.length();
-            let ray = Ray::new(p.pos, seg);
-            // Earliest hit among world solids and actor hit boxes.
-            let mut best: Option<(f32, Hit)> = None;
-            if let Some((i, h)) = solids.raycast(&ray, seg_len) {
-                best = Some((h.t_enter.max(0.0), Hit::World(i, h)));
-            }
-            for (e, actor, hb, hp) in &actors {
-                if actor.id == p.shooter || !hp.alive {
-                    continue;
-                }
-                for (part, cap) in &hb.parts {
-                    if let Some(h) = cap.ray(&ray, seg_len) {
-                        let t = h.t_enter.max(0.0);
-                        // Prefer the vital inner part when it lies on the same path.
-                        let better = match &best {
-                            None => true,
-                            Some((bt, Hit::Body(be, _, bp, _))) if *be == e => (*part == co_core::BodyPart::Heart && matches!(bp, co_core::BodyPart::Chest | co_core::BodyPart::UpperBack)) || t < *bt - 0.02,
-                            Some((bt, _)) => t < *bt,
-                        };
-                        if better && t <= seg_len {
-                            best = Some((t, Hit::Body(e, actor.id, *part, h)));
-                        }
-                    }
-                }
-                // Near miss: closest approach of this segment to the head.
-                if !p.near_missed.contains(&actor.id) {
-                    if let Some((_, c)) = hb.parts.iter().find(|(bp, _)| *bp == co_core::BodyPart::Head) {
-                        let hc = (c.a + c.b) * 0.5;
-                        let tt = ((hc - p.pos).dot(ray.dir)).clamp(0.0, seg_len);
-                        let d = ray.at(tt).distance(hc);
-                        if d < 2.0 && d > 0.15 {
-                            p.near_missed.push(actor.id);
-                            evs.push(GameEvent::NearMiss { victim: actor.id, shooter: p.shooter, distance: d, pos: ray.at(tt) });
-                        }
-                    }
-                }
-            }
-            match best {
-                None => {
-                    p.pos += seg;
-                    let drag = -props.drag_k * speed * v;
-                    p.vel += (co_core::GRAVITY + drag) * step_dt;
-                    remaining = 0.0;
-                }
-                Some((t, hit)) => {
-                    let frac = (t / seg_len).clamp(0.0, 1.0);
-                    remaining -= step_dt * frac;
-                    let entry = ray.at(t);
-                    p.trail.push(entry);
-                    p.hits += 1;
-                    let e_in = p.energy();
-                    match hit {
-                        Hit::World(i, h) => {
-                            let s = &solids.solids[i];
-                            let m = s.material.props();
-                            let inc = geom::incidence_angle(ray.dir, h.normal_enter).to_degrees();
-                            // Thickness along the path through the whole solid.
-                            let full = s.aabb.ray(&Ray::new(entry - ray.dir * 0.001, ray.dir), 1e4).map(|hh| hh.thickness()).unwrap_or(0.0);
-                            let cost = full * m.penetration_resistance * p.area_mm2;
-                            evs.push(GameEvent::Impact { projectile: p.id, pos: entry, normal: h.normal_enter, material: s.material, energy_j: e_in });
-                            if inc > m.ricochet_angle_deg && m.penetration_resistance > 100.0 {
-                                let nd = geom::reflect(ray.dir, h.normal_enter);
-                                p.pos = entry + nd * 0.01;
-                                p.vel = nd * speed;
-                                p.set_energy(e_in * 0.45);
-                                evs.push(GameEvent::Ricochet { projectile: p.id, pos: entry, new_dir: nd });
-                            } else if cost < e_in && s.material != MaterialId::Water {
-                                let exit = entry + ray.dir * (full + 0.002);
-                                p.pos = exit;
-                                p.set_energy(e_in - cost);
-                                // Exit deflection grows with incidence (yaw on exit).
-                                let dev = (inc / 90.0) * 0.05;
-                                p.vel = (p.vel.normalize() + h.normal_exit * -dev).normalize() * p.vel.length();
-                                p.trail.push(exit);
-                                evs.push(GameEvent::Penetration { projectile: p.id, entry, exit, material: s.material, energy_left_j: p.energy() });
-                            } else {
-                                p.alive = false;
-                            }
-                        }
-                        Hit::Body(_e, victim, part, h) => {
-                            let flesh = co_core::MaterialId::Flesh.props();
-                            let cost = h.thickness().max(0.05) * flesh.penetration_resistance * p.area_mm2 * 3.0;
-                            let delivered = cost.min(e_in);
-                            let dmg = wound_damage(delivered) * part.damage_multiplier();
-                            evs.push(GameEvent::BodyHit { victim, shooter: p.shooter, part, pos: entry, dir: ray.dir, damage: dmg, energy_j: delivered });
-                            if e_in > cost * 1.2 {
-                                p.pos = ray.at(h.t_exit) + ray.dir * 0.01;
-                                p.set_energy(e_in - cost);
-                                // Over-penetrated: stop testing this victim this step.
-                                remaining = 0.0;
-                                p.pos += p.vel * 0.0;
-                            } else {
-                                p.alive = false;
-                            }
-                        }
-                    }
-                }
-            }
+    let now = time.elapsed_secs();
+    let world = ClientWorld { solids: &solids, frame: hist.history.latest() };
+    let pj = &mut *pj;
+    let mut events = std::mem::take(&mut pj.events);
+    let mut spawned = std::mem::take(&mut pj.spawned);
+    let mut marks = std::mem::take(&mut pj.marks);
+    for t in pj.list.iter_mut() {
+        if !t.p.alive {
+            t.dead_for += dt;
+            t.prev = t.p.pos;
+            continue;
         }
-        p.age += dt;
-        if p.age > 4.0 || p.energy() < 3.0 || p.pos.y < -5.0 {
-            p.alive = false;
-        }
-        if p.trail.last().map_or(true, |l| l.distance(p.pos) > 0.5) {
-            p.trail.push(p.pos);
+        t.prev = t.p.pos;
+        events.clear();
+        step_into(&mut t.p, dt, &world, &mut rng.0, &mut events);
+        let p = &t.p;
+        let is_frag = matches!(p.kind, ProjectileKind::Fragment(_));
+        for e in events.drain(..) {
+            if cfg.debug {
+                eprintln!("[bal] #{} {:?}", p.id, e);
+            }
+            if cfg.gizmos && !is_frag {
+                let m = match &e {
+                    BallisticEvent::Stopped { pos, .. } => Some((*pos, 0)),
+                    BallisticEvent::Penetration { entry, exit, .. } => {
+                        marks.push_back((*entry, 1, now));
+                        Some((*exit, 2))
+                    }
+                    BallisticEvent::Ricochet { pos, .. } => Some((*pos, 3)),
+                    BallisticEvent::BodyHit { pos, .. } => Some((*pos, 4)),
+                    _ => None,
+                };
+                if let Some((pos, k)) = m {
+                    marks.push_back((pos, k, now));
+                }
+                while marks.len() > MARK_CAP {
+                    marks.pop_front();
+                }
+            }
+            match e {
+                BallisticEvent::Impact { pos, normal, material, energy_j, .. } => {
+                    out.write(SimEvent(GameEvent::Impact { projectile: p.id, pos, normal, material, energy_j }));
+                    tel.add(&material_key("impacts_", material), 1.0);
+                    if Some(p.shooter) == player_id && !is_frag {
+                        // Where the player's last round landed (scenario calibration + review).
+                        tel.set("player_impact_x", pos.x as f64);
+                        tel.set("player_impact_y", pos.y as f64);
+                        tel.set("player_impact_z", pos.z as f64);
+                        tel.set("player_impact_material", material as u8 as f64);
+                        tel.set("player_impact_energy_j", energy_j as f64);
+                        tel.add("player_impacts", 1.0);
+                    }
+                    if !is_frag {
+                        let kind = if material == MaterialId::Glass { NoiseKind::Glass } else { NoiseKind::Impact };
+                        out.write(SimEvent(GameEvent::Noise { pos, loudness: impact_loudness(energy_j, material), kind, source: p.shooter }));
+                    }
+                }
+                BallisticEvent::Penetration { entry, exit, material, energy_left_j, .. } => {
+                    out.write(SimEvent(GameEvent::Penetration { projectile: p.id, entry, exit, material, energy_left_j }));
+                    tel.add("penetrations", 1.0);
+                }
+                BallisticEvent::Ricochet { pos, new_dir, .. } => {
+                    out.write(SimEvent(GameEvent::Ricochet { projectile: p.id, pos, new_dir }));
+                    out.write(SimEvent(GameEvent::Noise { pos, loudness: 0.3, kind: NoiseKind::Impact, source: p.shooter }));
+                    tel.add("ricochets", 1.0);
+                }
+                BallisticEvent::BodyHit { victim, part, pos, dir, damage, energy_j, armour_stopped, .. } => {
+                    out.write(SimEvent(GameEvent::BodyHit { victim, shooter: p.shooter, part, pos, dir, damage, energy_j }));
+                    tel.add("body_hits", 1.0);
+                    tel.add(&format!("body_hits_{}", format!("{:?}", part.region()).to_lowercase()), 1.0);
+                    if armour_stopped {
+                        tel.add("armour_stops", 1.0);
+                    }
+                }
+                BallisticEvent::NearMiss { victim, distance, pos, .. } => {
+                    out.write(SimEvent(GameEvent::NearMiss { victim, shooter: p.shooter, distance, pos }));
+                    tel.add("near_misses", 1.0);
+                }
+                BallisticEvent::Crack { pos, loudness } => {
+                    out.write(SimEvent(GameEvent::Noise { pos, loudness, kind: NoiseKind::Gunshot, source: p.shooter }));
+                    tel.add("supersonic_cracks", 1.0);
+                }
+                BallisticEvent::Spall { fragment } => spawned.push(fragment),
+                BallisticEvent::Stopped { .. } | BallisticEvent::Expired { .. } => {}
+            }
         }
     }
-    for e in evs {
-        out.write(SimEvent(e));
+    for mut f in spawned.drain(..) {
+        if pj.list.len() >= MAX_TRACKED {
+            break;
+        }
+        f.id = pj.next_id;
+        pj.next_id = pj.next_id.wrapping_add(1);
+        tel.add("spall_fragments", 1.0);
+        pj.list.push(Tracked { prev: f.pos, p: f, dead_for: 0.0 });
     }
-    tel.set("projectiles_live", pj.list.iter().filter(|p| p.alive).count() as f64);
+    pj.events = events;
+    pj.spawned = spawned;
+    while marks.front().is_some_and(|m| now - m.2 > MARK_LIFE_S) {
+        marks.pop_front();
+    }
+    pj.marks = marks;
+    pj.list.retain(|t| t.p.alive || t.dead_for < LINGER_S);
+    let live = pj.list.iter().filter(|t| t.p.alive).count();
+    pj.max_live = pj.max_live.max(live);
+    tel.set("projectiles_live", live as f64);
+    tel.set("projectiles_max_live", pj.max_live as f64);
     tel.set("projectiles_fired", pj.total_fired as f64);
-    // Keep dead projectiles a moment for tracers, then drop them.
-    pj.list.retain(|p| p.alive || p.age < 0.25);
-    for p in pj.list.iter_mut().filter(|p| !p.alive) {
-        p.age += dt;
+    let ms = t0.elapsed().as_secs_f64() * 1000.0;
+    tel.set("ballistics_cpu_ms", ms);
+    let peak = tel.counters.get("ballistics_cpu_ms_max").copied().unwrap_or(0.0).max(ms);
+    tel.set("ballistics_cpu_ms_max", peak);
+}
+
+fn publish_view(pj: Res<Projectiles>, mut view: ResMut<ProjectileView>) {
+    view.list.clear();
+    for t in &pj.list {
+        let p = &t.p;
+        view.list.push(ProjectileInfo {
+            id: p.id,
+            shooter: p.shooter,
+            caliber: p.caliber,
+            pos: p.pos,
+            prev: t.prev,
+            vel: p.vel,
+            energy_j: p.energy(),
+            alive: p.alive,
+            age: if p.alive { p.age } else { t.dead_for },
+        });
     }
 }
 
-fn draw_tracers(pj: Res<Projectiles>, mut gizmos: Gizmos) {
-    for p in &pj.list {
-        let n = p.trail.len();
-        let start = n.saturating_sub(6);
-        let pts: Vec<Vec3> = p.trail[start..].iter().copied().chain(std::iter::once(p.pos)).collect();
-        for w in pts.windows(2) {
-            gizmos.line(w[0], w[1], Color::srgba(1.0, 0.85, 0.3, if p.alive { 0.9 } else { 0.4 }));
-        }
+fn draw_gizmo_tracers(cfg: Res<BalConfig>, pj: Res<Projectiles>, mut gizmos: Gizmos) {
+    if !cfg.gizmos {
+        return;
+    }
+    for t in &pj.list {
+        let a = if t.p.alive { 0.9 } else { 0.9 * (1.0 - t.dead_for / LINGER_S).max(0.0) };
+        let tail = t.p.pos - t.p.dir() * 3.0;
+        let from = if t.prev.distance(t.p.pos) > 0.01 { t.prev } else { tail };
+        gizmos.line(from, t.p.pos, Color::srgba(1.0, 0.85, 0.3, a));
+    }
+    // Impact marks: red = stopped, green = entry, cyan = exit, blue = ricochet, magenta = body.
+    for &(p, k, _) in &pj.marks {
+        let c = match k {
+            0 => Color::srgb(1.0, 0.1, 0.1),
+            1 => Color::srgb(0.1, 1.0, 0.2),
+            2 => Color::srgb(0.1, 0.9, 1.0),
+            3 => Color::srgb(0.2, 0.3, 1.0),
+            _ => Color::srgb(1.0, 0.1, 0.9),
+        };
+        gizmos.sphere(Isometry3d::from_translation(p), 0.06, c);
     }
 }

@@ -1,0 +1,32 @@
+{
+  "duration": 25,
+  "shots_at": [1.0, 3.8, 5.2, 6.4, 11.3, 14.0, 17.0, 19.5, 21.5, 23.0, 24.8],
+  "keys": [
+    {"t": 0.0, "slot": 2, "move": [0, 1], "label": "draw rifle, walk toward the plywood fence"},
+    {"t": 3.0, "move": [0, 0], "label": "stop ~22 m from the fence"},
+    {"t": 3.2, "fire": true, "aim": true, "look": [0.08, -0.04], "label": "rifle burst on the fence (pull down vs recoil)"},
+    {"t": 3.9, "fire": false, "aim": true, "look": [0.0, -0.02]},
+    {"t": 4.3, "fire": true, "aim": true, "look": [-0.12, -0.04], "label": "rifle burst, sweep left"},
+    {"t": 5.0, "fire": false, "aim": true, "look": [0.0, -0.02]},
+    {"t": 5.4, "fire": true, "aim": true, "look": [0.08, -0.04], "label": "rifle burst, sweep right"},
+    {"t": 6.1, "fire": false, "slot": 3, "label": "switch to shotgun"},
+    {"t": 7.9, "fire": true, "aim": true},
+    {"t": 8.2, "fire": false, "aim": true, "look": [0.04, 0.0]},
+    {"t": 9.0, "fire": true, "aim": true, "label": "shotgun"},
+    {"t": 9.3, "fire": false, "aim": true, "look": [-0.08, 0.0]},
+    {"t": 10.1, "fire": true, "aim": true, "label": "shotgun"},
+    {"t": 10.4, "fire": false, "aim": true},
+    {"t": 11.2, "fire": true, "aim": true, "label": "shotgun"},
+    {"t": 11.5, "fire": false, "slot": 2, "label": "back to rifle"},
+    {"t": 12.9, "reload": true, "look": [-0.70, -0.05], "label": "reload, turn left to the wood crate stack (-3.5,1.5,12)"},
+    {"t": 13.9, "label": "settle"},
+    {"t": 14.4, "fire": true, "aim": true, "look": [-0.10, -0.03], "label": "rifle sweep across the crates"},
+    {"t": 16.4, "fire": false, "aim": true, "look": [0.20, 0.0], "label": "swing back"},
+    {"t": 17.4, "fire": true, "aim": true, "look": [-0.10, -0.03], "label": "second sweep over the crates"},
+    {"t": 19.4, "fire": false, "label": "debris settles"},
+    {"t": 22.0, "label": "close-up of the fence (cam override)",
+     "cam": {"pos": [2.5, 1.6, -2.0], "look_at": [0.0, 0.9, -6.0], "fov": 50}},
+    {"t": 23.5, "label": "close-up of the crates (cam override)",
+     "cam": {"pos": [-1.0, 2.0, 15.5], "look_at": [-3.5, 0.8, 12.0], "fov": 50}}
+  ]
+}

@@ -1,0 +1,213 @@
+//! Gait tables, loadout influence, stride length and cadence.
+//!
+//! Stride (one full cycle = two steps) grows with the Froude-normalised speed:
+//!   vn = v / sqrt(g * leg),  L = leg * (1.0 + 1.5 * min(vn, 2.3)) * stride_mult
+//!   cadence (cycles/s) = v / L.
+//! Duty factor (fraction of the cycle a foot is planted) falls continuously with speed, so
+//! walk -> run -> sprint never pops: 0.70 sneak .. 0.62 walk .. 0.34 run .. 0.27 sprint.
+//! Loadout: load = 0.75 * clamp(mass/50 kg) + 0.25 * bulk  (0..1)
+//!   stride_mult = 1 - 0.22 * load, speed_mult = 1 - 0.35 * load, accel and jump drop too,
+//!   landing absorption grows (+80%) and the pelvis spring softens (-30% stiffness).
+use crate::skeleton::Skeleton;
+use co_body::Proportions;
+
+/// Requested locomotion intent (the controller decides; co_motion shapes the body).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Gait {
+    #[default]
+    Idle,
+    Sneak,
+    Walk,
+    Run,
+    Sprint,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Stance {
+    #[default]
+    Stand,
+    Crouch,
+    Prone,
+}
+
+/// What the body is actually doing (telemetry/debug).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum GaitMode {
+    #[default]
+    Idle,
+    Sneak,
+    Walk,
+    Run,
+    Sprint,
+    CrouchWalk,
+    Crawl,
+    Airborne,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MotionParams {
+    pub leg: f32,
+    /// 0..1 combined loadout burden.
+    pub load: f32,
+    pub stride_mult: f32,
+    pub speed_mult: f32,
+    pub top_sneak: f32,
+    pub top_walk: f32,
+    pub top_run: f32,
+    pub top_sprint: f32,
+    pub top_crouch: f32,
+    pub top_crawl: f32,
+    /// Ground acceleration (1/s response rate of the velocity toward the wish).
+    pub accel: f32,
+    pub air_accel: f32,
+    pub jump_speed: f32,
+    /// Pelvis spring natural frequency (rad/s) — "tension".
+    pub tension: f32,
+    /// Pelvis spring damping ratio — lower = more elastic rebound.
+    pub damping: f32,
+    /// Landing: pelvis velocity injected per m/s of landing speed.
+    pub absorb: f32,
+}
+
+pub fn load_of(mass: f32, bulk: f32) -> f32 {
+    ((mass.max(0.0) / 50.0).min(1.0) * 0.75 + bulk.clamp(0.0, 1.0) * 0.25).clamp(0.0, 1.0)
+}
+
+impl MotionParams {
+    pub fn new(p: &Proportions, mass: f32, bulk: f32) -> Self {
+        let sk = Skeleton::new(p);
+        Self::from_skeleton(&sk, mass, bulk)
+    }
+
+    pub fn from_skeleton(sk: &Skeleton, mass: f32, bulk: f32) -> Self {
+        let load = load_of(mass, bulk);
+        // Froude scaling: speeds grow with sqrt(leg length).
+        let fr = (sk.leg / 0.9).sqrt();
+        let speed_mult = 1.0 - 0.35 * load;
+        let sm = fr * speed_mult;
+        Self {
+            leg: sk.leg,
+            load,
+            stride_mult: 1.0 - 0.22 * load,
+            speed_mult,
+            top_sneak: 1.5 * sm,
+            top_walk: 2.6 * sm,
+            top_run: 4.6 * sm,
+            top_sprint: 6.8 * fr * (1.0 - 0.42 * load),
+            top_crouch: 1.9 * sm,
+            top_crawl: 0.65 * sm,
+            accel: 14.0 * (1.0 - 0.4 * load),
+            air_accel: 2.5,
+            jump_speed: 4.6 * (1.0 - 0.3 * load),
+            tension: 13.0 * (1.0 - 0.3 * load).sqrt(),
+            damping: 0.42 + 0.12 * load,
+            absorb: 0.6 * (1.0 + 0.8 * load),
+        }
+    }
+
+    pub fn top_speed(&self, gait: Gait, stance: Stance) -> f32 {
+        match stance {
+            Stance::Prone => self.top_crawl,
+            Stance::Crouch => match gait {
+                Gait::Idle => 0.0,
+                Gait::Sneak => self.top_sneak * 0.8,
+                _ => self.top_crouch,
+            },
+            Stance::Stand => match gait {
+                Gait::Idle => 0.0,
+                Gait::Sneak => self.top_sneak,
+                Gait::Walk => self.top_walk,
+                Gait::Run => self.top_run,
+                Gait::Sprint => self.top_sprint,
+            },
+        }
+    }
+
+    pub fn froude(&self, speed: f32) -> f32 {
+        speed / (9.81 * self.leg).sqrt()
+    }
+
+    /// Full-cycle stride length (two steps) at `speed`, metres.
+    pub fn stride_length(&self, speed: f32, sneak: bool, crouch: f32) -> f32 {
+        let vn = self.froude(speed).min(2.3);
+        let mut l = self.leg * (1.0 + 1.5 * vn) * self.stride_mult;
+        if sneak {
+            l *= 0.8;
+        }
+        l *= 1.0 - 0.25 * crouch.clamp(0.0, 1.0);
+        // Very slow shuffles: keep at least 0.55 cycles/s.
+        l.min(speed / 0.55).max(0.05)
+    }
+
+    pub fn cadence(&self, speed: f32, sneak: bool, crouch: f32) -> f32 {
+        speed / self.stride_length(speed, sneak, crouch)
+    }
+}
+
+fn lerp_table(t: &[(f32, f32)], x: f32) -> f32 {
+    if x <= t[0].0 {
+        return t[0].1;
+    }
+    for w in t.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        if x <= b.0 {
+            let u = (x - a.0) / (b.0 - a.0);
+            return a.1 + (b.1 - a.1) * u;
+        }
+    }
+    t[t.len() - 1].1
+}
+
+/// Speed-continuous gait shape at `vn` (Froude-normalised speed).
+#[derive(Clone, Copy, Debug)]
+pub struct GaitShape {
+    pub duty: f32,
+    /// Swing-foot clearance, metres (before scale).
+    pub clearance: f32,
+    /// Heel rise at toe-off, radians.
+    pub heel_rise: f32,
+    /// Forward torso lean, radians.
+    pub lean: f32,
+}
+
+pub fn shape(vn: f32, sneak: bool, crouch: f32) -> GaitShape {
+    let duty = lerp_table(&[(0.0, 0.68), (0.5, 0.62), (0.9, 0.58), (1.15, 0.38), (1.55, 0.33), (2.3, 0.27)], vn);
+    let clearance = lerp_table(&[(0.0, 0.05), (0.5, 0.07), (1.2, 0.13), (2.3, 0.22)], vn);
+    let heel_rise = lerp_table(&[(0.0, 0.35), (0.5, 0.5), (1.2, 0.85), (2.3, 1.0)], vn);
+    let lean = lerp_table(&[(0.0, 0.03), (0.5, 0.06), (1.5, 0.16), (2.3, 0.26)], vn);
+    let mut g = GaitShape { duty, clearance, heel_rise, lean };
+    if sneak {
+        g.duty = (g.duty + 0.06).min(0.75);
+        g.clearance *= 0.7;
+        g.lean += 0.12;
+    }
+    let c = crouch.clamp(0.0, 1.0);
+    g.duty = g.duty + (0.7 - g.duty).max(0.0) * c * 0.5;
+    g.clearance *= 1.0 - 0.3 * c;
+    g
+}
+
+pub fn classify(speed: f32, prm: &MotionParams, grounded: bool, sneak: bool, crouch: f32, prone: f32) -> GaitMode {
+    if !grounded {
+        return GaitMode::Airborne;
+    }
+    if speed < 0.12 {
+        return GaitMode::Idle;
+    }
+    if prone > 0.5 {
+        return GaitMode::Crawl;
+    }
+    if crouch > 0.5 {
+        return GaitMode::CrouchWalk;
+    }
+    if sneak {
+        return GaitMode::Sneak;
+    }
+    if speed > (prm.top_run + prm.top_sprint) * 0.5 {
+        GaitMode::Sprint
+    } else if speed > (prm.top_walk + prm.top_run) * 0.5 {
+        GaitMode::Run
+    } else {
+        GaitMode::Walk
+    }
+}

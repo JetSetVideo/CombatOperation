@@ -1,225 +1,574 @@
-//! COMBAT lane (client side). Weapons, loadout, switching, reticle spread/sway,
-//! firing (emits `ShotFired`), damage application, health regeneration and
-//! stress. Wave 1 swaps the tables and formulas for `co_combat`.
+//! COMBAT lane (client side). Wires `co_combat` (pure rules) to the ECS:
+//! loadout (5 era slots, keys 1..5), switching (holster + stow + draw), ADS with
+//! weapon-derived times, breath hold (sprint while aiming), reticle stability ->
+//! `AimState.{ads, spread_deg, sway_deg, target_point}` + recoil pitch/yaw kick,
+//! firing (`ShotFired` + `Noise`), throwables, damage for every actor from
+//! `BodyHit` (part -> region injuries), health regen with a decaying cap,
+//! stress + state of mind, and the camera-FX drive (`CameraFx.trauma/suppression/
+//! fov_kick/flash`). `CO_COMBAT_SELFTEST=1` scripts damage on the player.
+//! Formulas live in `crates/co_combat/src/*.rs` (documented there).
 use crate::state::*;
 use bevy::prelude::*;
-use co_core::{Caliber, EntityId, GameEvent, Ray, Rng};
+use co_combat::{self as cc, Breath, CameraFxDrive, Injuries, Loadout, Mind, RecoilState, RegenConfig, StabilityInput, StanceK, StressModel, Throwable, VitalEvent, Vitals};
+use co_core::events::NoiseKind;
+use co_core::{BodyPart, EntityId, GameEvent, Ray, Rng};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub struct CombatPlugin;
 
 impl Plugin for CombatPlugin {
     fn build(&self, app: &mut App) {
+        let selftest = std::env::var("CO_COMBAT_SELFTEST").map(|v| v == "1").unwrap_or(false);
         app.insert_resource(CombatRng(Rng::new(42)))
+            .insert_resource(RegenCfg(RegenConfig::default()))
+            .insert_resource(PlayerFxDrive::default())
+            .insert_resource(SelfTest { on: selftest, t: 0.0, next: 0, near_acc: 0.0 })
+            .init_resource::<Throws>()
             .add_systems(PostStartup, equip_player)
-            .add_systems(Update, (weapons, fire).chain().in_set(CoSet::Combat))
-            .add_systems(Update, (apply_damage, regen_and_stress).chain().in_set(CoSet::Damage));
+            .add_systems(Update, (attach_body, weapons, fire, throws, weapon_prop).chain().in_set(CoSet::Combat))
+            .add_systems(Update, (self_test, apply_damage, regen_and_stress).chain().in_set(CoSet::Damage));
     }
 }
 
 #[derive(Resource)]
 pub struct CombatRng(pub Rng);
 
-#[derive(Clone, Debug)]
-pub struct WeaponDef {
-    pub name: &'static str,
-    pub caliber: Caliber,
-    pub rpm: f32,
-    pub mag: u32,
-    pub mass: f32,
-    pub bulk: f32,
-    pub draw_s: f32,
-    pub holster_s: f32,
-    pub base_spread_deg: f32,
-    pub recoil_deg: f32,
-    pub auto: bool,
-    pub suppressed: bool,
+#[derive(Resource, Clone, Copy)]
+pub struct RegenCfg(pub RegenConfig);
+
+/// Player camera-FX accumulator (intensity x duration -> trauma/vignette/desat/fov).
+#[derive(Resource, Default)]
+pub struct PlayerFxDrive(pub CameraFxDrive);
+
+#[derive(Resource)]
+pub struct SelfTest {
+    pub on: bool,
+    pub t: f32,
+    pub next: usize,
+    pub near_acc: f32,
 }
 
-pub fn armory() -> Vec<WeaponDef> {
-    let w = |name, caliber, rpm, mag, mass, bulk, draw_s, holster_s, base_spread_deg, recoil_deg, auto, suppressed| WeaponDef {
-        name, caliber, rpm, mag, mass, bulk, draw_s, holster_s, base_spread_deg, recoil_deg, auto, suppressed,
-    };
-    vec![
-        w("Silenced .22 pistol", Caliber::Lr22, 400.0, 10, 1.0, 0.05, 0.30, 0.25, 1.2, 0.6, false, true),
-        w("9mm SMG", Caliber::Para9, 750.0, 32, 3.2, 0.25, 0.55, 0.45, 2.0, 0.7, true, false),
-        w("7.62 battle rifle", Caliber::Nato762, 600.0, 20, 4.4, 0.45, 0.85, 0.70, 1.0, 1.6, true, false),
-        w("12ga shotgun", Caliber::Gauge12, 70.0, 6, 3.6, 0.40, 0.80, 0.65, 3.5, 3.0, false, false),
-        w(".338 sniper rifle", Caliber::Lapua338, 45.0, 5, 6.8, 0.85, 1.40, 1.15, 0.15, 4.0, false, false),
-    ]
-}
-
+/// The player's weapons. Slot index 0..=4 == keys 1..5.
 #[derive(Component)]
 pub struct Weapons {
-    pub defs: Vec<WeaponDef>,
+    pub loadout: Loadout,
     pub mags: Vec<u32>,
-    pub active: usize,
     pub pending: Option<usize>,
+    pub switch_total: f32,
     pub switch_left: f32,
+    pub switch_elapsed: f32,
+    pub switch_from: usize,
     pub cooldown: f32,
-    pub bloom: f32,
     pub reload_left: f32,
-    pub t: f32,
+    pub recoil: RecoilState,
+    pub breath: Breath,
+    pub phase: f32,
 }
 
-fn equip_player(mut commands: Commands, q: Query<Entity, With<Player>>) {
-    let defs = armory();
-    let mags: Vec<u32> = defs.iter().map(|d| d.mag).collect();
-    for e in &q {
-        commands.entity(e).insert(Weapons { defs: defs.clone(), mags: mags.clone(), active: 1, pending: None, switch_left: 0.0, cooldown: 0.0, bloom: 0.0, reload_left: 0.0, t: 0.0 });
+/// Per-actor combat body state (every actor with `Health`).
+#[derive(Component, Default)]
+pub struct CombatBody {
+    pub injuries: Injuries,
+    pub mind: Mind,
+    pub healed_run: f32,
+}
+
+struct Thrown {
+    kind: Throwable,
+    owner: EntityId,
+    pos: Vec3,
+    vel: Vec3,
+    fuse: f32,
+}
+
+#[derive(Resource, Default)]
+struct Throws(Vec<Thrown>);
+
+static COMBAT_NS: AtomicU64 = AtomicU64::new(0);
+
+/// Adds the lifetime of the enclosing system run to `COMBAT_NS` (works across early returns).
+struct Span(std::time::Instant);
+
+impl Span {
+    fn start() -> Self {
+        Span(std::time::Instant::now())
     }
 }
 
+impl Drop for Span {
+    fn drop(&mut self) {
+        COMBAT_NS.fetch_add(self.0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    }
+}
+
+/// Telemetry set without allocating a key when it already exists.
+fn tset(tel: &mut Telemetry, k: &str, v: f64) {
+    if let Some(x) = tel.counters.get_mut(k) {
+        *x = v;
+    } else {
+        tel.set(k, v);
+    }
+}
+
+fn tadd(tel: &mut Telemetry, k: &str, v: f64) {
+    if let Some(x) = tel.counters.get_mut(k) {
+        *x += v;
+    } else {
+        tel.set(k, v);
+    }
+}
+
+fn stance_k(s: Stance) -> StanceK {
+    match s {
+        Stance::Stand => StanceK::Stand,
+        Stance::Crouch => StanceK::Crouch,
+        Stance::Prone => StanceK::Prone,
+    }
+}
+
+/// Visible stand-in for the weapon in hand / on the sling (one entity, meshes cached per slot).
+#[derive(Component)]
+pub struct WeaponProp {
+    meshes: Vec<Handle<Mesh>>,
+}
+
+fn equip_player(
+    mut commands: Commands,
+    level: Option<Res<LevelInfo>>,
+    q: Query<Entity, With<Player>>,
+    mut tel: ResMut<Telemetry>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
+    let year = level.as_ref().map(|l| l.era_year).unwrap_or(1965);
+    let mission = level.as_ref().map(|l| l.mission_id);
+    let from_mission: Option<Vec<cc::WeaponDef>> = mission
+        .and_then(|id| co_world::missions::missions().into_iter().find(|m| m.id == id))
+        .map(|m| m.loadout.iter().filter_map(|n| cc::weapons::by_name(n)).collect::<Vec<_>>())
+        .filter(|v| v.len() == 5);
+    let used_mission = from_mission.is_some();
+    let defs = from_mission.unwrap_or_else(|| cc::era_loadout(year).iter().filter_map(|id| cc::by_id(id)).collect());
+    let mags: Vec<u32> = defs.iter().map(|d| d.mag).collect();
+    let mut loadout = Loadout::new(defs);
+    loadout.active = 1.min(loadout.slots.len().saturating_sub(1));
+    tset(&mut tel, "loadout_from_mission", if used_mission { 1.0 } else { 0.0 });
+    tset(&mut tel, "loadout_mass_kg", loadout.total_mass() as f64);
+    let prop_meshes: Vec<Handle<Mesh>> = loadout
+        .slots
+        .iter()
+        .map(|d| if d.throwable.is_some() { meshes.add(Sphere::new(0.055)) } else { meshes.add(Cuboid::new(0.05, 0.09 + 0.012 * d.mass_kg.min(6.0), d.length_m)) })
+        .collect();
+    let mat = mats.add(StandardMaterial { base_color: Color::srgb(0.12, 0.12, 0.14), perceptual_roughness: 0.6, ..default() });
+    commands.spawn((Name::new("WeaponProp"), Mesh3d(prop_meshes[loadout.active].clone()), MeshMaterial3d(mat), Transform::default(), Visibility::default(), WeaponProp { meshes: prop_meshes }));
+    for e in &q {
+        commands.entity(e).insert(Weapons {
+            loadout: loadout.clone(),
+            mags: mags.clone(),
+            pending: None,
+            switch_total: 0.0,
+            switch_left: 0.0,
+            switch_elapsed: 0.0,
+            switch_from: 0,
+            cooldown: 0.0,
+            reload_left: 0.0,
+            recoil: RecoilState::default(),
+            breath: Breath::default(),
+            phase: 0.0,
+        });
+    }
+}
+
+fn attach_body(mut commands: Commands, q: Query<Entity, (With<Health>, Without<CombatBody>)>, mut tel: ResMut<Telemetry>) {
+    // CPU cost of this plugin's systems during the PREVIOUS frame, microseconds (perf budget).
+    tset(&mut tel, "combat_us", COMBAT_NS.swap(0, Ordering::Relaxed) as f64 / 1000.0);
+    for e in &q {
+        commands.entity(e).insert(CombatBody::default());
+    }
+}
+
+#[allow(clippy::type_complexity)]
 fn weapons(
     time: Res<Time>,
     intent: Res<PlayerIntent>,
-    mut q: Query<(&Actor, &mut Weapons, &mut LoadoutView, &mut AimState, &Kinematics, &Stress), With<Player>>,
+    mut q: Query<(&Actor, &mut Weapons, &mut LoadoutView, &mut AimState, &Kinematics, &Stress, &CombatBody), With<Player>>,
     mut events: EventWriter<SimEvent>,
+    mut tel: ResMut<Telemetry>,
 ) {
+    let _span = Span::start();
     let dt = time.delta_secs();
-    let Ok((actor, mut w, mut lo, mut aim, k, st)) = q.single_mut() else { return };
-    w.t += dt;
-    // Switching: holster the current weapon, then draw the next. Both times count.
-    let req = intent.weapon_slot.map(|s| s as usize).or_else(|| (intent.weapon_cycle != 0).then(|| (w.active as i32 + intent.weapon_cycle as i32).rem_euclid(w.defs.len() as i32) as usize));
+    let Ok((actor, mut w, mut lo, mut aim, k, st, body)) = q.single_mut() else { return };
+    let n = w.loadout.slots.len();
+    if n == 0 {
+        return;
+    }
+    // --- switching: holster(from) + stow(from, long guns) + draw(to); both directions count.
+    let active = w.loadout.active;
+    let req = intent
+        .weapon_slot
+        .map(|s| s as usize)
+        .or_else(|| (intent.weapon_cycle != 0).then(|| (active as i32 + intent.weapon_cycle as i32).rem_euclid(n as i32) as usize));
     if let Some(next) = req {
-        if next < w.defs.len() && next != w.active && w.pending.is_none() {
-            let secs = w.defs[w.active].holster_s + w.defs[next].draw_s;
-            events.write(SimEvent(GameEvent::WeaponSwitched { who: actor.id, from: w.active as u8, to: next as u8, seconds: secs }));
+        if next < n && next != active && w.pending.is_none() {
+            let secs = cc::switch_time(&w.loadout.slots[active], &w.loadout.slots[next]);
+            events.write(SimEvent(GameEvent::WeaponSwitched { who: actor.id, from: active as u8, to: next as u8, seconds: secs }));
+            tset(&mut tel, "switch_time_last", secs as f64);
+            tset(&mut tel, "switch_from_slot", active as f64 + 1.0);
+            tset(&mut tel, "switch_to_slot", next as f64 + 1.0);
+            tadd(&mut tel, "switches", 1.0);
+            // One key per ordered pair (allocates only when a switch starts).
+            tel.set(&format!("switch_s{}_s{}", active + 1, next + 1), secs as f64);
+            w.switch_from = active;
             w.pending = Some(next);
+            w.switch_total = secs;
             w.switch_left = secs;
+            w.switch_elapsed = 0.0;
             w.reload_left = 0.0;
         }
     }
     if let Some(next) = w.pending {
         w.switch_left -= dt;
-        // Halfway through, the new weapon becomes the one in hand.
-        let half = w.defs[next].draw_s;
-        if w.switch_left <= half && w.active != next {
-            w.active = next;
+        w.switch_elapsed += dt;
+        // The new weapon is in hand once only its draw time remains.
+        if w.switch_left <= w.loadout.slots[next].draw_s() && w.loadout.active != next {
+            w.loadout.active = next;
         }
         if w.switch_left <= 0.0 {
             w.pending = None;
             w.switch_left = 0.0;
+            let el = w.switch_elapsed;
+            tset(&mut tel, "switch_measured_last", el as f64);
+            tel.set(&format!("switchm_s{}_s{}", w.switch_from + 1, next + 1), el as f64);
         }
     }
-    if intent.reload_pressed && w.reload_left <= 0.0 && w.pending.is_none() {
-        w.reload_left = 1.2 + w.defs[w.active].bulk;
+    let a = w.loadout.active;
+    let def = w.loadout.slots[a].clone();
+    // --- reload (manual or empty+trigger) from reserve.
+    let want_reload = intent.reload_pressed || (intent.fire_pressed && w.mags[a] == 0);
+    if want_reload && w.reload_left <= 0.0 && w.pending.is_none() && w.mags[a] < def.mag && w.loadout.reserve[a] > 0 && def.throwable.is_none() {
+        w.reload_left = def.reload_s();
     }
     if w.reload_left > 0.0 {
         w.reload_left -= dt;
         if w.reload_left <= 0.0 {
-            let a = w.active;
-            w.mags[a] = w.defs[a].mag;
+            let need = def.mag - w.mags[a];
+            let take = need.min(w.loadout.reserve[a]);
+            w.mags[a] += take;
+            w.loadout.reserve[a] -= take;
         }
     }
     w.cooldown = (w.cooldown - dt).max(0.0);
-    w.bloom = (w.bloom - dt * 3.0).max(0.0);
-    let def = w.defs[w.active].clone();
-    // ADS easing.
-    let target = if intent.aim_held && w.pending.is_none() { 1.0 } else { 0.0 };
-    aim.ads += (target - aim.ads) * (dt * (9.0 - def.bulk * 4.0)).min(1.0);
-    // Spread: weapon base x posture x motion x balance x stress, minus ADS.
+    // Throwables: the next one comes to hand when the throw cycle ends.
+    if def.throwable.is_some() && w.mags[a] == 0 && w.cooldown <= 0.0 && w.loadout.reserve[a] > 0 {
+        w.mags[a] = 1;
+        w.loadout.reserve[a] -= 1;
+    }
+    // --- ADS: linear over the weapon's derived ads time.
+    let busy = w.pending.is_some() || w.reload_left > 0.0;
+    let target = if intent.aim_held && !busy { 1.0 } else { 0.0 };
+    let step = dt / def.ads_s().max(0.05);
+    aim.ads = if aim.ads < target { (aim.ads + step).min(target) } else { (aim.ads - step).max(target) };
+    // --- breath hold: sprint key while aiming.
+    let want_hold = intent.sprint_held && aim.ads > 0.5;
+    w.breath.step(want_hold, st.fatigue, dt);
+    // --- recoil recovery (returns 80% of the kick to the view).
+    let (dp, dyaw) = w.recoil.recover(def.recoil.recovery_per_s, dt);
+    aim.pitch -= dp.to_radians();
+    aim.yaw += dyaw.to_radians();
+    // --- reticle stability from body + mind + gear.
     let speed = Vec2::new(k.velocity.x, k.velocity.z).length();
-    let stance = match k.stance { Stance::Stand => 1.0, Stance::Crouch => 0.7, Stance::Prone => 0.45 };
-    let motion = 1.0 + speed * 0.35 + if k.grounded { 0.0 } else { 2.5 };
-    let balance = 1.0 + (1.0 - k.balance) * 1.5;
-    let stress = 1.0 + st.suppression * 0.8 + st.pain * 0.6 + st.fatigue * 0.4;
-    aim.spread_deg = (def.base_spread_deg * stance * motion * balance * stress + w.bloom) * (1.0 - aim.ads * 0.65) + 0.05;
-    // Sway: breathing Lissajous, bigger with fatigue/pain and heavy weapons.
-    let amp = (0.15 + def.mass * 0.03) * (1.0 + st.fatigue * 2.0 + st.pain) * (1.0 - aim.ads * 0.4);
-    aim.sway_deg = Vec2::new((w.t * 1.1).sin() * amp, (w.t * 2.2).sin() * amp * 0.6);
-    lo.total_mass = w.defs.iter().map(|d| d.mass).sum::<f32>() * 0.5 + def.mass * 0.5 + 6.0;
-    lo.bulk = def.bulk;
-    lo.active_slot = w.active as u8;
+    let landing_tension = if k.grounded { (k.landing_speed / 8.0).clamp(0.0, 1.0) * (1.0 - k.since_landed / 0.5).clamp(0.0, 1.0) } else { 0.0 };
+    let mods = w.loadout.modifiers();
+    let input = StabilityInput {
+        stance: stance_k(k.stance),
+        speed,
+        airborne: !k.grounded,
+        landing_tension,
+        balance: k.balance,
+        foot_contact: k.foot_contact,
+        fatigue: st.fatigue,
+        pain: st.pain,
+        suppression: st.suppression,
+        adrenaline: st.adrenaline,
+        arm_injury: body.injuries.arm,
+        hand_injury: body.injuries.hand,
+        breath: w.breath.stamina,
+        holding_breath: w.breath.holding,
+        ads: aim.ads,
+        bloom_deg: w.recoil.bloom_deg,
+        mind: body.mind.state,
+        load_sway: mods.sway,
+        ..StabilityInput::default()
+    }
+    .with_weapon(&def);
+    let s = cc::stability(&input);
+    let not_ready = if busy { 1.5 } else { 1.0 };
+    aim.spread_deg = s.spread_deg * not_ready;
+    w.phase = (w.phase + std::f32::consts::TAU * s.sway_freq_hz * dt) % (std::f32::consts::TAU * 100.0);
+    let (sx, sy) = cc::stability::sway_offset(w.phase, s.sway_amp_deg);
+    aim.sway_deg = Vec2::new(sx, sy);
+    // --- LoadoutView for MOTION/HUD.
+    lo.total_mass = w.loadout.total_mass();
+    lo.bulk = w.loadout.bulk();
+    lo.active_slot = a as u8;
     lo.switching = w.switch_left;
-    lo.ammo_in_mag = w.mags[w.active];
-    lo.ammo_reserve = 999;
-    lo.weapon_name = def.name.to_string();
+    lo.ammo_in_mag = w.mags[a];
+    lo.ammo_reserve = w.loadout.reserve[a];
+    if lo.weapon_name != def.name {
+        lo.weapon_name = def.name.to_string();
+    }
+    tset(&mut tel, "spread", s.spread_deg as f64);
+    tset(&mut tel, "sway_amp", s.sway_amp_deg as f64);
+    tset(&mut tel, "sway_freq", s.sway_freq_hz as f64);
+    tset(&mut tel, "ads", aim.ads as f64);
+    tset(&mut tel, "breath", w.breath.stamina as f64);
+    tset(&mut tel, "breath_holding", if w.breath.holding { 1.0 } else { 0.0 });
+    tset(&mut tel, "landing_tension", landing_tension as f64);
+    tset(&mut tel, "active_slot", a as f64 + 1.0);
+    tset(&mut tel, "move_speed_mult", (mods.speed * body.injuries.limp_speed()) as f64);
+    tset(&mut tel, "loadout_mass_kg", lo.total_mass as f64);
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn fire(
     intent: Res<PlayerIntent>,
     solids: Res<WorldSolids>,
     cam: Query<&GlobalTransform, With<MainCamera>>,
-    mut q: Query<(&Actor, &Transform, &mut Weapons, &mut AimState, &Health), With<Player>>,
+    cam_override: Res<CameraOverride>,
+    mut q: Query<(&Actor, &Transform, &mut Weapons, &mut AimState, &Health, &Kinematics, &CombatBody), With<Player>>,
     mut rng: ResMut<CombatRng>,
     mut events: EventWriter<SimEvent>,
-    mut fx: ResMut<CameraFx>,
+    mut drive: ResMut<PlayerFxDrive>,
+    mut throws: ResMut<Throws>,
+    mut tel: ResMut<Telemetry>,
 ) {
-    let Ok((actor, tf, mut w, mut aim, hp)) = q.single_mut() else { return };
-    // Reticle target: the camera ray along the aim direction.
+    let _span = Span::start();
+    let Ok((actor, tf, mut w, mut aim, hp, k, body)) = q.single_mut() else { return };
+    // Reticle target: camera ray along the aim direction.
     let (sy, cy) = aim.yaw.sin_cos();
     let (sp, cp) = aim.pitch.sin_cos();
     let aim_dir = Vec3::new(-sy * cp, sp, -cy * cp);
-    let cam_pos = cam.single().map(|g| g.translation()).unwrap_or(tf.translation + Vec3::Y * 1.7);
+    // Scripted cameras (harness `cam`) must not steer the aim: use the over-shoulder pivot then.
+    let pivot = tf.translation + Vec3::Y * 1.65 + Vec3::new(cy, 0.0, -sy) * 0.35 * aim.shoulder;
+    let cam_pos = if cam_override.0.is_some() { pivot } else { cam.single().map(|g| g.translation()).unwrap_or(pivot) };
     let ray = Ray::new(cam_pos, aim_dir);
     aim.target_point = solids.raycast(&ray, 400.0).map(|(_, h)| ray.at(h.t_enter)).unwrap_or(cam_pos + aim_dir * 400.0);
     if !hp.alive || w.pending.is_some() || w.reload_left > 0.0 || w.cooldown > 0.0 {
         return;
     }
-    let a = w.active;
-    let def = w.defs[a].clone();
-    let trigger = if def.auto { intent.fire_held } else { intent.fire_pressed };
+    let a = w.loadout.active;
+    let def = w.loadout.slots[a].clone();
+    let trigger = if def.mode == cc::FireMode::Auto { intent.fire_held } else { intent.fire_pressed };
     if !trigger || w.mags[a] == 0 {
         return;
     }
     w.mags[a] -= 1;
-    w.cooldown = 60.0 / def.rpm;
+    w.cooldown = def.cycle_s();
     let right = Vec3::new(cy, 0.0, -sy);
     let muzzle = tf.translation + Vec3::Y * 1.42 + right * 0.22 * aim.shoulder + Vec3::new(-sy, 0.0, -cy) * 0.55;
     let to_target = (aim.target_point - muzzle).normalize_or_zero();
-    // Cone sample (spread) + sway offset.
+    if let Some(kind) = def.throwable {
+        // Lob toward the reticle; distance-limited arc.
+        let flat = Vec3::new(to_target.x, 0.0, to_target.z).normalize_or_zero();
+        let dist = (aim.target_point - muzzle).length().clamp(4.0, 28.0);
+        let v = (dist * 9.81 / (2.0f32 * 0.6).sin()).sqrt().min(18.0);
+        throws.0.push(Thrown { kind, owner: actor.id, pos: muzzle, vel: flat * v * 0.6f32.cos() + Vec3::Y * v * 0.6f32.sin(), fuse: match kind { Throwable::Frag => 2.2, Throwable::Flash => 1.4, Throwable::Smoke => 1.2 } });
+        w.cooldown = 1.0;
+        events.write(SimEvent(GameEvent::Noise { pos: muzzle, loudness: 0.1, kind: NoiseKind::Voice, source: actor.id }));
+        tadd(&mut tel, "throws", 1.0);
+        return;
+    }
+    let Some(caliber) = def.caliber else { return };
+    // Cone sample (spread) + current sway offset.
     let r = rng.0.f32().sqrt() * aim.spread_deg.to_radians();
     let th = rng.0.f32() * std::f32::consts::TAU;
     let up = right.cross(to_target).normalize_or_zero();
     let dir = (to_target + right * (r * th.cos() + aim.sway_deg.x.to_radians()) + up * (r * th.sin() + aim.sway_deg.y.to_radians())).normalize();
-    events.write(SimEvent(GameEvent::ShotFired { shooter: actor.id, origin: muzzle, dir, caliber: def.caliber, suppressed: def.suppressed }));
-    let loud = def.caliber.props().loudness * if def.suppressed { 0.15 } else { 1.0 };
-    events.write(SimEvent(GameEvent::Noise { pos: muzzle, loudness: loud, kind: if def.suppressed { co_core::events::NoiseKind::SuppressedShot } else { co_core::events::NoiseKind::Gunshot }, source: actor.id }));
-    // Recoil: kick the view and bloom the cone.
-    aim.pitch += (def.recoil_deg * (1.0 - aim.ads * 0.3)).to_radians() * 0.5;
-    w.bloom += def.recoil_deg * 0.35;
-    fx.trauma = (fx.trauma + def.recoil_deg * 0.04).min(1.0);
+    events.write(SimEvent(GameEvent::ShotFired { shooter: actor.id, origin: muzzle, dir, caliber, suppressed: def.suppressed }));
+    events.write(SimEvent(GameEvent::Noise { pos: muzzle, loudness: def.loudness(), kind: if def.suppressed { NoiseKind::SuppressedShot } else { NoiseKind::Gunshot }, source: actor.id }));
+    let (dv, dh) = w.recoil.kick(&def.recoil, aim.ads, body.injuries.arm, stance_k(k.stance));
+    aim.pitch += dv.to_radians();
+    aim.yaw -= dh.to_radians();
+    drive.0.recoil(dv);
+    tadd(&mut tel, "player_shots", 1.0);
+    tset(&mut tel, "recoil_kick_last", dv as f64);
 }
 
+/// Thrown objects: simple arc, stop on the ground, effect on fuse.
+fn throws(
+    time: Res<Time>,
+    solids: Res<WorldSolids>,
+    mut list: ResMut<Throws>,
+    actors: Query<(&Actor, &GlobalTransform, &Health)>,
+    mut events: EventWriter<SimEvent>,
+    mut tel: ResMut<Telemetry>,
+) {
+    if list.0.is_empty() {
+        return;
+    }
+    let dt = time.delta_secs().min(0.05);
+    for t in list.0.iter_mut() {
+        t.vel += co_core::GRAVITY * dt;
+        let next = t.pos + t.vel * dt;
+        let seg = next - t.pos;
+        let len = seg.length();
+        if len > 1e-5 {
+            let ray = Ray::new(t.pos, seg / len);
+            if let Some((_, h)) = solids.raycast(&ray, len) {
+                t.pos = ray.at((h.t_enter - 0.05).max(0.0));
+                t.vel = Vec3::ZERO;
+            } else {
+                t.pos = next;
+            }
+        }
+        let g = solids.ground_height(t.pos.x, t.pos.z, t.pos.y + 0.3);
+        if t.pos.y <= g + 0.05 {
+            t.pos.y = g + 0.05;
+            t.vel = Vec3::ZERO;
+        }
+        t.fuse -= dt;
+    }
+    let mut i = 0;
+    while i < list.0.len() {
+        if list.0[i].fuse > 0.0 {
+            i += 1;
+            continue;
+        }
+        let t = list.0.swap_remove(i);
+        match t.kind {
+            Throwable::Frag => {
+                events.write(SimEvent(GameEvent::Noise { pos: t.pos, loudness: 1.5, kind: NoiseKind::Explosion, source: t.owner }));
+                events.write(SimEvent(GameEvent::Flash { pos: t.pos, intensity: 0.6 }));
+                for (a, gt, hp) in &actors {
+                    if !hp.alive {
+                        continue;
+                    }
+                    let chest = gt.translation() + Vec3::Y * 1.2;
+                    let d = chest.distance(t.pos);
+                    if d > 15.0 {
+                        continue;
+                    }
+                    let dir = (chest - t.pos).normalize_or_zero();
+                    let ray = Ray::new(t.pos + Vec3::Y * 0.1, dir);
+                    if solids.raycast(&ray, d).is_some() {
+                        continue; // cover blocks the blast
+                    }
+                    if d < 7.0 {
+                        let dmg = 120.0 * (1.0 - d / 7.0).powi(2);
+                        events.write(SimEvent(GameEvent::BodyHit { victim: a.id, shooter: t.owner, part: BodyPart::Abdomen, pos: chest, dir, damage: dmg, energy_j: dmg * 10.0 }));
+                    } else {
+                        events.write(SimEvent(GameEvent::NearMiss { victim: a.id, shooter: t.owner, distance: d - 7.0, pos: t.pos }));
+                    }
+                }
+                tadd(&mut tel, "frag_detonations", 1.0);
+            }
+            Throwable::Flash => {
+                events.write(SimEvent(GameEvent::Noise { pos: t.pos, loudness: 1.2, kind: NoiseKind::Explosion, source: t.owner }));
+                events.write(SimEvent(GameEvent::Flash { pos: t.pos, intensity: 1.0 }));
+                tadd(&mut tel, "flash_detonations", 1.0);
+            }
+            Throwable::Smoke => {
+                events.write(SimEvent(GameEvent::Noise { pos: t.pos, loudness: 0.3, kind: NoiseKind::Impact, source: t.owner }));
+                tadd(&mut tel, "smoke_deployed", 1.0);
+            }
+        }
+    }
+}
+
+/// `CO_COMBAT_SELFTEST=1`: scripted incoming fire + hits on the player so regen,
+/// the decaying cap, injuries, state of mind and camera FX can be screenshotted.
+/// 1-5 s near misses every 0.25 s; hits at 2/3/4 s (leg, arm, chest) -> regen ~9-14 s
+/// (cycle 1); 16 s abdomen (cycle 2 ~21-24 s); 26 s hand (cycle 3 ~31-34 s).
+fn self_test(time: Res<Time>, mut st: ResMut<SelfTest>, player: Query<(&Actor, &GlobalTransform), With<Player>>, mut events: EventWriter<SimEvent>, mut tel: ResMut<Telemetry>) {
+    let _span = Span::start();
+    if !st.on {
+        return;
+    }
+    let Ok((actor, gt)) = player.single() else { return };
+    let dt = time.delta_secs();
+    st.t += dt;
+    let t = st.t;
+    let me = actor.id;
+    let pos = gt.translation() + Vec3::Y * 1.5;
+    if (1.0..5.0).contains(&t) {
+        st.near_acc += dt;
+        while st.near_acc >= 0.25 {
+            st.near_acc -= 0.25;
+            events.write(SimEvent(GameEvent::NearMiss { victim: me, shooter: EntityId(0), distance: 0.6, pos }));
+        }
+    }
+    const HITS: [(f32, BodyPart, f32); 5] = [
+        (2.0, BodyPart::UpperLegFrontL, 15.0),
+        (3.0, BodyPart::UpperArmR, 15.0),
+        (4.0, BodyPart::Chest, 20.0),
+        (16.0, BodyPart::Abdomen, 30.0),
+        (26.0, BodyPart::HandR, 30.0),
+    ];
+    while st.next < HITS.len() && t >= HITS[st.next].0 {
+        let (_, part, dmg) = HITS[st.next];
+        events.write(SimEvent(GameEvent::BodyHit { victim: me, shooter: EntityId(0), part, pos, dir: Vec3::NEG_Z, damage: dmg, energy_j: dmg * 10.0 }));
+        st.next += 1;
+    }
+    tset(&mut tel, "selftest_t", t as f64);
+}
+
+#[allow(clippy::type_complexity)]
 fn apply_damage(
     mut bus: SimBus,
-    mut q: Query<(&Actor, &mut Health, &mut Stress, Has<Player>)>,
+    mut q: Query<(&Actor, &GlobalTransform, &mut Health, &mut Stress, &mut CombatBody, Has<Player>)>,
+    mut drive: ResMut<PlayerFxDrive>,
     mut fx: ResMut<CameraFx>,
     mut tel: ResMut<Telemetry>,
 ) {
-    let evs = bus.read_new();
-    for e in evs {
+    let _span = Span::start();
+    for e in bus.read_new() {
         match e {
             GameEvent::BodyHit { victim, shooter, part, damage, .. } => {
-                for (a, mut hp, mut st, is_player) in &mut q {
+                for (a, _, mut hp, mut st, mut body, is_player) in &mut q {
                     if a.id != victim || !hp.alive {
                         continue;
                     }
-                    hp.hp -= damage;
-                    hp.since_damage = 0.0;
-                    st.pain = (st.pain + damage / 60.0).min(1.0);
+                    body.injuries.hit(part, damage);
+                    let mut sm = StressModel { suppression: st.suppression, pain: st.pain, adrenaline: st.adrenaline, fatigue: st.fatigue };
+                    sm.hit(damage);
+                    (st.suppression, st.pain, st.adrenaline, st.fatigue) = (sm.suppression, sm.pain, sm.adrenaline, sm.fatigue);
+                    let mut v = Vitals { hp: hp.hp, max: hp.max, regen_cap: hp.regen_cap, regen_cycles: hp.regen_cycles, since_damage: hp.since_damage, alive: hp.alive, healed_this_run: body.healed_run };
+                    let ev = v.damage(damage);
+                    (hp.hp, hp.since_damage, hp.alive) = (v.hp, v.since_damage, v.alive);
+                    body.healed_run = v.healed_this_run;
                     if is_player {
-                        fx.trauma = (fx.trauma + damage / 50.0).min(1.0);
-                        fx.fov_kick += 4.0;
+                        drive.0.hit(damage);
+                        tadd(&mut tel, "player_hits_taken", 1.0);
                     }
-                    tel.add("body_hits", 1.0);
+                    tadd(&mut tel, "body_hits", 1.0);
                     tel.add(&format!("hit_{part:?}"), 1.0);
-                    if hp.hp <= 0.0 {
-                        hp.hp = 0.0;
-                        hp.alive = false;
-                        tel.add("kills", 1.0);
+                    if ev == VitalEvent::Died {
+                        tadd(&mut tel, "kills", 1.0);
                         bus.emit(GameEvent::Killed { victim, killer: shooter, part });
                     }
                 }
             }
             GameEvent::NearMiss { victim, distance, .. } => {
-                for (a, _, mut st, is_player) in &mut q {
-                    if a.id == victim {
-                        st.suppression = (st.suppression + 0.35 / (distance + 0.3)).min(1.0);
-                        if is_player {
-                            fx.suppression = st.suppression;
-                            fx.trauma = (fx.trauma + 0.08).min(1.0);
+                for (a, _, _, mut st, _, is_player) in &mut q {
+                    if a.id != victim {
+                        continue;
+                    }
+                    let mut sm = StressModel { suppression: st.suppression, pain: st.pain, adrenaline: st.adrenaline, fatigue: st.fatigue };
+                    sm.near_miss(distance);
+                    (st.suppression, st.adrenaline) = (sm.suppression, sm.adrenaline);
+                    if is_player {
+                        drive.0.near_miss(distance);
+                        tadd(&mut tel, "player_near_misses", 1.0);
+                    }
+                }
+            }
+            GameEvent::Flash { pos, intensity } if intensity >= 0.5 => {
+                // Flash blindness: strong flashes within 30 m, falling off with distance.
+                for (_, gt, _, _, _, is_player) in &q {
+                    if is_player {
+                        let d = gt.translation().distance(pos);
+                        let f = intensity * (1.0 - d / 30.0).clamp(0.0, 1.0).powf(1.5);
+                        if f > 0.05 {
+                            fx.flash = fx.flash.max(f.min(1.0));
                         }
                     }
                 }
@@ -227,29 +576,106 @@ fn apply_damage(
             _ => {}
         }
     }
-    let _ = EntityId(0);
 }
 
-fn regen_and_stress(time: Res<Time>, mut q: Query<(&mut Health, &mut Stress, Option<&Kinematics>, Has<Player>)>, mut fx: ResMut<CameraFx>) {
+#[allow(clippy::type_complexity)]
+fn regen_and_stress(
+    time: Res<Time>,
+    cfg: Res<RegenCfg>,
+    mut q: Query<(&mut Health, &mut Stress, Option<&Kinematics>, Option<&LoadoutView>, &mut CombatBody, Has<Player>)>,
+    mut drive: ResMut<PlayerFxDrive>,
+    mut fx: ResMut<CameraFx>,
+    mut tel: ResMut<Telemetry>,
+) {
+    let _span = Span::start();
     let dt = time.delta_secs();
-    for (mut hp, mut st, k, is_player) in &mut q {
-        hp.since_damage += dt;
-        if hp.alive && hp.since_damage > 5.0 && hp.hp < hp.regen_cap {
-            hp.hp = (hp.hp + 8.0 * dt).min(hp.regen_cap);
-            if hp.hp >= hp.regen_cap {
-                // Each full recovery leaves a little less to recover next time.
-                hp.regen_cycles += 1;
-                hp.regen_cap = (hp.regen_cap - hp.max * 0.06).max(hp.max * 0.4);
-            }
+    for (mut hp, mut st, k, lo, mut body, is_player) in &mut q {
+        let mut v = Vitals { hp: hp.hp, max: hp.max, regen_cap: hp.regen_cap, regen_cycles: hp.regen_cycles, since_damage: hp.since_damage, alive: hp.alive, healed_this_run: body.healed_run };
+        let regenerating = v.regenerating(&cfg.0);
+        let ev = v.step(&cfg.0, dt);
+        (hp.hp, hp.regen_cap, hp.regen_cycles, hp.since_damage) = (v.hp, v.regen_cap, v.regen_cycles, v.since_damage);
+        body.healed_run = v.healed_this_run;
+        if regenerating {
+            body.injuries.heal(cfg.0.injury_heal_per_s, dt);
         }
-        st.suppression = (st.suppression - dt * 0.35).max(0.0);
-        st.pain = (st.pain - dt * 0.2).max(0.0);
         let sprinting = k.is_some_and(|k| k.gait == Gait::Sprint);
-        st.fatigue = (st.fatigue + if sprinting { dt * 0.08 } else { -dt * 0.05 }).clamp(0.0, 1.0);
+        let load = lo.map(|l| ((l.total_mass - co_combat::loadout::FREE_KG) / co_combat::loadout::LOAD_SPAN_KG).clamp(0.0, 1.0)).unwrap_or(0.0);
+        let mut sm = StressModel { suppression: st.suppression, pain: st.pain, adrenaline: st.adrenaline, fatigue: st.fatigue };
+        sm.step(sprinting, load, dt);
+        (st.suppression, st.pain, st.adrenaline, st.fatigue) = (sm.suppression, sm.pain, sm.adrenaline, sm.fatigue);
+        let mind = body.mind.step(sm.drive(), dt);
         if is_player {
-            fx.suppression = st.suppression;
+            if ev == VitalEvent::CycleComplete {
+                tset(&mut tel, "regen_cycles", v.regen_cycles as f64);
+            }
+            tset(&mut tel, "hp", v.hp as f64);
+            tset(&mut tel, "regen_cap", v.regen_cap as f64);
+            tset(&mut tel, "regenerating", if regenerating { 1.0 } else { 0.0 });
+            tset(&mut tel, "state_of_mind", mind.index() as f64);
+            tset(&mut tel, "mind_arousal", body.mind.arousal as f64);
+            tset(&mut tel, "injury_leg", body.injuries.leg as f64);
+            tset(&mut tel, "injury_arm", body.injuries.arm as f64);
+            tset(&mut tel, "injury_hand", body.injuries.hand as f64);
+            tset(&mut tel, "limp_speed", body.injuries.limp_speed() as f64);
         }
     }
-    fx.trauma = (fx.trauma - dt * 1.4).max(0.0);
-    fx.fov_kick *= (1.0 - dt * 6.0).max(0.0);
+    let out = drive.0.step(0.0, dt);
+    fx.trauma = out.trauma;
+    fx.suppression = out.suppression;
+    fx.fov_kick = out.fov_kick;
+    fx.flash = (fx.flash - 0.5 * dt).max(0.0);
+    tset(&mut tel, "fx_dose", drive.0.dose as f64);
+    tset(&mut tel, "fx_desaturation", out.desaturation as f64);
+    tset(&mut tel, "fx_fov_kick", out.fov_kick as f64);
+}
+
+/// Place the weapon prop: in the right hand along the aim while ready; during a
+/// switch it travels hands -> carry spot (holster/stow) then carry spot -> hands
+/// (draw) on the same timeline as `switch_time`, so bigger guns visibly take longer.
+#[allow(clippy::type_complexity)]
+fn weapon_prop(
+    player: Query<(&Transform, &AimState, &Weapons, Option<&PoseC>), With<Player>>,
+    mut prop: Query<(&mut Transform, &mut Mesh3d, &WeaponProp), Without<Player>>,
+) {
+    let _span = Span::start();
+    let (Ok((tf, aim, w, pose)), Ok((mut ptf, mut mesh, wp))) = (player.single(), prop.single_mut()) else { return };
+    let right = tf.rotation * Vec3::X;
+    let back = tf.rotation * Vec3::Z;
+    let wrist = pose
+        .map(|p| (p.pose.joints[co_body::Joint::WristR as usize], p.ragdoll))
+        .filter(|(j, _)| j.length_squared() > 1e-6)
+        .map(|(j, rag)| if rag { j } else { tf.transform_point(j) })
+        .unwrap_or(tf.translation + Vec3::Y * 1.3 + right * 0.22 * aim.shoulder);
+    let aim_rot = Quat::from_euler(EulerRot::YXZ, aim.yaw, aim.pitch, 0.0);
+    let hands = |len: f32| (wrist + aim_rot * Vec3::NEG_Z * (len * 0.3), aim_rot);
+    let carry = |d: &cc::WeaponDef| {
+        if d.throwable.is_some() {
+            (tf.translation + Vec3::Y * 0.95 - back * 0.16 - right * 0.1, tf.rotation)
+        } else if d.is_long_gun() {
+            (tf.translation + Vec3::Y * 1.25 + back * 0.2, tf.rotation * Quat::from_rotation_z(0.7) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+        } else {
+            (tf.translation + Vec3::Y * 0.92 + right * 0.24, tf.rotation * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+        }
+    };
+    let (slot, u) = match w.pending {
+        Some(next) => {
+            let draw = w.loadout.slots[next].draw_s();
+            if w.switch_left > draw {
+                let hol = (w.switch_total - draw).max(1e-3);
+                (w.switch_from, (1.0 - (w.switch_left - draw) / hol).clamp(0.0, 1.0))
+            } else {
+                (next, (w.switch_left / draw.max(1e-3)).clamp(0.0, 1.0))
+            }
+        }
+        None => (w.loadout.active, 0.0),
+    };
+    let d = &w.loadout.slots[slot];
+    let (hp, hr) = hands(d.length_m);
+    let (cp, cr) = carry(d);
+    let e = u * u * (3.0 - 2.0 * u);
+    ptf.translation = hp.lerp(cp, e);
+    ptf.rotation = hr.slerp(cr, e);
+    if mesh.0 != wp.meshes[slot] {
+        mesh.0 = wp.meshes[slot].clone();
+    }
 }
