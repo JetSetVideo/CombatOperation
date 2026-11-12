@@ -429,6 +429,28 @@ pub struct MissionStatus {
     pub briefing_open: bool,
 }
 
+/// Read-only view of every tracked projectile this frame. Writer: BALLISTICS.
+/// Readers: FXHUD (ink tracers), AI (whiz/suppression cues), NET.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct ProjectileView {
+    pub list: Vec<ProjectileInfo>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ProjectileInfo {
+    pub id: u32,
+    pub shooter: co_core::EntityId,
+    pub caliber: co_core::Caliber,
+    pub pos: Vec3,
+    /// Position at the start of this frame (draw prev -> pos as the streak).
+    pub prev: Vec3,
+    pub vel: Vec3,
+    pub energy_j: f32,
+    pub alive: bool,
+    /// Seconds since spawn (or since death while it lingers for the tracer fade).
+    pub age: f32,
+}
+
 /// Comic palette of the running level. Writer: WORLD at load. Readers: RENDER, FXHUD.
 #[derive(Resource, Clone, Debug)]
 pub struct Palette {
@@ -495,6 +517,7 @@ impl Plugin for StatePlugin {
             .init_resource::<Telemetry>()
             .init_resource::<WorldLights>()
             .init_resource::<Palette>()
+            .init_resource::<ProjectileView>()
             .init_resource::<CameraOverride>()
             .init_resource::<MissionStatus>()
             .configure_sets(
