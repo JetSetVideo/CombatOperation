@@ -1,0 +1,24 @@
+[package]
+name = "co_game"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "combat_operation"
+path = "src/main.rs"
+
+[dependencies]
+bevy = { version = "0.16", features = ["serialize"] }
+serde.workspace = true
+serde_json.workspace = true
+co_core.workspace = true
+co_body.workspace = true
+co_motion.workspace = true
+co_ballistics.workspace = true
+co_destruction.workspace = true
+co_combat.workspace = true
+co_ai.workspace = true
+co_world.workspace = true
+co_input.workspace = true
+co_net.workspace = true

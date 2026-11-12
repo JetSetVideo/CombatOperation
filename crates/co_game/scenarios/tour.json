@@ -1,0 +1,16 @@
+{
+  "duration": 14,
+  "shot_every": 2,
+  "keys": [
+    {"t": 0.0, "label": "idle at start zone"},
+    {"t": 1.0, "move": [0, 1], "label": "walk forward"},
+    {"t": 3.0, "move": [0, 1], "sprint": true, "label": "sprint"},
+    {"t": 5.0, "move": [0, 0], "aim_at": "nearest_bot_head", "aim": true, "label": "aim at nearest bot head"},
+    {"t": 6.0, "aim_at": "nearest_bot_head", "aim": true, "fire": true, "slot": 2, "label": "switch to rifle (holster+draw) then fire"},
+    {"t": 8.5, "aim_at": "nearest_bot_head", "aim": true, "fire": false, "label": "hold aim"},
+    {"t": 9.0, "move": [1, 0.3], "sneak": true, "label": "sneak strafe"},
+    {"t": 11.0, "move": [0, 1], "jump": true, "label": "jump"},
+    {"t": 11.4, "move": [0, 1], "label": "land and walk"},
+    {"t": 12.5, "look": [1.5, 0.0], "label": "pan right"}
+  ]
+}
