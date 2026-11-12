@@ -30,6 +30,8 @@ pub enum GameEvent {
     WeaponSwitched { who: EntityId, from: u8, to: u8, seconds: f32 },
     /// A projectile passed close to an actor without hitting (suppression, whiz/crack).
     NearMiss { victim: EntityId, shooter: EntityId, distance: f32, pos: Vec3 },
+    /// A bot reached an alarm interactive (AI lane). MISSIONS/HUD react.
+    AlarmRaised { by: EntityId, pos: Vec3, interactive: u32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -43,4 +45,6 @@ pub enum NoiseKind {
     Explosion,
     Voice,
     Door,
+    /// Supersonic bullet crack where a round passed ("shot AT me", not just "a shot").
+    Crack,
 }

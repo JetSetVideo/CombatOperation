@@ -160,7 +160,9 @@ fn move_player(
     } else {
         1.0
     };
-    let top = prm.top_speed(if moving { mgait } else { MGait::Walk }, mstance) * dir_mult * if aim.ads > 0.5 { 0.6 } else { 1.0 };
+    // Leg injury limp from COMBAT (0 = not filled yet = healthy).
+    let limp = if lo.limp > 0.0 { lo.limp } else { 1.0 };
+    let top = prm.top_speed(if moving { mgait } else { MGait::Walk }, mstance) * dir_mult * limp * if aim.ads > 0.5 { 0.6 } else { 1.0 };
     let (sy, cy) = aim.yaw.sin_cos();
     let fwd = Vec3::new(-sy, 0.0, -cy);
     let right = Vec3::new(cy, 0.0, -sy);

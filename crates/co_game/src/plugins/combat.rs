@@ -316,6 +316,24 @@ fn weapons(
     if lo.weapon_name != def.name {
         lo.weapon_name = def.name.to_string();
     }
+    lo.speed_mult = mods.speed;
+    lo.accel_mult = mods.accel;
+    lo.jump_mult = mods.jump;
+    lo.stride_mult = mods.stride;
+    lo.sway_mult = mods.sway;
+    lo.limp = body.injuries.limp_speed();
+    (lo.switch_phase, lo.switch_progress) = match w.pending {
+        Some(next) => {
+            let draw = w.loadout.slots[next].draw_s();
+            if w.switch_left > draw {
+                let hol = (w.switch_total - draw).max(1e-3);
+                (1, (1.0 - (w.switch_left - draw) / hol).clamp(0.0, 1.0))
+            } else {
+                (2, (1.0 - w.switch_left / draw.max(1e-3)).clamp(0.0, 1.0))
+            }
+        }
+        None => (0, 0.0),
+    };
     tset(&mut tel, "spread", s.spread_deg as f64);
     tset(&mut tel, "sway_amp", s.sway_amp_deg as f64);
     tset(&mut tel, "sway_freq", s.sway_freq_hz as f64);
@@ -623,6 +641,7 @@ fn regen_and_stress(
     fx.trauma = out.trauma;
     fx.suppression = out.suppression;
     fx.fov_kick = out.fov_kick;
+    fx.desaturation = out.desaturation;
     fx.flash = (fx.flash - 0.5 * dt).max(0.0);
     tset(&mut tel, "fx_dose", drive.0.dose as f64);
     tset(&mut tel, "fx_desaturation", out.desaturation as f64);

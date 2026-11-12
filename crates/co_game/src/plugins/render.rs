@@ -588,7 +588,7 @@ fn update_post_settings(
     fx: Res<CameraFx>,
     look: Res<RenderLook>,
     palette: Res<Palette>,
-    tel: Res<Telemetry>,
+    _tel: Res<Telemetry>,
     ambient: Option<Res<AmbientLight>>,
     suns: Query<&DirectionalLight>,
     mut cam: Query<(&GlobalTransform, &Projection, &Exposure, &mut InkPostSettings), With<MainCamera>>,
@@ -613,7 +613,7 @@ fn update_post_settings(
         ink: lin4(palette.ink),
         tint: Vec4::new(tint.x, tint.y, tint.z, 0.35),
         // z: COMBAT's colour drain under sustained fire (Telemetry until CameraFx.desaturation lands)
-        e: Vec4::new(key * 0.25, exposure_of(exposure.ev100) / exposure_of(BASE_EV100), tel.counters.get("fx_desaturation").copied().unwrap_or(0.0) as f32, 0.0),
+        e: Vec4::new(key * 0.25, exposure_of(exposure.ev100) / exposure_of(BASE_EV100), fx.desaturation, 0.0),
     };
 }
 

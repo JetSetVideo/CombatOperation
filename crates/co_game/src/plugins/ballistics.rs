@@ -16,7 +16,7 @@
 use crate::state::*;
 use bevy::prelude::*;
 use co_ballistics::history::HitboxFrame;
-use co_ballistics::{step_into, Armour, BallisticEvent, BallisticWorld, BodyCandidate, HitboxHistory, NearCandidate, Projectile, ProjectileKind, SolidRef};
+use co_ballistics::{step_into, Armour, BallisticEvent, BallisticWorld, BodyCandidate, NearCandidate, Projectile, ProjectileKind, SolidRef};
 use co_core::events::NoiseKind;
 use co_core::{EntityId, GameEvent, MaterialId, Ray, RayHit, Rng};
 
@@ -59,18 +59,9 @@ pub struct BallisticArmour {
 }
 
 /// Per-tick hit boxes of every live actor. Latest frame = ballistics body world;
-/// older frames = NET lag compensation (`trace_at(tick, ..)`).
-#[derive(Resource)]
-pub struct BallisticHistory {
-    pub history: HitboxHistory,
-    pub tick: u32,
-}
-
-impl Default for BallisticHistory {
-    fn default() -> Self {
-        Self { history: HitboxHistory::new(64), tick: 0 }
-    }
-}
+/// older frames = NET lag compensation (`trace_at(tick, ..)`). Lives in the shared
+/// state so NET can read it.
+pub type BallisticHistory = crate::state::HitboxHistoryRes;
 
 /// One tracked projectile + what the view needs.
 struct Tracked {
@@ -460,7 +451,7 @@ fn step_projectiles(
                     tel.add("near_misses", 1.0);
                 }
                 BallisticEvent::Crack { pos, loudness } => {
-                    out.write(SimEvent(GameEvent::Noise { pos, loudness, kind: NoiseKind::Gunshot, source: p.shooter }));
+                    out.write(SimEvent(GameEvent::Noise { pos, loudness, kind: NoiseKind::Crack, source: p.shooter }));
                     tel.add("supersonic_cracks", 1.0);
                 }
                 BallisticEvent::Spall { fragment } => spawned.push(fragment),

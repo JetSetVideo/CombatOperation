@@ -42,6 +42,14 @@ pub struct Key {
     #[serde(default)]
     pub crouch: bool,
     #[serde(default)]
+    pub prone: bool,
+    #[serde(default)]
+    pub interact: bool,
+    /// Closed-loop walk: steer toward this world point every frame, stop within 0.5 m.
+    /// `move`/`sneak`/`sprint` still apply; `goto` overrides move_axis and yaw.
+    #[serde(default)]
+    pub goto: Option<[f32; 3]>,
+    #[serde(default)]
     pub reload: bool,
     #[serde(default)]
     pub slot: Option<u8>,
@@ -195,6 +203,8 @@ fn script_intent(
     it.sneak_held = k.sneak;
     it.jump_pressed = k.jump && !prev.jump;
     it.crouch_toggle = k.crouch && !prev.crouch;
+    it.prone_toggle = k.prone && !prev.prone;
+    it.interact_pressed = k.interact && !prev.interact;
     it.reload_pressed = k.reload && !prev.reload;
     it.thermal_toggle = k.thermal && !prev.thermal;
     it.lean = k.lean;
@@ -226,6 +236,12 @@ fn script_intent(
                     best = Some((d, p));
                 }
             }
+            if let Some(rest) = target.strip_prefix("point:") {
+                let v: Vec<f32> = rest.split(',').filter_map(|s| s.trim().parse().ok()).collect();
+                if v.len() == 3 {
+                    best = Some((0.0, Vec3::new(v[0], v[1], v[2])));
+                }
+            }
             if let Some((_, p)) = best {
                 let dir = (p - ctf.translation()).normalize_or_zero();
                 let want_yaw = (-dir.x).atan2(-dir.z);
@@ -234,6 +250,18 @@ fn script_intent(
                 it.look_delta.x = -wrap_pi(want_yaw - aim.yaw) * rate;
                 it.look_delta.y = (want_pitch - aim.pitch) * rate;
             }
+        }
+    }
+    if let (Some(g), Ok((aim, ptf))) = (k.goto, player.single()) {
+        let to = Vec3::from(g) - ptf.translation();
+        let flat = Vec2::new(to.x, to.z);
+        if flat.length() > 0.5 {
+            let want_yaw = (-to.x).atan2(-to.z);
+            let err = wrap_pi(want_yaw - aim.yaw);
+            it.look_delta.x = -err * (10.0 * dt).min(1.0);
+            it.move_axis = Vec2::new(0.0, if err.abs() < 0.6 { 1.0 } else { 0.25 });
+        } else {
+            it.move_axis = Vec2::ZERO;
         }
     }
     *intent = it;

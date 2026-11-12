@@ -123,11 +123,13 @@ pub struct NeedsRig {
     pub outfit: Color,
     /// Skin tone.
     pub skin: Color,
+    /// Optional casting preset (archetype + sex); None = derive from height/build.
+    pub archetype: Option<(co_body::Archetype, co_body::Sex)>,
 }
 
 impl Default for NeedsRig {
     fn default() -> Self {
-        Self { height: 1.8, build: 0.5, outfit: Color::srgb(0.25, 0.32, 0.22), skin: Color::srgb(0.85, 0.66, 0.52) }
+        Self { height: 1.8, build: 0.5, outfit: Color::srgb(0.25, 0.32, 0.22), skin: Color::srgb(0.85, 0.66, 0.52), archetype: None }
     }
 }
 
@@ -151,7 +153,8 @@ pub enum Gait {
     Landing,
 }
 
-/// Writer: MOTION lane (player controller + bots' locomotion).
+/// Writer: MOTION (player: everything; bots: balance/foot_contact) and AI (bots'
+/// velocity/gait/body_yaw/stance/grounded + Transform).
 #[derive(Component, Clone, Debug, Default)]
 pub struct Kinematics {
     pub velocity: Vec3,
@@ -252,6 +255,22 @@ pub struct LoadoutView {
     pub ammo_in_mag: u32,
     pub ammo_reserve: u32,
     pub weapon_name: String,
+    /// co_combat::MovementModifiers from mass/bulk. COMBAT writes, MOTION reads.
+    /// 0.0 = "not filled yet": readers treat 0 as 1.
+    pub speed_mult: f32,
+    pub accel_mult: f32,
+    pub jump_mult: f32,
+    pub stride_mult: f32,
+    pub sway_mult: f32,
+    /// Leg-injury speed multiplier (1 = healthy, 0.55 = badly hurt leg; 0 = not filled = 1).
+    pub limp: f32,
+    /// Body armour worn: (vest Kevlar thickness m, helmet Kevlar thickness m); 0 = none.
+    /// Writer: COMBAT (gear). Reader: BALLISTICS (per-part armour layers), MOTION (mass).
+    pub armour_m: (f32, f32),
+    /// Switch phase: 0 = none, 1 = holstering the old weapon, 2 = drawing the new one.
+    pub switch_phase: u8,
+    /// 0..1 progress within the current phase.
+    pub switch_progress: f32,
 }
 
 /// One static or destructible solid of the level. Ballistics, camera collision,
@@ -324,11 +343,13 @@ pub struct CameraFx {
     pub night_vision: bool,
     /// Extra FOV punch in degrees (hits, sprint).
     pub fov_kick: f32,
+    /// 0..1 colour drain under sustained fire (COMBAT writes, RENDER reads). 0.8 * s^1.5, see co_combat::mind.
+    pub desaturation: f32,
 }
 
 impl Default for CameraFx {
     fn default() -> Self {
-        Self { trauma: 0.0, suppression: 0.0, flash: 0.0, eye_adaptation: 0.0, eye_target: 0.0, thermal: false, night_vision: false, fov_kick: 0.0 }
+        Self { trauma: 0.0, suppression: 0.0, flash: 0.0, eye_adaptation: 0.0, eye_target: 0.0, thermal: false, night_vision: false, fov_kick: 0.0, desaturation: 0.0 }
     }
 }
 
@@ -451,6 +472,19 @@ pub struct ProjectileInfo {
     pub age: f32,
 }
 
+/// Per-tick hit boxes for lag compensation. Writer: BALLISTICS (CoSet::Ballistics). Reader: NET.
+#[derive(Resource)]
+pub struct HitboxHistoryRes {
+    pub history: co_ballistics::HitboxHistory,
+    pub tick: u32,
+}
+
+impl Default for HitboxHistoryRes {
+    fn default() -> Self {
+        Self { history: co_ballistics::HitboxHistory::new(64), tick: 0 }
+    }
+}
+
 /// Comic palette of the running level. Writer: WORLD at load. Readers: RENDER, FXHUD.
 #[derive(Resource, Clone, Debug)]
 pub struct Palette {
@@ -518,6 +552,7 @@ impl Plugin for StatePlugin {
             .init_resource::<WorldLights>()
             .init_resource::<Palette>()
             .init_resource::<ProjectileView>()
+            .init_resource::<HitboxHistoryRes>()
             .init_resource::<CameraOverride>()
             .init_resource::<MissionStatus>()
             .configure_sets(
