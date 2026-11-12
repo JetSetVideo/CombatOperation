@@ -653,11 +653,17 @@ fn regen_and_stress(
 /// (draw) on the same timeline as `switch_time`, so bigger guns visibly take longer.
 #[allow(clippy::type_complexity)]
 fn weapon_prop(
+    gear: Option<Res<GearActive>>,
     player: Query<(&Transform, &AimState, &Weapons, Option<&PoseC>), With<Player>>,
-    mut prop: Query<(&mut Transform, &mut Mesh3d, &WeaponProp), Without<Player>>,
+    mut prop: Query<(&mut Transform, &mut Mesh3d, &mut Visibility, &WeaponProp), Without<Player>>,
 ) {
     let _span = Span::start();
-    let (Ok((tf, aim, w, pose)), Ok((mut ptf, mut mesh, wp))) = (player.single(), prop.single_mut()) else { return };
+    let (Ok((tf, aim, w, pose)), Ok((mut ptf, mut mesh, mut vis, wp))) = (player.single(), prop.single_mut()) else { return };
+    // GEAR draws real weapon models: hide the placeholder bar.
+    if gear.is_some() {
+        *vis = Visibility::Hidden;
+        return;
+    }
     let right = tf.rotation * Vec3::X;
     let back = tf.rotation * Vec3::Z;
     let wrist = pose

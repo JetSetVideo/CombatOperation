@@ -10,6 +10,7 @@ pub mod camera;
 pub mod combat;
 pub mod destruction;
 pub mod fx;
+pub mod gear;
 pub mod hud;
 pub mod input;
 pub mod mission;
@@ -31,6 +32,7 @@ impl PluginGroup for GamePlugins {
             .add(player::PlayerPlugin)
             .add(animation::AnimationPlugin)
             .add(rig::RigPlugin)
+            .add(gear::GearPlugin)
             .add(bots::BotsPlugin)
             .add(combat::CombatPlugin)
             .add(ballistics::BallisticsPlugin)

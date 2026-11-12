@@ -376,6 +376,30 @@ impl Default for LevelInfo {
 #[derive(Component)]
 pub struct MainCamera;
 
+/// What an actor holds right now. Writer: GEAR (from LoadoutView for the player,
+/// from the bot's weapon for bots), in `CoSet::Movement`. Readers: MOTION (two-hand
+/// arm IK along the aim), BODY rig, CAMERA (muzzle framing), FXHUD (muzzle point).
+#[derive(Component, Clone, Debug, Default)]
+pub struct WeaponGrip {
+    /// In the hands (false while holstered mid-switch, or unarmed).
+    pub held: bool,
+    pub two_handed: bool,
+    /// Butt-to-muzzle length, metres.
+    pub length_m: f32,
+    /// Distance from the butt to the firing-hand grip, metres.
+    pub grip_from_butt: f32,
+    /// Distance from the butt to the support-hand grip (two-handed only), metres.
+    pub foregrip_from_butt: f32,
+    /// World-space muzzle position last frame (FX muzzle flash, camera).
+    pub muzzle_world: Vec3,
+    pub name: String,
+}
+
+/// Inserted by GEAR when real weapon meshes are drawn; COMBAT's placeholder
+/// weapon bar (`weapon_prop`) hides itself while this exists.
+#[derive(Resource, Default)]
+pub struct GearActive;
+
 /// This frame's skeleton pose (character-local). Writer: MOTION lane in
 /// `CoSet::Animation`. Reader: BODY lane (rig meshes + hit boxes) in `CoSet::Rig`.
 /// `ragdoll = true` means the joints are WORLD-space ragdoll particles.
