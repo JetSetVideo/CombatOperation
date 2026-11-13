@@ -1,0 +1,897 @@
+//! Weapon models (pure data, GEAR lane): stylised comic guns built from boxes,
+//! cylinders and spheres, the grip points two-hand IK needs, carry spots
+//! (holster / sling / belt) in body-frame space, and a tiny drop simulation
+//! for weapons that fall when their owner dies.
+//!
+//! Weapon-local space: origin = BUTT end on the bore axis, -Z toward the muzzle
+//! (`muzzle = (0, 0, -length)`), +Y up (sights on top), +X = right side (bolt
+//! handles stick out to +X). Grip distances are measured from the butt along
+//! the bore, exactly like `state::WeaponGrip` (`grip_from_butt`, `foregrip_from_butt`).
+//!
+//! Body frames (`frame_rot` below) use the rig convention: columns +X right,
+//! +Y up the bone, +Z back (Bevy -Z forward).
+use glam::{Mat3, Quat, Vec3};
+
+/// Silhouette family. One model per family, scaled to the catalogue length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum GunFamily {
+    Pistol,
+    Revolver,
+    /// Stamped-steel tube SMG (1950s).
+    TubeSmg,
+    /// Drum-fed wooden SMG.
+    DrumSmg,
+    /// Compact polymer SMG with a curved magazine.
+    CompactSmg,
+    BattleRifle,
+    /// Curved-magazine wooden assault rifle (1950s-60s).
+    ClassicAssault,
+    /// Black polymer rifle with a carry handle.
+    ModernAssault,
+    /// Short carbine: rail, red dot, collapsible stock.
+    Carbine,
+    PumpShotgun,
+    DoubleShotgun,
+    BoltSniper,
+    HeavySniper,
+    Crossbow,
+    FragGrenade,
+    FlashGrenade,
+    SmokeGrenade,
+}
+
+impl GunFamily {
+    /// Catalogue id (co_combat `WeaponDef::id`) -> family. `None` for unknown ids
+    /// (the client then falls back to the weapon class).
+    pub fn from_id(id: &str) -> Option<GunFamily> {
+        use GunFamily::*;
+        Some(match id {
+            "p22s" | "p765" | "p9" | "p45" => Pistol,
+            "r357" | "r357s" => Revolver,
+            "smg9s" => TubeSmg,
+            "smg45" => DrumSmg,
+            "smg9c" => CompactSmg,
+            "br762" => BattleRifle,
+            "ar762" => ClassicAssault,
+            "ar556" => ModernAssault,
+            "cb556" => Carbine,
+            "sg12p" => PumpShotgun,
+            "sg12d" => DoubleShotgun,
+            "sn762" | "sn338" => BoltSniper,
+            "am50" => HeavySniper,
+            "xbow" => Crossbow,
+            "frag" => FragGrenade,
+            "flash" => FlashGrenade,
+            "smoke" => SmokeGrenade,
+            _ => return None,
+        })
+    }
+
+    pub fn is_grenade(self) -> bool {
+        matches!(self, GunFamily::FragGrenade | GunFamily::FlashGrenade | GunFamily::SmokeGrenade)
+    }
+
+    pub fn is_handgun(self) -> bool {
+        matches!(self, GunFamily::Pistol | GunFamily::Revolver)
+    }
+}
+
+/// Which flat colour a part takes (RENDER cel-shades every material).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PartMat {
+    /// Dark blued steel.
+    Metal,
+    /// Stock / grips / handguard: wood, black polymer or olive (see `Furniture`).
+    Furniture,
+    /// Bright steel highlights: sights, bolt, muzzle crown, crossbow string.
+    Accent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Furniture {
+    Wood,
+    Polymer,
+    Olive,
+    /// All-steel guns (stamped SMG, revolver frame): furniture = gunmetal grey.
+    Steel,
+}
+
+impl Furniture {
+    pub fn rgb(self) -> [f32; 3] {
+        match self {
+            Furniture::Wood => [0.52, 0.30, 0.14],
+            Furniture::Polymer => [0.14, 0.14, 0.15],
+            Furniture::Olive => [0.30, 0.34, 0.18],
+            Furniture::Steel => [0.34, 0.35, 0.38],
+        }
+    }
+}
+
+pub const METAL_RGB: [f32; 3] = [0.17, 0.18, 0.21];
+pub const ACCENT_RGB: [f32; 3] = [0.72, 0.72, 0.68];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Shape {
+    /// Unit cube scaled by `size` (full extents).
+    Box,
+    /// Cylinder along local Z: `size.x`/`size.y` diameters, `size.z` length.
+    Cyl,
+    /// Ellipsoid with diameters `size`.
+    Ball,
+}
+
+/// What a part is (tests and the notes use it; the mesh builder ignores it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PartTag {
+    Receiver,
+    Barrel,
+    Stock,
+    Grip,
+    Magazine,
+    Handguard,
+    Sight,
+    Scope,
+    Suppressor,
+    Bolt,
+    Limb,
+    String,
+    Body,
+    Detail,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GunPart {
+    pub tag: PartTag,
+    pub mat: PartMat,
+    pub shape: Shape,
+    pub center: Vec3,
+    pub size: Vec3,
+    pub rot: Quat,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GunSpec {
+    pub family: GunFamily,
+    pub furniture: Furniture,
+    /// Butt-to-muzzle length, metres.
+    pub length: f32,
+    pub grip_from_butt: f32,
+    pub foregrip_from_butt: f32,
+    /// Firing-hand handle centre below the bore axis (palm point = (0, -grip_drop, -grip_from_butt)).
+    pub grip_drop: f32,
+    pub two_handed: bool,
+    /// Carried on the back (sling) when not in the hands.
+    pub long_gun: bool,
+    pub parts: Vec<GunPart>,
+}
+
+impl GunSpec {
+    /// Weapon-local point the firing hand's palm holds.
+    pub fn grip_point(&self) -> Vec3 {
+        Vec3::new(0.0, -self.grip_drop, -self.grip_from_butt)
+    }
+    /// Weapon-local point the support hand holds.
+    pub fn foregrip_point(&self) -> Vec3 {
+        let drop = if self.family.is_handgun() { self.grip_drop } else { 0.035 };
+        Vec3::new(0.0, -drop, -self.foregrip_from_butt)
+    }
+    pub fn muzzle(&self) -> Vec3 {
+        Vec3::new(0.0, 0.0, -self.length)
+    }
+    pub fn has(&self, tag: PartTag) -> bool {
+        self.parts.iter().any(|p| p.tag == tag)
+    }
+    /// Axis-aligned bounds of every part (weapon-local, rotated box extents).
+    pub fn bounds(&self) -> (Vec3, Vec3) {
+        let mut lo = Vec3::splat(f32::MAX);
+        let mut hi = Vec3::splat(f32::MIN);
+        for p in &self.parts {
+            let h = p.size * 0.5;
+            let m = Mat3::from_quat(p.rot);
+            let e = m.x_axis.abs() * h.x + m.y_axis.abs() * h.y + m.z_axis.abs() * h.z;
+            lo = lo.min(p.center - e);
+            hi = hi.max(p.center + e);
+        }
+        (lo, hi)
+    }
+}
+
+/// Longest stock (butt -> receiver), metres: keeps the length of pull human whatever the gun length.
+pub const MAX_STOCK: f32 = 0.31;
+
+/// Builder: z measured as distance from the butt (positive), converted to -Z.
+struct B {
+    parts: Vec<GunPart>,
+}
+
+impl B {
+    fn new() -> Self {
+        B { parts: Vec::with_capacity(16) }
+    }
+    /// Box from butt-distance `z0` to `z1` (z1 > z0), centred at height `y`.
+    fn bx(&mut self, tag: PartTag, mat: PartMat, z0: f32, z1: f32, y: f32, w: f32, h: f32) -> &mut Self {
+        self.parts.push(GunPart { tag, mat, shape: Shape::Box, center: Vec3::new(0.0, y, -(z0 + z1) * 0.5), size: Vec3::new(w, h, (z1 - z0).max(0.004)), rot: Quat::IDENTITY });
+        self
+    }
+    fn cyl(&mut self, tag: PartTag, mat: PartMat, z0: f32, z1: f32, y: f32, d: f32) -> &mut Self {
+        self.parts.push(GunPart { tag, mat, shape: Shape::Cyl, center: Vec3::new(0.0, y, -(z0 + z1) * 0.5), size: Vec3::new(d, d, (z1 - z0).max(0.004)), rot: Quat::IDENTITY });
+        self
+    }
+    fn raw(&mut self, tag: PartTag, mat: PartMat, shape: Shape, center: Vec3, size: Vec3, rot: Quat) -> &mut Self {
+        self.parts.push(GunPart { tag, mat, shape, center, size, rot });
+        self
+    }
+    /// Angled handle hanging from the bore at butt-distance `z`; `rake` > 0 = bottom toward the butt.
+    fn handle(&mut self, mat: PartMat, z: f32, top: f32, len: f32, w: f32, d: f32, rake: f32) -> &mut Self {
+        let rot = Quat::from_rotation_x(-rake);
+        let c = Vec3::new(0.0, top, -z) + rot * Vec3::new(0.0, -len * 0.5, 0.0);
+        self.raw(PartTag::Grip, mat, Shape::Box, c, Vec3::new(w, len, d), rot)
+    }
+    /// Box magazine below the bore; `curve` > 0 = bottom toward the muzzle.
+    fn mag(&mut self, mat: PartMat, z: f32, top: f32, len: f32, w: f32, d: f32, curve: f32) -> &mut Self {
+        let rot = Quat::from_rotation_x(curve);
+        let c = Vec3::new(0.0, top, -z) + rot * Vec3::new(0.0, -len * 0.5, 0.0);
+        self.raw(PartTag::Magazine, mat, Shape::Box, c, Vec3::new(w, len, d), rot)
+    }
+    /// Post sight (accent) at butt-distance `z`, standing on height `y`.
+    fn sight(&mut self, z: f32, y: f32, h: f32) -> &mut Self {
+        self.bx(PartTag::Sight, PartMat::Accent, z - 0.006, z + 0.006, y + h * 0.5, 0.008, h)
+    }
+}
+
+/// Era furniture: wood before 1975 (except all-steel designs), polymer after.
+pub fn furniture_for(family: GunFamily, era_from: u16) -> Furniture {
+    use GunFamily::*;
+    match family {
+        FragGrenade | SmokeGrenade => Furniture::Olive,
+        FlashGrenade => Furniture::Steel,
+        TubeSmg => Furniture::Steel,
+        Revolver | DoubleShotgun | DrumSmg | ClassicAssault | BattleRifle | Crossbow => Furniture::Wood,
+        ModernAssault | Carbine | CompactSmg | HeavySniper => Furniture::Polymer,
+        Pistol => {
+            if era_from >= 1975 {
+                Furniture::Polymer
+            } else {
+                Furniture::Steel
+            }
+        }
+        PumpShotgun | BoltSniper => {
+            if era_from >= 1975 {
+                Furniture::Polymer
+            } else {
+                Furniture::Wood
+            }
+        }
+    }
+}
+
+/// The model for one weapon. `length` is the catalogue length (m), `suppressed`
+/// adds a can (inside that length), `era_from` picks wood vs polymer.
+pub fn gun_spec(family: GunFamily, length: f32, suppressed: bool, era_from: u16) -> GunSpec {
+    use GunFamily::*;
+    use PartMat::*;
+    use PartTag::*;
+    let l = length.max(0.1);
+    let furn = furniture_for(family, era_from);
+    let mut b = B::new();
+    let (grip, fore, drop, two, long);
+    match family {
+        Pistol | Revolver => {
+            // Slide/frame on the bore; the hand sits under the rear of the slide.
+            let can = if suppressed { (l * 0.42).min(0.14) } else { 0.0 };
+            let body = l - can;
+            grip = 0.045;
+            fore = grip;
+            drop = 0.06;
+            two = true;
+            long = false;
+            if family == Revolver {
+                let frame_len = 0.10f32.min(body * 0.55);
+                b.bx(Receiver, Metal, 0.0, frame_len, -0.004, 0.03, 0.05);
+                b.cyl(Detail, Accent, 0.035, 0.035 + 0.042, -0.006, 0.044); // the cylinder
+                b.cyl(Barrel, Metal, frame_len, body, 0.006, 0.02);
+                b.bx(Detail, Metal, frame_len, body, 0.018, 0.008, 0.01); // top rib
+                b.bx(Bolt, Accent, 0.0, 0.016, 0.02, 0.01, 0.018); // hammer
+                b.handle(Furniture, 0.03, -0.02, 0.09, 0.03, 0.04, 0.45);
+                b.sight(body - 0.01, 0.022, 0.012);
+            } else {
+                b.bx(Receiver, Metal, 0.0, body, 0.0, 0.03, 0.032); // slide
+                b.bx(Detail, Furniture, 0.01, body * 0.92, -0.024, 0.026, 0.018); // frame
+                b.handle(Furniture, grip, -0.024, 0.095, 0.03, 0.045, 0.28);
+                b.sight(0.012, 0.016, 0.008);
+                b.sight(body - 0.012, 0.016, 0.008);
+            }
+            b.bx(Detail, Accent, grip - 0.035, grip + 0.012, -0.042, 0.006, 0.006); // trigger guard bar
+            if can > 0.0 {
+                b.cyl(Suppressor, Metal, body - 0.005, l, 0.0, 0.034);
+            }
+        }
+        TubeSmg | DrumSmg | CompactSmg => {
+            let stock = l * 0.30;
+            grip = stock + l * 0.06;
+            two = true;
+            long = l >= 0.6;
+            drop = 0.065;
+            match family {
+                TubeSmg => {
+                    // Wire stock (two thin rods + butt plate), tube body, long mag forward.
+                    b.bx(Stock, Furniture, 0.0, 0.012, -0.02, 0.012, 0.08);
+                    b.bx(Stock, Furniture, 0.0, stock, 0.012, 0.008, 0.008);
+                    b.bx(Stock, Furniture, 0.0, stock, -0.045, 0.008, 0.008);
+                    b.cyl(Receiver, Metal, stock, l * 0.78, 0.0, 0.055);
+                    b.cyl(Barrel, Metal, l * 0.78, l, 0.0, 0.02);
+                    b.mag(Metal, l * 0.62, -0.02, 0.16, 0.026, 0.035, 0.0);
+                    b.handle(Metal, grip, -0.02, 0.085, 0.028, 0.035, 0.3);
+                    fore = l * 0.62;
+                }
+                DrumSmg => {
+                    b.bx(Stock, Furniture, 0.0, stock, -0.03, 0.045, 0.1);
+                    b.bx(Receiver, Metal, stock, l * 0.62, 0.0, 0.045, 0.06);
+                    b.cyl(Barrel, Metal, l * 0.62, l, 0.006, 0.026);
+                    for i in 0..4 {
+                        let z = l * 0.66 + i as f32 * 0.03;
+                        b.cyl(Detail, Accent, z, z + 0.012, 0.006, 0.034); // cooling fins
+                    }
+                    // Drum: cylinder with its axis along X.
+                    b.raw(Magazine, Metal, Shape::Cyl, Vec3::new(0.0, -0.085, -(l * 0.5)), Vec3::new(0.15, 0.15, 0.05), Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
+                    b.handle(Furniture, grip, -0.03, 0.085, 0.03, 0.045, 0.3);
+                    b.handle(Furniture, l * 0.66, -0.03, 0.075, 0.03, 0.04, -0.15); // vertical foregrip
+                    fore = l * 0.66;
+                }
+                _ => {
+                    // Compact: retracted stock struts, short receiver, curved mag, handguard.
+                    b.bx(Stock, Furniture, 0.0, 0.015, -0.02, 0.04, 0.09);
+                    b.bx(Stock, Metal, 0.0, stock, 0.0, 0.01, 0.01);
+                    b.bx(Stock, Metal, 0.0, stock, -0.035, 0.01, 0.01);
+                    b.bx(Receiver, Metal, stock, l * 0.68, 0.005, 0.045, 0.055);
+                    b.bx(Handguard, Furniture, l * 0.68, l * 0.9, 0.0, 0.05, 0.05);
+                    b.cyl(Barrel, Metal, l * 0.9, l, 0.0, 0.02);
+                    b.mag(Metal, l * 0.6, -0.02, 0.15, 0.025, 0.035, 0.28);
+                    b.handle(Furniture, grip, -0.02, 0.085, 0.03, 0.045, 0.3);
+                    fore = l * 0.8;
+                }
+            }
+            b.sight(stock + 0.02, 0.03, 0.02);
+            b.sight(l - 0.03, 0.012, 0.025);
+        }
+        BattleRifle | ClassicAssault | ModernAssault | Carbine => {
+            let stock = (l * if family == Carbine { 0.30 } else { 0.32 }).min(MAX_STOCK);
+            let recv = l * 0.27;
+            let hg = l * if family == BattleRifle { 0.24 } else { 0.22 };
+            grip = stock + recv * 0.22;
+            fore = stock + recv + hg * 0.5;
+            drop = 0.07;
+            two = true;
+            long = true;
+            if family == Carbine {
+                b.bx(Stock, Furniture, 0.0, 0.05, -0.02, 0.045, 0.11);
+                b.bx(Stock, Metal, 0.03, stock, 0.0, 0.028, 0.03); // buffer tube
+            } else {
+                b.bx(Stock, Furniture, 0.0, stock, -0.028, 0.045, 0.11);
+            }
+            b.bx(Receiver, Metal, stock, stock + recv, 0.0, 0.052, 0.07);
+            let hg_mat = if family == ModernAssault || family == Carbine { Furniture } else { Furniture };
+            b.bx(Handguard, hg_mat, stock + recv, stock + recv + hg, 0.0, 0.055, 0.062);
+            b.cyl(Barrel, Metal, stock + recv + hg, l, 0.0, 0.022);
+            b.cyl(Detail, Accent, l - 0.045, l, 0.0, 0.03); // muzzle device
+            b.handle(Furniture, grip, -0.03, 0.095, 0.034, 0.045, 0.32);
+            match family {
+                ClassicAssault => {
+                    b.mag(Metal, stock + recv * 0.72, -0.03, 0.2, 0.03, 0.06, 0.38);
+                    b.cyl(Detail, Metal, stock + recv, stock + recv + hg, 0.042, 0.018); // gas tube
+                    b.sight(l - 0.05, 0.01, 0.04);
+                    b.sight(stock + recv * 0.9, 0.035, 0.015);
+                }
+                BattleRifle => {
+                    b.mag(Metal, stock + recv * 0.7, -0.03, 0.13, 0.03, 0.07, 0.08);
+                    b.sight(l - 0.05, 0.01, 0.045);
+                    b.sight(stock + 0.03, 0.035, 0.03);
+                }
+                ModernAssault => {
+                    b.mag(Metal, stock + recv * 0.7, -0.03, 0.17, 0.028, 0.065, 0.12);
+                    b.bx(Sight, Metal, stock + recv * 0.05, stock + recv * 0.85, 0.06, 0.02, 0.05); // carry handle
+                    b.sight(stock + recv + hg - 0.01, 0.03, 0.06); // tall front sight
+                }
+                _ => {
+                    b.mag(Metal, stock + recv * 0.7, -0.03, 0.15, 0.028, 0.065, 0.14);
+                    b.bx(Detail, Metal, stock, stock + recv + hg, 0.042, 0.022, 0.014); // top rail
+                    b.bx(Sight, Metal, stock + recv * 0.4, stock + recv * 0.75, 0.065, 0.034, 0.04); // red dot
+                    b.cyl(Detail, Accent, stock + recv * 0.74, stock + recv * 0.76, 0.068, 0.024); // lens rim
+                }
+            }
+            b.bx(Bolt, Accent, stock + recv * 0.45, stock + recv * 0.6, 0.02, 0.07, 0.012);
+            if suppressed {
+                b.cyl(Suppressor, Metal, l - 0.17, l, 0.0, 0.042);
+            }
+        }
+        PumpShotgun | DoubleShotgun => {
+            let stock = if family == DoubleShotgun { l * 0.26 } else { (l * 0.34).min(MAX_STOCK) };
+            let recv = l * 0.17;
+            grip = stock * 0.8;
+            drop = 0.05;
+            two = true;
+            // A sawn double has a stub stock: fired from the hip/chest, not shouldered.
+            long = family == PumpShotgun;
+            b.bx(Stock, Furniture, 0.0, stock, -0.035, 0.045, if family == DoubleShotgun { 0.06 } else { 0.11 });
+            b.handle(Furniture, grip, -0.03, 0.06, 0.034, 0.05, 0.6);
+            b.bx(Receiver, Metal, stock, stock + recv, 0.0, 0.05, 0.065);
+            if family == DoubleShotgun {
+                for x in [-0.014f32, 0.014] {
+                    b.raw(Barrel, Metal, Shape::Cyl, Vec3::new(x, 0.008, -(stock + recv + l) * 0.5), Vec3::new(0.028, 0.028, l - stock - recv), Quat::IDENTITY);
+                }
+                b.bx(Handguard, Furniture, stock + recv, stock + recv + l * 0.2, -0.018, 0.05, 0.03);
+                fore = stock + recv + l * 0.1;
+                b.sight(l - 0.01, 0.022, 0.008);
+            } else {
+                b.cyl(Barrel, Metal, stock + recv, l, 0.012, 0.03);
+                b.cyl(Magazine, Metal, stock + recv, l * 0.92, -0.018, 0.024); // tube mag
+                b.cyl(Handguard, Furniture, stock + recv + l * 0.08, stock + recv + l * 0.3, -0.012, 0.05); // pump
+                fore = stock + recv + l * 0.19;
+                b.sight(l - 0.012, 0.027, 0.01);
+            }
+        }
+        BoltSniper | HeavySniper => {
+            let stock = (l * 0.30).min(MAX_STOCK);
+            let recv = l * 0.24;
+            grip = stock + recv * 0.12;
+            // Heavy rifle: the support hand rides the magwell/front of the receiver (the fore-end is out of reach).
+            fore = if family == HeavySniper { stock + recv * 0.95 } else { stock + recv + l * 0.12 };
+            drop = 0.065;
+            two = true;
+            long = true;
+            if family == HeavySniper {
+                b.bx(Stock, Furniture, 0.0, stock, -0.03, 0.05, 0.12);
+                b.bx(Receiver, Metal, stock, stock + recv, 0.0, 0.07, 0.08);
+                b.bx(Handguard, Metal, stock + recv, stock + recv + l * 0.22, 0.0, 0.06, 0.06);
+                b.cyl(Barrel, Metal, stock + recv + l * 0.22, l - 0.07, 0.0, 0.032);
+                b.bx(Detail, Accent, l - 0.08, l, 0.0, 0.08, 0.035); // muzzle brake
+                b.mag(Metal, stock + recv * 0.7, -0.035, 0.1, 0.04, 0.07, 0.0);
+                b.handle(Furniture, grip, -0.035, 0.095, 0.036, 0.05, 0.32);
+                // Folded bipod legs under the handguard.
+                for x in [-0.025f32, 0.025] {
+                    b.raw(Detail, Metal, Shape::Box, Vec3::new(x, -0.045, -(stock + recv + l * 0.32)), Vec3::new(0.012, 0.012, l * 0.22), Quat::IDENTITY);
+                }
+            } else {
+                // One-piece stock running under the barrel, thumbhole-free classic.
+                b.bx(Stock, Furniture, 0.0, stock, -0.03, 0.045, 0.11);
+                b.bx(Handguard, Furniture, stock, stock + recv + l * 0.24, -0.012, 0.05, 0.06);
+                b.bx(Receiver, Metal, stock + 0.01, stock + recv, 0.012, 0.035, 0.035);
+                b.cyl(Barrel, Metal, stock + recv, l, 0.012, 0.022);
+                b.handle(Furniture, grip, -0.03, 0.07, 0.034, 0.045, 0.55);
+                b.mag(Metal, stock + recv * 0.6, -0.04, 0.03, 0.03, 0.06, 0.0);
+            }
+            // Bolt handle sticking out to the right with a ball knob.
+            b.raw(Bolt, Accent, Shape::Box, Vec3::new(0.04, 0.015, -(stock + recv * 0.15)), Vec3::new(0.06, 0.01, 0.01), Quat::IDENTITY);
+            b.raw(Bolt, Accent, Shape::Ball, Vec3::new(0.072, 0.012, -(stock + recv * 0.15)), Vec3::splat(0.02), Quat::IDENTITY);
+            // Scope: tube + objective bell + eyepiece + two rings.
+            let sy = 0.075;
+            let s0 = stock - 0.02;
+            let s1 = stock + recv + 0.06;
+            b.cyl(Scope, Metal, s0 + 0.06, s1 - 0.06, sy, 0.032);
+            b.cyl(Scope, Metal, s1 - 0.07, s1, sy, 0.05);
+            b.cyl(Scope, Metal, s0, s0 + 0.07, sy, 0.042);
+            b.cyl(Detail, Accent, s1 - 0.004, s1 + 0.002, sy, 0.044); // lens glint ring
+            for z in [stock + recv * 0.2, stock + recv * 0.8] {
+                b.bx(Detail, Metal, z - 0.01, z + 0.01, sy * 0.5, 0.02, sy - 0.02);
+            }
+            if suppressed {
+                b.cyl(Suppressor, Metal, l - 0.2, l, 0.012, 0.045);
+            }
+        }
+        Crossbow => {
+            let stock = l * 0.36;
+            grip = stock + 0.04;
+            fore = l * 0.6;
+            drop = 0.065;
+            two = true;
+            long = true;
+            b.bx(Stock, Furniture, 0.0, stock, -0.03, 0.04, 0.09);
+            b.bx(Receiver, Furniture, stock, l * 0.94, 0.0, 0.05, 0.05); // tiller
+            b.bx(Detail, Accent, stock, l * 0.9, 0.03, 0.012, 0.008); // flight rail / bolt
+            b.handle(Furniture, grip, -0.025, 0.09, 0.032, 0.045, 0.3);
+            b.bx(Detail, Metal, l * 0.9, l, 0.0, 0.06, 0.07); // riser
+            // Limbs swept back from the riser, string back to the nut.
+            let span = l * 0.42;
+            let sweep = 0.38f32;
+            for s in [-1.0f32, 1.0] {
+                let rot = Quat::from_rotation_y(-s * sweep);
+                let c = Vec3::new(0.0, 0.01, -(l - 0.03)) + rot * Vec3::new(s * span * 0.5, 0.0, 0.0);
+                b.raw(Limb, Metal, Shape::Box, c, Vec3::new(span, 0.016, 0.03), rot);
+                let tip = Vec3::new(0.0, 0.01, -(l - 0.03)) + rot * Vec3::new(s * span, 0.0, 0.0);
+                let nut = Vec3::new(0.0, 0.02, -(stock + 0.12));
+                let d = nut - tip;
+                let rot_s = Quat::from_rotation_arc(Vec3::Z, d.normalize());
+                b.raw(String, Accent, Shape::Box, (tip + nut) * 0.5, Vec3::new(0.004, 0.004, d.length()), rot_s);
+            }
+            b.sight(l * 0.5, 0.03, 0.03);
+        }
+        FragGrenade | FlashGrenade | SmokeGrenade => {
+            grip = l * 0.5;
+            fore = grip;
+            drop = 0.0;
+            two = false;
+            long = false;
+            let c = Vec3::new(0.0, 0.0, -l * 0.5);
+            match family {
+                FragGrenade => {
+                    b.raw(Body, Furniture, Shape::Ball, c, Vec3::new(0.06, 0.07, 0.06), Quat::IDENTITY);
+                }
+                FlashGrenade => {
+                    b.raw(Body, Furniture, Shape::Cyl, c, Vec3::new(0.045, 0.045, 0.1), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
+                }
+                _ => {
+                    b.raw(Body, Furniture, Shape::Cyl, c, Vec3::new(0.06, 0.06, 0.12), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
+                }
+            }
+            let top = if family == FragGrenade { 0.035 } else if family == FlashGrenade { 0.05 } else { 0.06 };
+            b.raw(Detail, Metal, Shape::Cyl, c + Vec3::new(0.0, top + 0.008, 0.0), Vec3::new(0.022, 0.022, 0.02), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
+            b.raw(Bolt, Accent, Shape::Box, c + Vec3::new(0.018, top * 0.4, 0.0), Vec3::new(0.008, top * 1.5, 0.018), Quat::from_rotation_z(-0.12)); // spoon
+            b.raw(Detail, Accent, Shape::Ball, c + Vec3::new(-0.018, top + 0.008, 0.0), Vec3::new(0.022, 0.022, 0.006), Quat::IDENTITY); // pin ring
+        }
+    }
+    GunSpec { family, furniture: furn, length: l, grip_from_butt: grip, foregrip_from_butt: fore, grip_drop: drop, two_handed: two, long_gun: long, parts: b.parts }
+}
+
+// --- placement maths ----------------------------------------------------------
+
+/// Rotation whose -Z looks along `dir` with +Y as close to `up` as possible.
+pub fn look_rot(dir: Vec3, up: Vec3) -> Quat {
+    let z = (-dir).normalize_or(Vec3::Z);
+    let mut x = up.cross(z);
+    if x.length_squared() < 1e-8 {
+        x = Vec3::X.cross(z);
+        if x.length_squared() < 1e-8 {
+            x = Vec3::Y.cross(z);
+        }
+    }
+    let x = x.normalize();
+    let y = z.cross(x);
+    Quat::from_mat3(&Mat3::from_cols(x, y, z)).normalize()
+}
+
+/// Weapon origin (butt) + rotation so that `palm` holds the grip and the bore
+/// points along `dir`. `cant` rolls the gun around its bore (radians, + = top to the right).
+pub fn held_transform(spec: &GunSpec, palm: Vec3, dir: Vec3, up: Vec3, cant: f32) -> (Vec3, Quat) {
+    let rot = look_rot(dir, up) * Quat::from_rotation_z(-cant);
+    (palm - rot * spec.grip_point(), rot)
+}
+
+/// Where a weapon rides when it is not in the hands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CarrySpot {
+    /// Right-hip holster (pistols, revolvers): muzzle down, grip to the rear.
+    HipR,
+    /// Slung diagonally across the back, muzzle up over the left shoulder.
+    Back,
+    /// Second long gun crossed the other way.
+    BackCross,
+    /// Belt pouch front-left (grenades).
+    Belt,
+}
+
+pub fn carry_spot(spec: &GunSpec, nth_long: usize) -> CarrySpot {
+    if spec.family.is_grenade() {
+        CarrySpot::Belt
+    } else if spec.long_gun || spec.length >= 0.5 {
+        if nth_long == 0 {
+            CarrySpot::Back
+        } else {
+            CarrySpot::BackCross
+        }
+    } else {
+        CarrySpot::HipR
+    }
+}
+
+/// Carry transform in BODY-FRAME-LOCAL space (`HipR`/`Belt` in the pelvis frame,
+/// `Back*` in the chest frame; +X right, +Y up, +Z back). `s` = height / 1.8,
+/// `half_w` = half body width at that frame (hips or chest), `depth` = half
+/// depth of the torso. Returns (weapon origin, weapon rotation).
+pub fn carry_local(spec: &GunSpec, spot: CarrySpot, s: f32, half_w: f32, depth: f32) -> (Vec3, Quat) {
+    let l = spec.length;
+    match spot {
+        CarrySpot::HipR => {
+            // Muzzle down; handle (-Y local) toward the back (+Z).
+            let rot = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+            let grip_at = Vec3::new(half_w + 0.035 * s, -0.04 * s, 0.01 * s);
+            // Put the grip/rear of the slide at the belt line, muzzle hanging down.
+            (grip_at - rot * Vec3::new(0.0, 0.0, -spec.grip_from_butt * 0.3), rot)
+        }
+        CarrySpot::Back | CarrySpot::BackCross => {
+            let tilt = if spot == CarrySpot::Back { 0.62 } else { -0.62 };
+            // Muzzle up, lying flat against the back (weapon +X -> +Z back), then tilted across.
+            let rot = Quat::from_rotation_z(tilt) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2);
+            let centre = Vec3::new(0.0, -0.05 * s, depth + 0.05 * s + if spot == CarrySpot::BackCross { 0.035 * s } else { 0.0 });
+            (centre - rot * Vec3::new(0.0, 0.0, -l * 0.5), rot)
+        }
+        CarrySpot::Belt => {
+            // Hanging on the left side of the belt, body upright.
+            let rot = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+            let at = Vec3::new(-half_w - 0.025 * s, -0.035 * s, 0.02 * s);
+            (at - rot * Vec3::new(0.0, 0.0, -l * 0.5), rot)
+        }
+    }
+}
+
+/// Smoothstep ease used for every holster/draw blend.
+pub fn ease(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Blend two (origin, rotation) placements; `t` is eased. A small lift arc
+/// (`arc` metres along `up`) keeps the weapon from cutting through the body.
+pub fn blend_placement(a: (Vec3, Quat), b: (Vec3, Quat), t: f32, up: Vec3, arc: f32) -> (Vec3, Quat) {
+    let e = ease(t);
+    let lift = arc * (std::f32::consts::PI * e).sin();
+    (a.0.lerp(b.0, e) + up * lift, a.1.slerp(b.1, e).normalize())
+}
+
+/// Holster/draw transit that keeps the gun OUT of the torso: the gun's centre
+/// follows a quadratic Bezier from `a` to `b` through the control point `via`
+/// (outside the body: over the right shoulder for slings, beside the hip for
+/// holsters) while the rotation slerps; `half_len` = half the gun length (the
+/// origin is the butt, the centre is `half_len` along -Z).
+pub fn blend_via(a: (Vec3, Quat), b: (Vec3, Quat), t: f32, via: Vec3, half_len: f32) -> (Vec3, Quat) {
+    let e = ease(t);
+    let mid = Vec3::new(0.0, 0.0, -half_len);
+    let (ca, cb) = (a.0 + a.1 * mid, b.0 + b.1 * mid);
+    let c = ca * (1.0 - e) * (1.0 - e) + via * (2.0 * e * (1.0 - e)) + cb * (e * e);
+    let r = a.1.slerp(b.1, e).normalize();
+    (c - r * mid, r)
+}
+
+/// `held` flag from COMBAT's switch phase (0 none, 1 holster, 2 draw) and progress.
+pub fn held_in_switch(phase: u8, progress: f32) -> bool {
+    match phase {
+        1 => progress < 0.5,
+        2 => progress >= 0.5,
+        _ => true,
+    }
+}
+
+// --- dropped weapon ---------------------------------------------------------------
+
+/// A weapon falling out of a dead actor's hands: point mass + spin, bounces
+/// on the ground, then settles lying on its side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DropBody {
+    pub pos: Vec3,
+    pub vel: Vec3,
+    pub rot: Quat,
+    pub spin: Vec3,
+    pub resting: bool,
+    pub age: f32,
+}
+
+pub const DROP_GRAVITY: f32 = 9.81;
+
+impl DropBody {
+    pub fn new(pos: Vec3, rot: Quat, vel: Vec3, spin: Vec3) -> Self {
+        DropBody { pos, vel, rot, spin, resting: false, age: 0.0 }
+    }
+
+    /// Resting orientation: same heading as now, lying on its right side
+    /// (weapon +X up), bore horizontal.
+    pub fn rest_rot(&self) -> Quat {
+        let fwd = self.rot * Vec3::NEG_Z;
+        let flat = Vec3::new(fwd.x, 0.0, fwd.z).normalize_or(Vec3::NEG_Z);
+        look_rot(flat, Vec3::Y) * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)
+    }
+
+    /// Step `dt` seconds (sub-stepped at 1/120 s). `ground` = ground height under
+    /// the weapon, `half` = half thickness of the gun lying down.
+    pub fn step(&mut self, dt: f32, ground: f32, half: f32) {
+        if self.resting {
+            return;
+        }
+        let mut left = dt.clamp(0.0, 0.25);
+        while left > 1e-6 {
+            let h = left.min(1.0 / 120.0);
+            left -= h;
+            self.age += h;
+            self.vel.y -= DROP_GRAVITY * h;
+            self.pos += self.vel * h;
+            let w = self.spin.length();
+            if w > 1e-5 {
+                self.rot = (Quat::from_axis_angle(self.spin / w, w * h) * self.rot).normalize();
+            }
+            let floor = ground + half;
+            if self.pos.y <= floor {
+                self.pos.y = floor;
+                if self.vel.y < 0.0 {
+                    self.vel.y = -self.vel.y * 0.25;
+                }
+                self.vel.x *= 0.55;
+                self.vel.z *= 0.55;
+                self.spin *= 0.45;
+                let target = self.rest_rot();
+                self.rot = self.rot.slerp(target, 0.35).normalize();
+                if self.vel.length() < 0.35 && self.spin.length() < 0.6 {
+                    self.rot = target;
+                    self.vel = Vec3::ZERO;
+                    self.spin = Vec3::ZERO;
+                    self.resting = true;
+                    return;
+                }
+            }
+            if !(self.pos.is_finite() && self.rot.is_finite()) {
+                self.pos = Vec3::new(self.pos.x.max(0.0) * 0.0, floor, 0.0);
+                self.rot = Quat::IDENTITY;
+                self.resting = true;
+                return;
+            }
+        }
+        if self.age > 6.0 {
+            self.pos.y = self.pos.y.max(ground + half);
+            self.rot = self.rest_rot();
+            self.resting = true;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const IDS: [(&str, f32, bool, u16); 22] = [
+        ("p22s", 0.30, true, 1950),
+        ("p765", 0.17, false, 1950),
+        ("p9", 0.20, false, 1950),
+        ("p45", 0.22, false, 1950),
+        ("r357", 0.28, false, 1955),
+        ("r357s", 0.18, false, 1960),
+        ("smg9s", 0.62, false, 1950),
+        ("smg45", 0.85, false, 1950),
+        ("smg9c", 0.55, false, 1965),
+        ("br762", 1.05, false, 1950),
+        ("ar762", 0.88, false, 1955),
+        ("ar556", 0.99, false, 1965),
+        ("cb556", 0.80, false, 1995),
+        ("sg12p", 1.0, false, 1950),
+        ("sg12d", 0.65, false, 1950),
+        ("sn762", 1.12, false, 1955),
+        ("sn338", 1.25, false, 1990),
+        ("am50", 1.45, false, 1985),
+        ("xbow", 0.80, true, 1950),
+        ("frag", 0.12, false, 1950),
+        ("flash", 0.12, false, 1950),
+        ("smoke", 0.12, false, 1950),
+    ];
+
+    fn all() -> Vec<GunSpec> {
+        IDS.iter().map(|(id, l, s, y)| gun_spec(GunFamily::from_id(id).expect(id), *l, *s, *y)).collect()
+    }
+
+    #[test]
+    fn every_catalogue_id_has_a_model_with_sane_grips() {
+        for (spec, (id, l, _, _)) in all().iter().zip(IDS.iter()) {
+            assert!(spec.parts.len() >= 3, "{id}: {} parts", spec.parts.len());
+            assert!((spec.length - l).abs() < 1e-6, "{id}");
+            assert!(spec.grip_from_butt > 0.0 && spec.grip_from_butt < spec.length, "{id} grip {}", spec.grip_from_butt);
+            assert!(spec.foregrip_from_butt >= spec.grip_from_butt && spec.foregrip_from_butt < spec.length, "{id} fore {}", spec.foregrip_from_butt);
+            if spec.long_gun {
+                // Shouldered guns: pull length 0.2..0.5 m, support hand at least 0.12 m ahead.
+                assert!(spec.grip_from_butt > 0.18 && spec.grip_from_butt < 0.40, "{id} pull {}", spec.grip_from_butt);
+                // Support hand within a forearm-ish 0.55 m of the firing hand (arm reach in a bladed stance).
+                assert!(spec.foregrip_from_butt - spec.grip_from_butt < 0.55, "{id} fore-grip {}", spec.foregrip_from_butt - spec.grip_from_butt);
+                assert!(spec.foregrip_from_butt - spec.grip_from_butt > 0.12, "{id}");
+            }
+            // Parts stay inside the gun's length (a little slack for rounded ends / string).
+            let (lo, hi) = spec.bounds();
+            assert!(hi.z <= 0.03 && lo.z >= -spec.length - 0.03, "{id} z {lo} {hi}");
+            assert!(spec.parts.iter().all(|p| p.center.is_finite() && p.size.min_element() > 0.0), "{id}");
+        }
+    }
+
+    #[test]
+    fn silhouettes_carry_their_signature_parts() {
+        let s = all();
+        let by = |id: &str| s[IDS.iter().position(|x| x.0 == id).unwrap()].clone();
+        for id in ["sn762", "sn338", "am50"] {
+            assert!(by(id).has(PartTag::Scope) && by(id).has(PartTag::Bolt), "{id}");
+        }
+        assert!(by("p22s").has(PartTag::Suppressor));
+        assert!(!by("p9").has(PartTag::Suppressor));
+        assert!(by("xbow").parts.iter().filter(|p| p.tag == PartTag::Limb).count() == 2);
+        assert!(by("xbow").has(PartTag::String));
+        for id in ["br762", "ar762", "ar556", "cb556", "smg9c", "smg45"] {
+            let g = by(id);
+            assert!(g.has(PartTag::Magazine) && g.has(PartTag::Stock) && g.has(PartTag::Grip) && g.has(PartTag::Barrel), "{id}");
+        }
+        assert!(by("frag").has(PartTag::Body) && !by("frag").two_handed);
+        // Era furniture: 1950s battle rifle wood, 1995 carbine polymer.
+        assert_eq!(by("br762").furniture, Furniture::Wood);
+        assert_eq!(by("cb556").furniture, Furniture::Polymer);
+        assert_eq!(by("sn762").furniture, Furniture::Wood);
+        assert_eq!(by("sn338").furniture, Furniture::Polymer);
+    }
+
+    #[test]
+    fn held_transform_puts_the_grip_in_the_palm_and_the_bore_on_the_aim() {
+        let g = gun_spec(GunFamily::ModernAssault, 0.99, false, 1965);
+        let palm = Vec3::new(0.2, 1.3, -0.3);
+        for dir in [Vec3::NEG_Z, Vec3::new(0.5, 0.3, -0.8).normalize(), Vec3::new(-1.0, -0.4, 0.2).normalize()] {
+            let (o, r) = held_transform(&g, palm, dir, Vec3::Y, 0.0);
+            assert!((o + r * g.grip_point() - palm).length() < 1e-4);
+            let bore = (r * g.muzzle() - r * Vec3::ZERO).normalize();
+            assert!(bore.dot(dir) > 0.9999, "{bore} {dir}");
+            // Sights up: weapon +Y has a positive world-up component.
+            assert!((r * Vec3::Y).y > 0.0);
+        }
+        let (_, r) = held_transform(&g, palm, Vec3::NEG_Z, Vec3::Y, 0.3);
+        assert!((r * Vec3::Y).x > 0.2, "cant rolls the top to the right");
+    }
+
+    #[test]
+    fn carry_spots_sit_where_the_brief_says() {
+        let s = 1.0;
+        let pistol = gun_spec(GunFamily::Pistol, 0.2, false, 1950);
+        let rifle = gun_spec(GunFamily::BattleRifle, 1.05, false, 1950);
+        let nade = gun_spec(GunFamily::FragGrenade, 0.12, false, 1950);
+        assert_eq!(carry_spot(&pistol, 0), CarrySpot::HipR);
+        assert_eq!(carry_spot(&rifle, 0), CarrySpot::Back);
+        assert_eq!(carry_spot(&rifle, 1), CarrySpot::BackCross);
+        assert_eq!(carry_spot(&nade, 0), CarrySpot::Belt);
+        // Pistol: right of the hip, muzzle pointing down.
+        let (o, r) = carry_local(&pistol, CarrySpot::HipR, s, 0.16, 0.12);
+        let m = o + r * pistol.muzzle();
+        assert!(o.x > 0.16 && m.y < o.y - 0.15, "{o} {m}");
+        // Rifle: behind the back, muzzle above the butt and toward the left shoulder.
+        let (o, r) = carry_local(&rifle, CarrySpot::Back, s, 0.2, 0.12);
+        let m = o + r * rifle.muzzle();
+        assert!(o.z > 0.12 && m.z > 0.12, "{o} {m}");
+        assert!(m.y > o.y + 0.6 && m.x < o.x, "{o} {m}");
+        // Lies flat: its side (+X) faces backward.
+        assert!((r * Vec3::X).z.abs() > 0.9, "{}", r * Vec3::X);
+        let (o2, r2) = carry_local(&rifle, CarrySpot::BackCross, s, 0.2, 0.12);
+        assert!((o2 + r2 * rifle.muzzle()).x > o2.x);
+    }
+
+    #[test]
+    fn switch_blend_is_continuous_and_held_flag_flips_mid_phase() {
+        let a = (Vec3::ZERO, Quat::IDENTITY);
+        let b = (Vec3::new(1.0, 0.0, 0.0), Quat::from_rotation_y(1.0));
+        let mut prev = blend_placement(a, b, 0.0, Vec3::Y, 0.1).0;
+        assert!(prev.length() < 1e-6);
+        for i in 1..=50 {
+            let p = blend_placement(a, b, i as f32 / 50.0, Vec3::Y, 0.1).0;
+            assert!((p - prev).length() < 0.06, "jump at {i}");
+            prev = p;
+        }
+        assert!((prev - b.0).length() < 1e-5);
+        // Bezier transit: exact endpoints, the midpoint bends toward the control point.
+        let via = Vec3::new(0.5, 1.0, 0.0);
+        let s0 = blend_via(a, b, 0.0, via, 0.4);
+        let s1 = blend_via(a, b, 1.0, via, 0.4);
+        assert!((s0.0 - a.0).length() < 1e-5 && (s1.0 - b.0).length() < 1e-4);
+        let m = blend_via(a, b, 0.5, via, 0.4);
+        let centre = m.0 + m.1 * Vec3::new(0.0, 0.0, -0.4);
+        assert!(centre.y > 0.45, "{centre}");
+        assert!(held_in_switch(0, 0.0));
+        assert!(held_in_switch(1, 0.3) && !held_in_switch(1, 0.7));
+        assert!(!held_in_switch(2, 0.2) && held_in_switch(2, 0.8));
+    }
+
+    #[test]
+    fn dropped_weapon_falls_and_rests_on_the_ground() {
+        let mut d = DropBody::new(Vec3::new(0.0, 1.3, 0.0), Quat::from_rotation_x(0.4), Vec3::new(0.8, 0.5, -0.3), Vec3::new(3.0, 1.0, 0.5));
+        let mut t = 0.0;
+        while !d.resting && t < 10.0 {
+            d.step(1.0 / 60.0, 0.2, 0.025);
+            t += 1.0 / 60.0;
+            assert!(d.pos.is_finite() && d.pos.y >= 0.2 + 0.025 - 1e-5);
+        }
+        assert!(d.resting && t < 3.0, "rested after {t}s");
+        assert!((d.pos.y - 0.225).abs() < 1e-4);
+        // Lying on its side with the bore horizontal.
+        assert!((d.rot * Vec3::NEG_Z).y.abs() < 1e-3);
+        assert!((d.rot * Vec3::X).y > 0.99);
+        // Big frame-time hitches stay stable.
+        let mut d2 = DropBody::new(Vec3::new(0.0, 1.0, 0.0), Quat::IDENTITY, Vec3::ZERO, Vec3::ZERO);
+        for _ in 0..40 {
+            d2.step(0.3, 0.0, 0.02);
+        }
+        assert!(d2.resting && d2.pos.is_finite());
+    }
+}

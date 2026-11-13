@@ -458,6 +458,14 @@ pub fn conditions_line(m: &MissionDef) -> String {
     format!("{:?} · {:?} · {:?}", m.season, m.time_of_day, m.weather).to_uppercase()
 }
 
+/// Casting (Historian): is the mission agent a woman? Read by the client to set the player's
+/// `NeedsRig.archetype` (Agent + sex). Missions 2 (Celeste Marchand), 4 (Vittoria Lanza),
+/// 8 (Dana Whitlock), 9 (Kit Lau Wing-kei) and 10 (Nour Benali) field women agents; 0 (training
+/// recruit) and unknown ids default to male.
+pub fn agent_is_female(mission_id: u32) -> bool {
+    matches!(mission_id, 2 | 4 | 8 | 9 | 10)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -559,6 +567,17 @@ mod tests {
         }
         assert_eq!(objective_specs(0).len(), 3, "proving ground specs");
         assert!(objective_specs(11).is_empty());
+    }
+
+    #[test]
+    fn casting_is_balanced_and_named() {
+        let fem: Vec<u32> = (1..=10).filter(|&i| agent_is_female(i)).collect();
+        assert_eq!(fem, vec![2, 4, 8, 9, 10]);
+        assert!(!agent_is_female(0) && !agent_is_female(11));
+        // every cast agent exists in the campaign and has a name
+        for id in fem {
+            assert!(!mission(id).unwrap().agent_name.is_empty());
+        }
     }
 
     #[test]

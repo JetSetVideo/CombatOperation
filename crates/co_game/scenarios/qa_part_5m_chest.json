@@ -1,0 +1,129 @@
+{
+ "duration": 75.0,
+ "shot_every": 1.0,
+ "mission": 0,
+ "god": true,
+ "keys": [
+  {
+   "t": 0.0,
+   "goto": [
+    0.5,
+    0.0,
+    4.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 5m -> [0.5, 0.0, 4.0]",
+   "sneak": true,
+   "slot": 2
+  },
+  {
+   "t": 0.6,
+   "goto": [
+    1.5,
+    0.0,
+    -1.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 5m -> [1.5, 0.0, -1.0]",
+   "sneak": true
+  },
+  {
+   "t": 1.2,
+   "goto": [
+    4.5,
+    0.0,
+    -5.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 5m -> [4.5, 0.0, -5.0]",
+   "sneak": true
+  },
+  {
+   "t": 1.8,
+   "goto": [
+    4.5,
+    0.0,
+    -9.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 5m -> [4.5, 0.0, -9.0]",
+   "sneak": true
+  },
+  {
+   "t": 2.4,
+   "goto": [
+    2.0,
+    0.0,
+    -16.5
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 5m -> [2.0, 0.0, -16.5]",
+   "sneak": true
+  },
+  {
+   "t": 3.0,
+   "goto": [
+    -4.0,
+    0.0,
+    -19.5
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 5m -> [-4.0, 0.0, -19.5]",
+   "sneak": true
+  },
+  {
+   "t": 3.6,
+   "goto": [
+    -8.6,
+    0.0,
+    -22.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 5m -> [-8.6, 0.0, -22.0]",
+   "sneak": true
+  },
+  {
+   "t": 4.2,
+   "goto": [
+    -9.0,
+    0.0,
+    -22.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 5m -> [-9.0, 0.0, -22.0]",
+   "sneak": true
+  },
+  {
+   "t": 4.8,
+   "interact": true,
+   "label": "open door"
+  },
+  {
+   "t": 5.6,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "aim chest 5m"
+  },
+  {
+   "t": 7.1,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "fire": true,
+   "label": "fire chest 5m"
+  },
+  {
+   "t": 7.16,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "after chest 5m"
+  }
+ ]
+}

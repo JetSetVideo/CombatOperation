@@ -1,0 +1,231 @@
+{
+ "duration": 13.2,
+ "shot_every": 1.5,
+ "mission": 0,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "idle"
+  },
+  {
+   "t": 1.0,
+   "slot": 0,
+   "label": "spam slot 0"
+  },
+  {
+   "t": 1.25,
+   "slot": 1,
+   "label": "spam slot 1"
+  },
+  {
+   "t": 1.5,
+   "slot": 2,
+   "label": "spam slot 2"
+  },
+  {
+   "t": 1.75,
+   "slot": 3,
+   "label": "spam slot 3"
+  },
+  {
+   "t": 2.0,
+   "slot": 4,
+   "label": "spam slot 4"
+  },
+  {
+   "t": 2.25,
+   "slot": 5,
+   "label": "spam slot 5"
+  },
+  {
+   "t": 2.5,
+   "slot": 0,
+   "label": "spam slot 0"
+  },
+  {
+   "t": 2.75,
+   "slot": 1,
+   "label": "spam slot 1"
+  },
+  {
+   "t": 3.0,
+   "slot": 2,
+   "label": "spam slot 2"
+  },
+  {
+   "t": 3.25,
+   "slot": 3,
+   "label": "spam slot 3"
+  },
+  {
+   "t": 3.5,
+   "slot": 4,
+   "label": "spam slot 4"
+  },
+  {
+   "t": 3.75,
+   "slot": 5,
+   "label": "spam slot 5"
+  },
+  {
+   "t": 4.0,
+   "slot": 0,
+   "label": "spam slot 0"
+  },
+  {
+   "t": 4.25,
+   "slot": 1,
+   "label": "spam slot 1"
+  },
+  {
+   "t": 4.5,
+   "slot": 2,
+   "label": "spam slot 2"
+  },
+  {
+   "t": 4.75,
+   "slot": 3,
+   "label": "spam slot 3"
+  },
+  {
+   "t": 5.0,
+   "slot": 0,
+   "fire": true,
+   "aim": true,
+   "label": "spam+fire slot 0"
+  },
+  {
+   "t": 5.3,
+   "slot": 1,
+   "fire": true,
+   "aim": true,
+   "label": "spam+fire slot 1"
+  },
+  {
+   "t": 5.6,
+   "slot": 2,
+   "fire": true,
+   "aim": true,
+   "label": "spam+fire slot 2"
+  },
+  {
+   "t": 5.9,
+   "slot": 3,
+   "fire": true,
+   "aim": true,
+   "label": "spam+fire slot 3"
+  },
+  {
+   "t": 6.2,
+   "slot": 4,
+   "fire": true,
+   "aim": true,
+   "label": "spam+fire slot 4"
+  },
+  {
+   "t": 6.5,
+   "slot": 0,
+   "fire": true,
+   "aim": true,
+   "label": "spam+fire slot 0"
+  },
+  {
+   "t": 6.8,
+   "slot": 1,
+   "fire": true,
+   "aim": true,
+   "label": "spam+fire slot 1"
+  },
+  {
+   "t": 7.1,
+   "slot": 2,
+   "fire": true,
+   "aim": true,
+   "label": "spam+fire slot 2"
+  },
+  {
+   "t": 7.4,
+   "slot": 0,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "label": "spam+sprint slot 0"
+  },
+  {
+   "t": 7.75,
+   "slot": 3,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "label": "spam+sprint slot 3"
+  },
+  {
+   "t": 8.1,
+   "slot": 0,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "label": "spam+sprint slot 0"
+  },
+  {
+   "t": 8.45,
+   "slot": 3,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "label": "spam+sprint slot 3"
+  },
+  {
+   "t": 8.8,
+   "slot": 0,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "label": "spam+sprint slot 0"
+  },
+  {
+   "t": 9.15,
+   "slot": 3,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "label": "spam+sprint slot 3"
+  },
+  {
+   "t": 9.5,
+   "slot": 0,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "label": "spam+sprint slot 0"
+  },
+  {
+   "t": 9.85,
+   "slot": 3,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "label": "spam+sprint slot 3"
+  },
+  {
+   "t": 10.2,
+   "label": "settle (expect slot idx 3)"
+  }
+ ]
+}

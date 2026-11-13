@@ -75,6 +75,8 @@ pub struct ClothChain {
     pub anchor: Vec3,
     /// Rest hanging direction in frame-local coordinates.
     pub rest_dir: Vec3,
+    /// Ribbon width axis in frame-local coordinates (flat strips only).
+    pub side: Vec3,
 }
 
 /// Body frames that rigid pieces attach to.
@@ -100,8 +102,9 @@ pub enum Attach {
     Ball { j: Joint, r: f32 },
     /// Rigid piece in a body frame.
     Framed { f: Frame, t: Transform },
-    /// Segment `node`..`node+1` of cloth chain `chain`.
-    Cloth { chain: u8, node: u8, r: f32 },
+    /// Segment `node`..`node+1` of cloth chain `chain`. `w > 0` = flat ribbon strip
+    /// (cube, width `w`, thickness `r`, width along the chain's `side`); `w == 0` = round.
+    Cloth { chain: u8, node: u8, r: f32, w: f32 },
 }
 
 #[derive(Component)]
@@ -242,12 +245,20 @@ fn face_mesh() -> Mesh {
 fn hand_mesh(right: bool) -> Mesh {
     let pn = if right { -1.0 } else { 1.0 };
     let mut v = vec![boxm(Vec3::new(0.0, 0.048, 0.0), Vec3::new(0.032, 0.095, 0.082), Quat::IDENTITY)];
+    // Gripping fingers: proximal segment bent 1.0 rad toward the palm, distal
+    // segment a further 1.1 rad, so the hand reads as closed around a handle.
     for (z, len) in [(-0.03f32, 0.05f32), (-0.01, 0.06), (0.01, 0.064), (0.03, 0.058)] {
-        let rot = Quat::from_rotation_z(-pn * 0.55);
+        let (l1, l2) = (len * 0.55, len * 0.5);
+        let r1 = Quat::from_rotation_z(-pn * 1.0);
         let base = Vec3::new(0.0, 0.092, z);
-        let mut cap = Mesh::from(Capsule3d::new(0.0105, len));
-        cap.transform_by(Transform { translation: base + rot * Vec3::new(0.0, len * 0.5, 0.0), rotation: rot, ..default() });
+        let mut cap = Mesh::from(Capsule3d::new(0.0105, l1));
+        cap.transform_by(Transform { translation: base + r1 * Vec3::new(0.0, l1 * 0.5, 0.0), rotation: r1, ..default() });
         v.push(cap);
+        let r2 = Quat::from_rotation_z(-pn * 2.1);
+        let knuckle = base + r1 * Vec3::new(0.0, l1, 0.0);
+        let mut cap2 = Mesh::from(Capsule3d::new(0.0098, l2));
+        cap2.transform_by(Transform { translation: knuckle + r2 * Vec3::new(0.0, l2 * 0.5, 0.0), rotation: r2, ..default() });
+        v.push(cap2);
     }
     let trot = Quat::from_rotation_z(-pn * 0.6) * Quat::from_rotation_x(-0.5);
     let mut thumb = Mesh::from(Capsule3d::new(0.012, 0.045));
@@ -375,6 +386,29 @@ pub fn compute_frames(pose: &Pose) -> [(Vec3, Quat); FRAMES] {
     ]
 }
 
+/// Yaw of a direction (0 = -Z, + = toward -X, matching `Quat::from_rotation_y`).
+fn yaw_of(d: Vec3) -> f32 {
+    (-d.x).atan2(-d.z)
+}
+
+/// Turn a head frame (columns right/up/back) toward `look` (actor-local unit
+/// vector): yaw about actor +Y clamped to +-1.1 rad, then pitch about the new
+/// head right clamped to +-0.52 rad.
+pub fn head_look(head: Quat, look: Vec3) -> Quat {
+    let fwd = head * Vec3::NEG_Z;
+    if look.length_squared() < 1e-6 || !look.is_finite() {
+        return head;
+    }
+    let mut dy = yaw_of(look) - yaw_of(fwd);
+    dy = (dy + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+    let q1 = Quat::from_rotation_y(dy.clamp(-1.1, 1.1));
+    let h1 = q1 * head;
+    let f1 = h1 * Vec3::NEG_Z;
+    let dp = (look.y.clamp(-1.0, 1.0).asin() - f1.y.clamp(-1.0, 1.0).asin()).clamp(-0.52, 0.52);
+    let right = h1 * Vec3::X;
+    (Quat::from_axis_angle(right, dp) * h1).normalize()
+}
+
 fn frame_idx(f: Frame) -> usize {
     f as usize
 }
@@ -385,6 +419,22 @@ fn seg_tf(a: Vec3, b: Vec3, r: f32, ext: f32) -> Transform {
     let dir = if len > 1e-6 { d / len } else { Vec3::Y };
     let (a, b) = (a - dir * ext, b + dir * ext);
     Transform { translation: (a + b) * 0.5, rotation: Quat::from_rotation_arc(Vec3::Y, dir), scale: Vec3::new(r, (len + 2.0 * ext).max(1e-3), r) }
+}
+
+/// Flat strip (unit cube) from `a` to `b`, `w` wide along `side` (made
+/// perpendicular to the strip), `t` thick. Ends overlap by 30 % of the width so
+/// consecutive segments read as one ribbon.
+pub fn ribbon_tf(a: Vec3, b: Vec3, side: Vec3, w: f32, t: f32) -> Transform {
+    let d = b - a;
+    let len = d.length();
+    let dir = if len > 1e-6 { d / len } else { Vec3::NEG_Y };
+    let mut x = side - dir * side.dot(dir);
+    if x.length_squared() < 1e-8 {
+        x = dir.any_orthonormal_vector();
+    }
+    let x = x.normalize();
+    let z = x.cross(dir);
+    Transform { translation: (a + b) * 0.5, rotation: Quat::from_mat3(&Mat3::from_cols(x, dir, z)).normalize(), scale: Vec3::new(w, len + 0.3 * t.max(w * 0.15), t) }
 }
 
 fn shade(c: [f32; 3], k: f32) -> [f32; 3] {
@@ -411,7 +461,8 @@ fn build_rigs(
     for (e, spec, pc, player, actor) in &q {
         let seed = actor.map(|a| a.id.0).unwrap_or(*seq);
         *seq += 1;
-        let (arch, sex, derived) = Archetype::derive(spec.height, spec.build, seed, player.is_some());
+        // Casting preset (`NeedsRig.archetype`) wins; else the shared derive rule.
+        let (arch, sex, derived) = Archetype::derive_cast(spec.height, spec.build, spec.archetype, seed, player.is_some());
         let props = pc.map(|p| p.0).unwrap_or(derived);
         let mut outfit = arch.outfit(sex, year, seed);
         outfit.jacket_rgb = rgb(spec.outfit);
@@ -523,41 +574,57 @@ fn build_rigs(
         pieces.push((framed(Frame::FootR, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(s)), assets.boot.clone(), m_boots.clone()));
 
         // Cloth + hair chains (anchors in frame-local space).
-        let mut chains: Vec<(ClothChain, f32, Handle<StandardMaterial>)> = Vec::new();
+        // (chain, thickness-or-radius, ribbon width (0 = round), material)
+        let mut chains: Vec<(ClothChain, f32, f32, Handle<StandardMaterial>)> = Vec::new();
         let mk = |frame: Frame, anchor: Vec3, rest_dir: Vec3, nodes: usize, seg: f32, p: ChainParams| ClothChain {
             chain: Chain::new(Vec3::ZERO, Vec3::NEG_Y, nodes, seg, p),
             frame,
             anchor,
             rest_dir: rest_dir.normalize(),
+            side: Vec3::X,
+        };
+        // Ribbon: same chain with a width axis (tangent of the hem / around the skull).
+        let flat_side = |mut c: ClothChain, side: Vec3| {
+            c.side = side.normalize_or(Vec3::X);
+            c
         };
         if outfit.tie {
-            chains.push((mk(Frame::Chest, Vec3::new(0.0, c_top - 0.03 * s, -depth - 0.012 * s), Vec3::new(0.0, -1.0, -0.12), 5, 0.06 * s, ChainParams::TIE), 0.02 * s, m_accent.clone()));
+            chains.push((mk(Frame::Chest, Vec3::new(0.0, c_top - 0.03 * s, -depth - 0.012 * s), Vec3::new(0.0, -1.0, -0.12), 5, 0.06 * s, ChainParams::TIE), 0.009 * s, 0.05 * s, m_accent.clone()));
         }
         if outfit.scarf {
-            chains.push((mk(Frame::Chest, Vec3::new(0.05 * s, c_top - 0.005 * s, depth * 0.75), Vec3::new(0.15, -1.0, 0.45), 6, 0.055 * s, ChainParams::SCARF), 0.03 * s, m_accent.clone()));
+            chains.push((mk(Frame::Chest, Vec3::new(0.05 * s, c_top - 0.005 * s, depth * 0.75), Vec3::new(0.15, -1.0, 0.45), 6, 0.055 * s, ChainParams::SCARF), 0.012 * s, 0.075 * s, m_accent.clone()));
         }
         if outfit.coat_tails {
             // Panels hang from just inside the skirt hem ring (radius at the hem = scale x).
             let (rx, rz) = (hip_rx * 1.22 * 0.85, 0.15 * s * g.torso * 0.85);
             for (x, z) in [(-0.38, 0.92), (0.38, 0.92), (-0.93, 0.35), (0.93, 0.35)] {
-                chains.push((mk(Frame::Pelvis, Vec3::new(x * rx, -0.30 * s, z * rz), Vec3::new(x * 0.08, -1.0, z * 0.12), 4, 0.085 * s, ChainParams::COAT), 0.065 * s, m_jacket.clone()));
+                // Flat panel, width along the hem tangent (-z, 0, x).
+                let c = flat_side(mk(Frame::Pelvis, Vec3::new(x * rx, -0.30 * s, z * rz), Vec3::new(x * 0.08, -1.0, z * 0.12), 4, 0.085 * s, ChainParams::COAT), Vec3::new(-z, 0.0, x));
+                chains.push((c, 0.016 * s, 0.17 * s, m_jacket.clone()));
             }
         }
         let hk = s * hs;
         match outfit.hair {
-            HairStyle::Ponytail => chains.push((mk(Frame::Head, Vec3::new(0.0, 0.15, 0.1) * hk, Vec3::new(0.0, -0.7, 1.0), 6, 0.042 * s, ChainParams::PONYTAIL), 0.026 * s, m_hair.clone())),
+            HairStyle::Ponytail => chains.push((mk(Frame::Head, Vec3::new(0.0, 0.15, 0.1) * hk, Vec3::new(0.0, -0.7, 1.0), 6, 0.042 * s, ChainParams::PONYTAIL), 0.026 * s, 0.0, m_hair.clone())),
             HairStyle::Long => {
                 for (x, y, z) in [(-0.07, 0.112, 0.055), (0.0, 0.12, 0.09), (0.07, 0.112, 0.055)] {
-                    chains.push((mk(Frame::Head, Vec3::new(x, y, z) * hk, Vec3::new(x * 3.0, -1.0, 0.35), 5, 0.045 * s, ChainParams::HAIR), 0.03 * s, m_hair.clone()));
+                    // Flat lock, width around the skull.
+                    let c = flat_side(mk(Frame::Head, Vec3::new(x, y, z) * hk, Vec3::new(x * 3.0, -1.0, 0.35), 5, 0.045 * s, ChainParams::HAIR), Vec3::new(-z, 0.0, x + 0.0001));
+                    chains.push((c, 0.014 * s, 0.07 * s, m_hair.clone()));
                 }
             }
             _ => {}
         }
-        for (ci, (c, r, m)) in chains.iter().enumerate() {
+        for (ci, (c, r, w, m)) in chains.iter().enumerate() {
             let n = c.chain.len();
             for node in 0..n - 1 {
-                let rr = r * (1.0 - 0.3 * node as f32 / n as f32);
-                pieces.push((Attach::Cloth { chain: ci as u8, node: node as u8, r: rr }, fr_t(0.86), m.clone()));
+                let k = 1.0 - 0.3 * node as f32 / n as f32;
+                if *w > 0.0 {
+                    // Ribbons keep their thickness; the width narrows a little toward the tip.
+                    pieces.push((Attach::Cloth { chain: ci as u8, node: node as u8, r: *r, w: w * (0.55 + 0.45 * k) }, assets.cube.clone(), m.clone()));
+                } else {
+                    pieces.push((Attach::Cloth { chain: ci as u8, node: node as u8, r: r * k, w: 0.0 }, fr_t(0.86), m.clone()));
+                }
             }
         }
         let cloth = RigCloth { chains: chains.into_iter().map(|c| c.0).collect(), initialized: false };
@@ -605,14 +672,14 @@ const CLOTH_COLLIDERS: [BodyPart; 15] = [
 #[allow(clippy::type_complexity)]
 fn update_rigs(
     time: Res<Time>,
-    mut actors: Query<(&Transform, &mut RigState, &mut HitboxSet, Option<&PoseC>, &mut RigCloth, &Children)>,
+    mut actors: Query<(&Transform, &mut RigState, &mut HitboxSet, Option<&PoseC>, &mut RigCloth, &Children, Option<&AimState>)>,
     mut pieces: Query<(&RigPiece, &mut Transform), Without<RigState>>,
     mut tele: ResMut<Telemetry>,
 ) {
     let t0 = std::time::Instant::now();
     let dt = time.delta_secs();
-    let (mut n_actors, mut n_motion, mut n_nodes, mut n_parts) = (0u32, 0u32, 0u32, 0u32);
-    for (tf, mut rs, mut hb, pose_c, mut cloth, children) in &mut actors {
+    let (mut n_actors, mut n_motion, mut n_nodes, mut n_parts, mut n_look) = (0u32, 0u32, 0u32, 0u32, 0u32);
+    for (tf, mut rs, mut hb, pose_c, mut cloth, children, aim) in &mut actors {
         n_actors += 1;
         let m = tf.compute_matrix();
         let inv = m.inverse();
@@ -645,7 +712,15 @@ fn update_rigs(
             }
         }
         n_parts += hb.parts.len() as u32;
-        let frames = compute_frames(&local);
+        let mut frames = compute_frames(&local);
+        // Head look: the skull turns toward the aim on its own (yaw +-63 deg, pitch
+        // +-30 deg relative to where the neck points), the chest keeps MOTION's pose.
+        if let (false, Some(aim)) = (ragdoll, aim) {
+            let look = tf.rotation.inverse() * (Quat::from_euler(EulerRot::YXZ, aim.yaw, aim.pitch, 0.0) * Vec3::NEG_Z);
+            let hq = &mut frames[frame_idx(Frame::Head)].1;
+            *hq = head_look(*hq, look);
+            n_look += 1;
+        }
         // 3. Cloth (world space), colliding with the world hit boxes.
         let mut cols = [Capsule::new(Vec3::ZERO, Vec3::ZERO, 0.0); CLOTH_COLLIDERS.len()];
         let shrink = 0.022 * props.height / 1.8;
@@ -676,19 +751,25 @@ fn update_rigs(
                     let (o, r) = frames[frame_idx(f)];
                     Transform { translation: o + r * lt.translation, rotation: r * lt.rotation, scale: lt.scale }
                 }
-                Attach::Cloth { chain, node, r } => {
+                Attach::Cloth { chain, node, r, w } => {
                     let Some(cc) = cloth.chains.get(chain as usize) else { continue };
                     let (i, j) = (node as usize, node as usize + 1);
                     if j >= cc.chain.len() {
                         continue;
                     }
-                    seg_tf(inv.transform_point3(cc.chain.pos[i]), inv.transform_point3(cc.chain.pos[j]), r, r * 0.4)
+                    let (a, b) = (inv.transform_point3(cc.chain.pos[i]), inv.transform_point3(cc.chain.pos[j]));
+                    if w > 0.0 {
+                        ribbon_tf(a, b, frames[frame_idx(cc.frame)].1 * cc.side, w, r)
+                    } else {
+                        seg_tf(a, b, r, r * 0.4)
+                    }
                 }
             };
         }
         rs.local = local;
     }
     tele.set("rig_actors", n_actors as f64);
+    tele.set("rig_head_look", n_look as f64);
     tele.set("rig_pose_from_motion", n_motion as f64);
     tele.set("rig_cloth_nodes", n_nodes as f64);
     tele.set("rig_hitbox_parts", n_parts as f64);

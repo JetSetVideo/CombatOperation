@@ -1,0 +1,16 @@
+{
+  "duration": 19,
+  "mission": 0,
+  "shots_at": [1.5, 3.0, 6.0, 7.3, 9.9, 11.2, 12.9, 15.0],
+  "shot_every": 100,
+  "keys": [
+    {"t": 0, "label": "settings open, QWERTY labels (input.rs tour: CO_INPUT_TEST or input_* scenario)"},
+    {"t": 2, "label": "layout -> AZERTY"},
+    {"t": 3.4, "label": "virtual pad hot-plug, d-pad nav, A starts capture on RELOAD"},
+    {"t": 6.5, "label": "physical KeyF captured -> RELOAD (moved from INTERACT)"},
+    {"t": 7.8, "label": "pad RB -> MOUSE & PAD tab (focus = first value), d-pad down + right x2: MOUSE AIM MULTIPLIER 0.70->0.80"},
+    {"t": 10.4, "label": "pad RB -> VIDEO tab"},
+    {"t": 11.6, "label": "reset + save (shots dir settings.json), back to CONTROLS"},
+    {"t": 13.4, "label": "pad B closes; F1 help overlay; physical W+A held"}
+  ]
+}

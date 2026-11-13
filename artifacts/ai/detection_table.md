@@ -33,4 +33,37 @@ radius = 70 m x loudness^1.3, x max(acoustic transmission of solids on the path,
 | Idle | Prone | 0.000 | 0.0 | 0.0 | 0.0 |
 | Sneak | Prone | 0.024 | 0.5 | 0.3 | 0.2 |
 
+## Footstep radius by floor (m, open air)
+
+MOTION2 scales each foot plant by the floor material (`co_motion::material_factor`); bots.rs uses the same
+factor for its fallback. Columns: loudness x factor -> radius.
+
+| gait | stance | metal | glass | wood | concrete | dirt | sand | water |
+|---|---|---|---|---|---|---|---|---|
+| Idle | Stand | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| Sneak | Stand | 2.0 | 1.6 | 1.4 | 1.1 | 0.7 | 0.5 | 2.3 |
+| Walk | Stand | 10.9 | 8.8 | 7.9 | 5.9 | 4.1 | 2.7 | 12.8 |
+| Run | Stand | 27.0 | 21.6 | 19.6 | 14.6 | 10.1 | 6.7 | 31.4 |
+| Sprint | Stand | 41.8 | 33.5 | 30.3 | 22.7 | 15.6 | 10.4 | 48.7 |
+| Idle | Crouch | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| Sneak | Crouch | 1.5 | 1.2 | 1.1 | 0.8 | 0.5 | 0.4 | 1.7 |
+| Idle | Prone | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| Sneak | Prone | 1.0 | 0.8 | 0.7 | 0.5 | 0.4 | 0.3 | 1.2 |
+
+## Roles (co_ai::skill)
+
+| role | aim (bot_spread skill) | reaction x | sight range m | hearing x | burst x | fires |
+|---|---|---|---|---|---|---|
+| guard | 0.35 | 1.00 | 55 | 1.00 | 1.00 | true |
+| sentry | 0.30 | 1.15 | 60 | 0.90 | 1.00 | true |
+| sniper | 0.85 | 1.60 | 74 | 0.80 | 0.34 | true |
+| officer | 0.60 | 0.90 | 55 | 1.00 | 1.00 | true |
+| heavy | 0.25 | 1.25 | 52 | 0.90 | 2.00 | true |
+| civilian | 0.00 | 1.00 | 50 | 1.00 | 0.00 | false |
+| dog | 0.00 | 0.70 | 44 | 1.80 | 0.00 | false |
+
+First contact: the first burst after (re)acquiring the player (or after 4 s unseen) aims 0.9-1.6 m beside/0.2-0.8 m
+above the chest with 0.35x spread and is forced off the body (>= 0.6 m); aimed fire targets the chest; only a sniper
+holding the target >= 3 s aims at the head.
+
 Gunshot (loudness 1.0): open 70 m, through concrete 28.0 m. Suppressed 9 mm (0.7 x 0.15): open 3.7 m.

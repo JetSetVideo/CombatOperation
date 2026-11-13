@@ -1,0 +1,15 @@
+{
+  "duration": 12,
+  "shots_at": [6.5, 11.0],
+  "keys": [
+    {"t": 0.0, "label": "idle at start"},
+    {"t": 1.0, "move": [0, 1], "label": "walk"},
+    {"t": 3.0, "move": [0, 1], "sprint": true, "label": "sprint"},
+    {"t": 5.0, "aim_at": "nearest_bot_head", "aim": true, "label": "aim nearest bot"},
+    {"t": 5.6, "aim_at": "nearest_bot_head", "aim": true, "fire": true, "label": "fire burst"},
+    {"t": 6.2, "aim_at": "nearest_bot_head", "aim": true, "fire": false, "label": "release"},
+    {"t": 6.4, "aim_at": "nearest_bot_head", "aim": true, "fire": true, "label": "fire again (latency probe)"},
+    {"t": 7.0, "look": [1.5, 0.0], "label": "pan 360 (all view directions)"},
+    {"t": 11.2, "move": [0, 1], "label": "walk"}
+  ]
+}

@@ -1,0 +1,114 @@
+{
+ "duration": 43.0,
+ "shot_every": 1.0,
+ "mission": 0,
+ "god": true,
+ "keys": [
+  {
+   "t": 0.0,
+   "goto": [
+    16.0,
+    0.0,
+    10.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 60m -> [16.0, 0.0, 10.0]",
+   "sprint": true,
+   "slot": 2
+  },
+  {
+   "t": 0.6,
+   "goto": [
+    44.0,
+    0.0,
+    -14.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 60m -> [44.0, 0.0, -14.0]",
+   "sprint": true
+  },
+  {
+   "t": 1.2,
+   "interact": true,
+   "label": "open door"
+  },
+  {
+   "t": 1.8,
+   "aim": true,
+   "aim_at": "point:-14.00,0.95,-22.00",
+   "label": "aim hand 60m"
+  },
+  {
+   "t": 3.0,
+   "aim": true,
+   "aim_at": "point:-14.00,0.95,-22.00",
+   "fire": true,
+   "label": "fire hand 60m"
+  },
+  {
+   "t": 3.06,
+   "aim": true,
+   "aim_at": "point:-14.00,0.95,-22.00",
+   "label": "after hand 60m"
+  },
+  {
+   "t": 4.6,
+   "aim": true,
+   "aim_at": "point:-14.00,0.60,-22.00",
+   "label": "aim leg 60m"
+  },
+  {
+   "t": 5.8,
+   "aim": true,
+   "aim_at": "point:-14.00,0.60,-22.00",
+   "fire": true,
+   "label": "fire leg 60m"
+  },
+  {
+   "t": 5.86,
+   "aim": true,
+   "aim_at": "point:-14.00,0.60,-22.00",
+   "label": "after leg 60m"
+  },
+  {
+   "t": 7.4,
+   "aim": true,
+   "aim_at": "point:-14.00,1.30,-22.00",
+   "label": "aim chest 60m"
+  },
+  {
+   "t": 8.6,
+   "aim": true,
+   "aim_at": "point:-14.00,1.30,-22.00",
+   "fire": true,
+   "label": "fire chest 60m"
+  },
+  {
+   "t": 8.66,
+   "aim": true,
+   "aim_at": "point:-14.00,1.30,-22.00",
+   "label": "after chest 60m"
+  },
+  {
+   "t": 10.2,
+   "aim": true,
+   "aim_at": "point:-14.00,1.65,-22.00",
+   "label": "aim head 60m"
+  },
+  {
+   "t": 11.4,
+   "aim": true,
+   "aim_at": "point:-14.00,1.65,-22.00",
+   "fire": true,
+   "label": "fire head 60m"
+  },
+  {
+   "t": 11.46,
+   "aim": true,
+   "aim_at": "point:-14.00,1.65,-22.00",
+   "label": "after head 60m"
+  }
+ ]
+}

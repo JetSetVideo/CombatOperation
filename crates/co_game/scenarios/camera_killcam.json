@@ -1,0 +1,185 @@
+{
+ "duration": 20,
+ "shot_every": 1,
+ "keys": [
+  {
+   "t": 0,
+   "label": "briefing (auto-close 2 s)"
+  },
+  {
+   "t": 2.4,
+   "slot": 2,
+   "label": "draw rifle"
+  },
+  {
+   "t": 3.6,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_head",
+   "label": "acquire"
+  },
+  {
+   "t": 4.4,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_head",
+   "label": "fire at heads"
+  },
+  {
+   "t": 4.6,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_head",
+   "label": "settle"
+  },
+  {
+   "t": 5.2,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_head",
+   "label": "fire at heads"
+  },
+  {
+   "t": 5.4,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_head",
+   "label": "settle"
+  },
+  {
+   "t": 6.0,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_head",
+   "label": "fire at heads"
+  },
+  {
+   "t": 6.2,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_head",
+   "label": "settle"
+  },
+  {
+   "t": 6.8,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_head",
+   "label": "fire at heads"
+  },
+  {
+   "t": 7.0,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_head",
+   "label": "settle"
+  },
+  {
+   "t": 7.6,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_head",
+   "label": "fire at heads"
+  },
+  {
+   "t": 7.8,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_head",
+   "label": "settle"
+  },
+  {
+   "t": 8.4,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_head",
+   "label": "fire at heads"
+  },
+  {
+   "t": 8.6,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_head",
+   "label": "settle"
+  },
+  {
+   "t": 9.2,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_head",
+   "label": "fire at heads"
+  },
+  {
+   "t": 9.4,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_head",
+   "label": "settle"
+  },
+  {
+   "t": 10.0,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_head",
+   "label": "fire at heads"
+  },
+  {
+   "t": 10.2,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_head",
+   "label": "settle"
+  },
+  {
+   "t": 10.8,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_head",
+   "label": "fire at heads"
+  },
+  {
+   "t": 11.0,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_head",
+   "label": "settle"
+  },
+  {
+   "t": 11.6,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_head",
+   "label": "fire at heads"
+  },
+  {
+   "t": 11.8,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_head",
+   "label": "settle"
+  },
+  {
+   "t": 12.4,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_head",
+   "label": "fire at heads"
+  },
+  {
+   "t": 12.6,
+   "label": "hold"
+  }
+ ],
+ "shots_at": []
+}

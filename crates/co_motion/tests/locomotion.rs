@@ -31,6 +31,7 @@ fn input<'a>(pos: Vec3, vel: Vec3, gait: Gait, stance: Stance, ground: &'a dyn F
         loadout_bulk: 0.2,
         landing_speed: 0.0,
         ground,
+        extra: MotionExtra::default(),
     }
 }
 

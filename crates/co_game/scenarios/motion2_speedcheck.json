@@ -1,0 +1,14 @@
+{
+ "duration": 6.0,
+ "shot_every": 1.0,
+ "keys": [
+  {
+   "t": 0.0,
+   "move": [
+    0,
+    1
+   ],
+   "label": "run forward"
+  }
+ ]
+}

@@ -23,11 +23,22 @@ pub struct HitReactions {
     pub buckle_v: f32,
     /// 0..1 how staggered the body is (balance penalty), decays at 1.4/s.
     pub stagger: f32,
+    /// Whole-body push (character-local, horizontal): the pelvis and everything above it is
+    /// shoved along the shot while the planted feet stay locked (legs IK absorb it).
+    /// Spring w = PUSH_OMEGA, zeta = PUSH_ZETA, |push| <= MAX_PUSH.
+    pub push: Vec3,
+    pub push_v: Vec3,
 }
+
+pub const PUSH_OMEGA: f32 = 8.0;
+pub const PUSH_ZETA: f32 = 0.55;
+pub const MAX_PUSH: f32 = 0.16;
+/// Push velocity per m/s of hit impulse speed (torso hit; other regions weighted).
+pub const PUSH_GAIN: f32 = 1.0;
 
 impl Default for HitReactions {
     fn default() -> Self {
-        Self { off: [Vec3::ZERO; Joint::COUNT], vel: [Vec3::ZERO; Joint::COUNT], twist: 0.0, twist_v: 0.0, buckle_v: 0.0, stagger: 0.0 }
+        Self { off: [Vec3::ZERO; Joint::COUNT], vel: [Vec3::ZERO; Joint::COUNT], twist: 0.0, twist_v: 0.0, buckle_v: 0.0, stagger: 0.0, push: Vec3::ZERO, push_v: Vec3::ZERO }
     }
 }
 
@@ -76,6 +87,15 @@ impl HitReactions {
         // Pushing a right-side part backward (+Z) turns the chest to the right (negative yaw).
         let twist_imp = -lateral * d.z * v * 1.6 + d.x * v * 0.4 * if region == co_core::BodyRegion::Head { 0.0 } else { 1.0 };
         self.twist_v += twist_imp;
+        // Whole-body push along the horizontal shot direction.
+        let push_w = match region {
+            co_core::BodyRegion::Head => 0.5,
+            co_core::BodyRegion::Arm => 0.4,
+            co_core::BodyRegion::Leg => 0.5,
+            co_core::BodyRegion::Pelvis => 0.9,
+            _ => 1.0,
+        };
+        self.push_v += Vec3::new(d.x, 0.0, d.z) * v * PUSH_GAIN * push_w;
         match region {
             co_core::BodyRegion::Leg => {
                 self.buckle_v -= v * 0.9;
@@ -106,6 +126,15 @@ impl HitReactions {
         self.twist_v += a * dt;
         self.twist = (self.twist + self.twist_v * dt).clamp(-0.6, 0.6);
         self.stagger = (self.stagger - 1.4 * dt).max(0.0);
+        let pw2 = PUSH_OMEGA * PUSH_OMEGA;
+        let pc = 2.0 * PUSH_ZETA * PUSH_OMEGA;
+        let a = -self.push * pw2 - self.push_v * pc;
+        self.push_v += a * dt;
+        self.push += self.push_v * dt;
+        let l = self.push.length();
+        if l > MAX_PUSH {
+            self.push *= MAX_PUSH / l;
+        }
     }
 
     /// Total reaction magnitude (for telemetry/tests).

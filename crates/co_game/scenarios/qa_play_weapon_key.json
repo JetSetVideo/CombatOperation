@@ -1,0 +1,6 @@
+{"duration": 9.0, "shot_every": 1.0, "mission": 0, "keys": [
+ {"t": 0.0, "label": "idle (SMG = key 2)"},
+ {"t": 1.0, "weapon_key": 1, "label": "weapon_key 1 (expect pistol, active_slot 1)"},
+ {"t": 4.0, "weapon_key": 5, "label": "weapon_key 5 (expect 5th weapon, active_slot 5)"},
+ {"t": 7.0, "weapon_key": 6, "label": "weapon_key 6 (out of range: expect no change)"}
+]}

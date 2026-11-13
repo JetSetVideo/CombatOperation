@@ -26,8 +26,13 @@ pub struct MissionPlugin;
 impl Plugin for MissionPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<MissionRt>()
+            .init_resource::<PauseMenu>()
             .add_systems(Startup, setup_mission)
-            .add_systems(Update, (briefing_input, track_mission, show_debrief).chain().after(CoSet::Destruction).before(CoSet::Camera));
+            .add_systems(PostStartup, cast_agent)
+            .add_systems(
+                Update,
+                (briefing_input, pause_menu, track_mission, show_debrief, sim_clock, trace_run, end_hook).chain().after(CoSet::Destruction).before(CoSet::Camera),
+            );
     }
 }
 
@@ -38,8 +43,11 @@ const MIN_INTERACT_R: f32 = 1.5;
 const REACH_DY: f32 = 1.5;
 /// Same gate for Retrieve / Sabotage / Rescue (items may sit on a table or shelf).
 const INTERACT_DY: f32 = 2.0;
-/// Scenario runs: briefing auto-closes after this many real seconds.
+/// Scenario runs: briefing auto-closes after this many real seconds AND `AUTO_CLOSE_FRAMES` frames
+/// (the harness clock starts after 30 boot frames; under load 2 s of real time can pass before it, so
+/// without the frame floor a shot at scenario t 0.3 could never show the dossier: FXHUD2-7).
 const AUTO_CLOSE_S: f32 = 2.0;
+const AUTO_CLOSE_FRAMES: u32 = 45;
 /// A BodyHit is attributed to the player projectile whose last streak (prev -> pos) passes
 /// within this distance (m) of the hit point.
 const LINK_M: f32 = 0.6;
@@ -74,6 +82,7 @@ struct MissionRt {
     def: Option<MissionDef>,
     objs: Vec<ObjRt>,
     briefing_t: f32,
+    briefing_frames: u32,
     auto_close: Option<f32>,
     run_t: f32,
     target: Option<EntityId>,
@@ -90,6 +99,43 @@ struct MissionRt {
     player_dead: bool,
     /// `CO_MISSION_TEST_DEBRIEF=<s>`: force a completed run after <s> s (debrief screenshots).
     test_debrief_at: Option<f32>,
+    /// ABORT MISSION chosen in the pause menu: debrief as a failed run.
+    aborted: bool,
+}
+
+/// Pause menu (CAMPAIGN). Keyboard P toggles it while a mission runs (Esc / Start stay INPUT's
+/// settings key until the shared `UiFlow` lands, requests-CAMPAIGN C2; pad Select is Sneak). Entries:
+/// RESUME (P / Enter), SETTINGS (O: raises `settings_requested` for INPUT's screen),
+/// ABORT MISSION (X: failed debrief). The simulation clock is paused while it is open.
+#[derive(Resource, Default)]
+struct PauseMenu {
+    open: bool,
+    /// Set when SETTINGS is chosen; INPUT's settings screen consumes it once `UiFlow` exists.
+    settings_requested: bool,
+    /// `CO_CAMPAIGN_TEST_PAUSE=<s>`: open the menu once after <s> s of run time (screenshots; the
+    /// harness cannot press P). (read once, fired once)
+    test_at: Option<Option<f32>>,
+    test_fired: bool,
+}
+
+#[derive(Component)]
+struct PauseUi;
+
+/// Run outcome: `None` = keep playing, `Some(completed)` = go to the debrief. Death or ABORT end the
+/// run as failed (grade F) wherever the agent stands; success needs the end zone + all required objectives.
+fn finish_state(in_end: bool, required_done: bool, dead: bool, aborted: bool) -> Option<bool> {
+    if dead || aborted {
+        Some(false)
+    } else if in_end && required_done {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+/// The simulation (`Time<Virtual>`) runs only while the mission is `Running` and the pause menu is closed.
+fn sim_should_pause(phase: Phase, pause_open: bool) -> bool {
+    phase != Phase::Running || pause_open
 }
 
 #[derive(Component)]
@@ -196,8 +242,9 @@ fn briefing_input(
         return;
     }
     rt.briefing_t += real.delta_secs();
+    rt.briefing_frames += 1;
     let pressed = keys.just_pressed(KeyCode::Space) || keys.just_pressed(KeyCode::Enter) || pads.iter().any(|p| p.just_pressed(GamepadButton::South));
-    let auto = rt.auto_close.is_some_and(|t| rt.briefing_t >= t);
+    let auto = rt.auto_close.is_some_and(|t| rt.briefing_t >= t) && rt.briefing_frames >= AUTO_CLOSE_FRAMES;
     tel.set("mission_briefing_open", 1.0);
     if pressed || auto {
         for e in &ui {
@@ -207,6 +254,199 @@ fn briefing_input(
         status.briefing_open = false;
         tel.set("mission_briefing_open", 0.0);
         tel.set("mission_briefing_closed_at", rt.briefing_t as f64);
+    }
+}
+
+/// Casting: the player is the mission's agent (Historian table `missions::agent_is_female`).
+/// Runs in PostStartup, after PLAYER spawned the `NeedsRig` and before RIG builds it (`Added`).
+fn cast_agent(args: Res<Args>, mut q: Query<&mut NeedsRig, With<Player>>, mut tel: ResMut<Telemetry>) {
+    let sex = if missions::agent_is_female(args.mission) { co_body::Sex::Female } else { co_body::Sex::Male };
+    for mut rig in &mut q {
+        rig.archetype = Some((co_body::Archetype::Agent, sex));
+    }
+    tel.set("mission_agent_female", f64::from(u8::from(sex == co_body::Sex::Female)));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn pause_menu(
+    mut commands: Commands,
+    mut rt: ResMut<MissionRt>,
+    mut pm: ResMut<PauseMenu>,
+    keys: Res<ButtonInput<KeyCode>>,
+    assets: Res<AssetServer>,
+    ui: Query<Entity, With<PauseUi>>,
+    mut tel: ResMut<Telemetry>,
+) {
+    // Keyboard P only: pad Select is INPUT's Sneak (INPUT-2). Switches to `PlayerIntent.pause_pressed` once `UiFlow` lands.
+    let mut toggle = keys.just_pressed(KeyCode::KeyP);
+    let test_at = *pm.test_at.get_or_insert_with(|| std::env::var("CO_CAMPAIGN_TEST_PAUSE").ok().and_then(|v| v.parse().ok()));
+    if !pm.test_fired && !pm.open && rt.phase == Phase::Running && test_at.is_some_and(|t| rt.run_t >= t) {
+        pm.test_fired = true;
+        toggle = true;
+    }
+    if rt.phase != Phase::Running {
+        pm.open = false;
+    } else if !pm.open && toggle {
+        pm.open = true;
+    } else if pm.open {
+        if toggle || keys.just_pressed(KeyCode::Enter) {
+            pm.open = false;
+        } else if keys.just_pressed(KeyCode::KeyO) {
+            pm.settings_requested = true;
+        } else if keys.just_pressed(KeyCode::KeyX) {
+            rt.aborted = true;
+            pm.open = false;
+        }
+    }
+    let shown = !ui.is_empty();
+    if pm.open && !shown {
+        spawn_pause(&mut commands, &assets);
+    } else if !pm.open && shown {
+        for e in &ui {
+            commands.entity(e).despawn();
+        }
+    }
+    tel.set("mission_pause_open", f64::from(u8::from(pm.open)));
+    tel.set("mission_settings_requested", f64::from(u8::from(pm.settings_requested)));
+}
+
+/// Pause `Time<Virtual>` under the briefing, the debrief and the pause menu. Only acts on our own
+/// transitions, so another lane pausing the clock (settings screen) is never overridden every frame.
+fn sim_clock(rt: Res<MissionRt>, pm: Res<PauseMenu>, mut vt: ResMut<Time<Virtual>>, mut last: Local<Option<bool>>, mut tel: ResMut<Telemetry>) {
+    let want = sim_should_pause(rt.phase, pm.open);
+    if *last != Some(want) {
+        if want {
+            vt.pause();
+        } else {
+            vt.unpause();
+        }
+        *last = Some(want);
+    }
+    tel.set("mission_sim_paused", f64::from(u8::from(vt.is_paused())));
+}
+
+#[derive(Default)]
+struct Trace {
+    init: bool,
+    file: Option<std::fs::File>,
+    next: f32,
+}
+
+/// `CO_CAMPAIGN_TRACE=<file>`: one JSON line every 0.25 s real time (run clock, player position, hp,
+/// mission phase / objectives / alarm, AI max awareness) to diagnose scripted mission runs.
+fn trace_run(
+    rt: Res<MissionRt>,
+    real: Res<Time<Real>>,
+    player: Query<(&GlobalTransform, &Health, Option<&Kinematics>), With<Player>>,
+    bots: Query<&Awareness, With<Bot>>,
+    mut tr: Local<Trace>,
+) {
+    use std::io::Write;
+    if !tr.init {
+        tr.init = true;
+        tr.file = std::env::var("CO_CAMPAIGN_TRACE").ok().and_then(|p| std::fs::File::create(p).ok());
+    }
+    let now = real.elapsed_secs();
+    if tr.file.is_none() || now < tr.next {
+        return;
+    }
+    tr.next = now + 0.25;
+    let Ok((tf, hp, kin)) = player.single() else { return };
+    let p = tf.translation();
+    let aw = bots.iter().map(|a| a.level).fold(0.0f32, f32::max);
+    let combat = bots.iter().filter(|a| a.state == AlertState::Combat).count();
+    let done: Vec<u32> = rt.objs.iter().filter(|o| o.done).map(|o| o.id).collect();
+    let line = format!(
+        "{{\"real\":{now:.2},\"run\":{:.2},\"phase\":{},\"pos\":[{:.2},{:.2},{:.2}],\"hp\":{:.1},\"gait\":\"{}\",\"done\":{done:?},\"alarm\":{},\"aw\":{aw:.2},\"combat\":{combat},\"kills\":{},\"shots\":{}}}",
+        rt.run_t,
+        rt.phase as u8,
+        p.x,
+        p.y,
+        p.z,
+        hp.hp,
+        kin.map(|k| format!("{:?}/{:?}", k.gait, k.stance)).unwrap_or_default(),
+        rt.stats.alarm_raised,
+        rt.stats.kills,
+        rt.stats.shots_fired,
+    );
+    if let Some(f) = tr.file.as_mut() {
+        let _ = writeln!(f, "{line}");
+    }
+}
+
+#[derive(Default)]
+struct EndHook {
+    init: bool,
+    dir: Option<std::path::PathBuf>,
+    since: Option<f32>,
+    shot: bool,
+    /// Stall watchdog: last position that moved > STALL_M, and the run time it was set.
+    anchor: Option<(Vec3, f32)>,
+}
+
+/// Stall watchdog for scripted runs (`CO_CAMPAIGN_END`): no progress beyond this radius for STALL_S
+/// of run time = stuck geometry -> `<dir>/stuck.json` + quit (frees the run slot, gives the spot).
+const STALL_M: f32 = 1.0;
+const STALL_S: f32 = 75.0;
+
+/// `CO_CAMPAIGN_END=<dir>` (scripted mission runs): once the debrief is up, save `<dir>/debrief.png`
+/// after 2.0 s real time, write `<dir>/debrief.json` (score card + run stats) and quit once the PNG is on disk,
+/// so a 15-minute run budget is not spent staring at a K.I.A. or a finished debrief.
+fn end_hook(
+    mut commands: Commands,
+    rt: Res<MissionRt>,
+    real: Res<Time<Real>>,
+    player: Query<&GlobalTransform, With<Player>>,
+    mut st: Local<EndHook>,
+    mut exit: EventWriter<AppExit>,
+) {
+    if !st.init {
+        st.init = true;
+        st.dir = std::env::var("CO_CAMPAIGN_END").ok().map(std::path::PathBuf::from);
+    }
+    let Some(dir) = st.dir.clone() else { return };
+    if rt.phase == Phase::Running {
+        if let Ok(tf) = player.single() {
+            let p = tf.translation();
+            match st.anchor {
+                Some((a, t)) if p.distance(a) <= STALL_M => {
+                    if rt.run_t - t >= STALL_S {
+                        let _ = std::fs::create_dir_all(&dir);
+                        let done: Vec<u32> = rt.objs.iter().filter(|o| o.done).map(|o| o.id).collect();
+                        let _ = std::fs::write(
+                            dir.join("stuck.json"),
+                            format!("{{\"run_s\":{:.1},\"since_s\":{:.1},\"pos\":[{:.2},{:.2},{:.2}],\"done\":{done:?}}}", rt.run_t, t, p.x, p.y, p.z),
+                        );
+                        exit.write(AppExit::Success);
+                    }
+                }
+                _ => st.anchor = Some((p, rt.run_t)),
+            }
+        }
+    }
+    if rt.phase != Phase::Debrief {
+        return;
+    }
+    let now = real.elapsed_secs();
+    let since = *st.since.get_or_insert(now);
+    if !st.shot && now - since >= 2.0 {
+        st.shot = true;
+        let _ = std::fs::create_dir_all(&dir);
+        commands.spawn(bevy::render::view::screenshot::Screenshot::primary_window()).observe(bevy::render::view::screenshot::save_to_disk(dir.join("debrief.png")));
+        if let (Some(def), Some(c)) = (&rt.def, &rt.card) {
+            let objs: Vec<String> = rt.objs.iter().map(|o| format!("{{\"id\":{},\"done\":{},\"failed\":{},\"optional\":{},\"score\":{}}}", o.id, o.done, o.failed, o.optional, o.score)).collect();
+            let styles: Vec<String> = c.style_lines.iter().map(|l| format!("{{\"label\":{:?},\"count\":{},\"points\":{}}}", l.label, l.count, l.points)).collect();
+            let j = format!(
+                "{{\"mission\":{},\"codename\":{:?},\"completed\":{},\"aborted\":{},\"dead\":{},\"time_s\":{:.1},\"par_s\":{:.0},\"shots\":{},\"hits\":{},\"headshots\":{},\"kills\":{},\"alarm\":{},\"damage_taken\":{:.1},\"objectives_pts\":{},\"speed_pts\":{},\"accuracy_pts\":{},\"style_pts\":{},\"total\":{},\"percent\":{:.3},\"grade\":\"{}\",\"objectives\":[{}],\"style\":[{}]}}",
+                def.id, def.codename, rt.stats.completed, rt.aborted, rt.player_dead, rt.stats.elapsed_s, rt.stats.par_time_s, rt.stats.shots_fired, rt.stats.shots_hit, rt.stats.headshots, rt.stats.kills,
+                rt.stats.alarm_raised, rt.stats.damage_taken, c.objectives, c.speed, c.accuracy, c.style, c.total, c.percent, c.grade, objs.join(","), styles.join(",")
+            );
+            let _ = std::fs::write(dir.join("debrief.json"), j);
+        }
+    }
+    // Quit once the PNG is on disk (under GPU load it can take seconds), at most 12 s after the shot.
+    if st.shot && (dir.join("debrief.png").exists() && now - since >= 3.5 || now - since >= 14.0) {
+        exit.write(AppExit::Success);
     }
 }
 
@@ -392,9 +632,8 @@ fn track_mission(
 
     // ---- finish
     let required_done = rt.objs.iter().filter(|o| !o.optional && o.kind != ObjectiveKind::StayUndetected).all(|o| o.done);
-    let finish = (in_end && required_done) || rt.player_dead;
-    if finish {
-        rt.stats.completed = !rt.player_dead;
+    if let Some(completed) = finish_state(in_end, required_done, rt.player_dead, rt.aborted) {
+        rt.stats.completed = completed;
         if rt.stats.completed {
             for o in rt.objs.iter_mut().filter(|o| o.kind == ObjectiveKind::StayUndetected && !o.failed && !o.done) {
                 o.done = true;
@@ -412,6 +651,7 @@ fn track_mission(
     status.in_end_zone = in_end;
     write_status(&rt, &mut status, &mut tel);
     tel.set("mission_cpu_ms", t0.elapsed().as_secs_f64() * 1000.0);
+    tel.set("campaign_mission_us", t0.elapsed().as_secs_f64() * 1e6);
 }
 
 fn write_status(rt: &MissionRt, status: &mut MissionStatus, tel: &mut Telemetry) {
@@ -682,6 +922,33 @@ fn spawn_briefing(commands: &mut Commands, assets: &AssetServer, def: &MissionDe
         });
 }
 
+fn spawn_pause(commands: &mut Commands, assets: &AssetServer) {
+    let f = Fonts::load(assets);
+    commands
+        .spawn((
+            PauseUi,
+            Node { position_type: PositionType::Absolute, width: Val::Percent(100.0), height: Val::Percent(100.0), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() },
+            BackgroundColor(INK.with_alpha(0.72)),
+            GlobalZIndex(205),
+        ))
+        .with_children(|root| {
+            root.spawn((
+                Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(14.0), padding: UiRect::axes(Val::Px(48.0), Val::Px(28.0)), border: UiRect::all(Val::Px(5.0)), ..default() },
+                BackgroundColor(PAPER),
+                BorderColor(INK),
+                Transform::from_rotation(Quat::from_rotation_z(-0.012)),
+            ))
+            .with_children(|c| {
+                c.spawn(txt(&f.bang, "PAUSED", 72.0, INK));
+                c.spawn((Node { width: Val::Percent(100.0), height: Val::Px(3.0), ..default() }, BackgroundColor(INK)));
+                c.spawn(txt(&f.type_, "[P]   RESUME", 26.0, INK));
+                c.spawn(txt(&f.type_, "[O]   SETTINGS", 26.0, INK));
+                c.spawn(txt(&f.type_, "[X]   ABORT MISSION", 26.0, STAMP_RED));
+                c.spawn(txt(&f.hand, "the clock is stopped. so are they.", 18.0, INK.with_alpha(0.7)));
+            });
+        });
+}
+
 #[allow(clippy::too_many_arguments)]
 fn panel<'a>(p: &'a mut ChildSpawnerCommands, bg: Color, width: Val, angle_deg: f32) -> EntityCommands<'a> {
     p.spawn((
@@ -771,4 +1038,33 @@ fn spawn_debrief(commands: &mut Commands, assets: &AssetServer, pal: &Palette, d
                 });
             });
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sim_runs_only_while_running_and_unpaused() {
+        assert!(sim_should_pause(Phase::Briefing, false));
+        assert!(sim_should_pause(Phase::Debrief, false));
+        assert!(!sim_should_pause(Phase::Running, false));
+        assert!(sim_should_pause(Phase::Running, true));
+    }
+
+    #[test]
+    fn finish_rules_death_and_abort_fail_end_zone_needs_required() {
+        assert_eq!(finish_state(true, true, false, false), Some(true));
+        assert_eq!(finish_state(true, false, false, false), None, "end zone without the required objectives keeps playing");
+        assert_eq!(finish_state(false, true, false, false), None);
+        assert_eq!(finish_state(true, true, true, false), Some(false), "death in the end zone is still a failure");
+        assert_eq!(finish_state(false, false, false, true), Some(false), "abort from the pause menu = failed debrief");
+    }
+
+    #[test]
+    fn seg_dist_links_hit_to_streak() {
+        let (a, b) = (Vec3::ZERO, Vec3::new(10.0, 0.0, 0.0));
+        assert!(seg_dist(Vec3::new(5.0, 0.5, 0.0), a, b) <= LINK_M);
+        assert!(seg_dist(Vec3::new(12.0, 0.0, 0.0), a, b) > LINK_M);
+    }
 }

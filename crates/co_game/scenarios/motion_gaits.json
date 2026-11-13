@@ -568,6 +568,24 @@
    }
   },
   {
+   "t": 16.5,
+   "lean": 1.0,
+   "label": "idle lean right",
+   "cam": {
+    "pos": [
+     1.86,
+     0.95,
+     1.13
+    ],
+    "look_at": [
+     -2.14,
+     0.7,
+     0.73
+    ],
+    "fov": 45
+   }
+  },
+  {
    "t": 17.08,
    "lean": 1.0,
    "label": "idle lean right",

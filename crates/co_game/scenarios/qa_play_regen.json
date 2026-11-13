@@ -1,0 +1,260 @@
+{
+ "duration": 80.8,
+ "shot_every": 2.0,
+ "mission": 0,
+ "keys": [
+  {
+   "t": 0.0,
+   "goto": [
+    0.5,
+    0.0,
+    4.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "expose 1 -> [0.5, 0.0, 4.0]",
+   "sprint": true
+  },
+  {
+   "t": 0.6,
+   "goto": [
+    1.5,
+    0.0,
+    -1.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "expose 1 -> [1.5, 0.0, -1.0]",
+   "sprint": true
+  },
+  {
+   "t": 1.2,
+   "goto": [
+    6.0,
+    0.0,
+    -2.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "expose 1 -> [6.0, 0.0, -2.0]",
+   "sprint": true
+  },
+  {
+   "t": 1.8,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "fire": true,
+   "label": "trade fire 1"
+  },
+  {
+   "t": 4.8,
+   "goto": [
+    1.5,
+    0.0,
+    -1.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "retreat 1 -> [1.5, 0.0, -1.0]",
+   "sprint": true
+  },
+  {
+   "t": 5.4,
+   "goto": [
+    0.5,
+    0.0,
+    4.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "retreat 1 -> [0.5, 0.0, 4.0]",
+   "sprint": true
+  },
+  {
+   "t": 6.0,
+   "goto": [
+    -4.0,
+    0.0,
+    6.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "retreat 1 -> [-4.0, 0.0, 6.0]",
+   "sprint": true
+  },
+  {
+   "t": 6.6,
+   "label": "hide + regen 1"
+  },
+  {
+   "t": 18.6,
+   "goto": [
+    0.5,
+    0.0,
+    4.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "expose 2 -> [0.5, 0.0, 4.0]",
+   "sprint": true
+  },
+  {
+   "t": 19.2,
+   "goto": [
+    1.5,
+    0.0,
+    -1.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "expose 2 -> [1.5, 0.0, -1.0]",
+   "sprint": true
+  },
+  {
+   "t": 19.8,
+   "goto": [
+    6.0,
+    0.0,
+    -2.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "expose 2 -> [6.0, 0.0, -2.0]",
+   "sprint": true
+  },
+  {
+   "t": 20.4,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "fire": true,
+   "label": "trade fire 2"
+  },
+  {
+   "t": 23.4,
+   "goto": [
+    1.5,
+    0.0,
+    -1.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "retreat 2 -> [1.5, 0.0, -1.0]",
+   "sprint": true
+  },
+  {
+   "t": 24.0,
+   "goto": [
+    0.5,
+    0.0,
+    4.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "retreat 2 -> [0.5, 0.0, 4.0]",
+   "sprint": true
+  },
+  {
+   "t": 24.6,
+   "goto": [
+    -4.0,
+    0.0,
+    6.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "retreat 2 -> [-4.0, 0.0, 6.0]",
+   "sprint": true
+  },
+  {
+   "t": 25.2,
+   "label": "hide + regen 2"
+  },
+  {
+   "t": 37.2,
+   "goto": [
+    0.5,
+    0.0,
+    4.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "expose 3 -> [0.5, 0.0, 4.0]",
+   "sprint": true
+  },
+  {
+   "t": 37.8,
+   "goto": [
+    1.5,
+    0.0,
+    -1.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "expose 3 -> [1.5, 0.0, -1.0]",
+   "sprint": true
+  },
+  {
+   "t": 38.4,
+   "goto": [
+    6.0,
+    0.0,
+    -2.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "expose 3 -> [6.0, 0.0, -2.0]",
+   "sprint": true
+  },
+  {
+   "t": 39.0,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "fire": true,
+   "label": "trade fire 3"
+  },
+  {
+   "t": 42.0,
+   "goto": [
+    1.5,
+    0.0,
+    -1.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "retreat 3 -> [1.5, 0.0, -1.0]",
+   "sprint": true
+  },
+  {
+   "t": 42.6,
+   "goto": [
+    0.5,
+    0.0,
+    4.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "retreat 3 -> [0.5, 0.0, 4.0]",
+   "sprint": true
+  },
+  {
+   "t": 43.2,
+   "goto": [
+    -4.0,
+    0.0,
+    6.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "retreat 3 -> [-4.0, 0.0, 6.0]",
+   "sprint": true
+  },
+  {
+   "t": 43.8,
+   "label": "hide + regen 3"
+  },
+  {
+   "t": 55.8,
+   "label": "end"
+  }
+ ]
+}

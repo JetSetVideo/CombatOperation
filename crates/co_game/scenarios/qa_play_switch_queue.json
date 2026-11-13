@@ -1,0 +1,25 @@
+{
+ "duration": 7.0,
+ "shot_every": 1.0,
+ "mission": 0,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "idle (SMG idx1)"
+  },
+  {
+   "t": 1.0,
+   "slot": 2,
+   "label": "request rifle idx2"
+  },
+  {
+   "t": 1.3,
+   "slot": 0,
+   "label": "request idx0 during the switch"
+  },
+  {
+   "t": 2.0,
+   "label": "wait (expect idx0 = active_slot 1 at the end)"
+  }
+ ]
+}

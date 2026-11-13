@@ -13,11 +13,12 @@ pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_player).add_systems(Update, (apply_look, move_player).chain().in_set(CoSet::Movement));
+        app.add_systems(Startup, spawn_player).add_systems(Update, (sync_cast, apply_look, move_player).chain().in_set(CoSet::Movement));
     }
 }
 
 pub const RADIUS: f32 = 0.35;
+pub const PLAYER_ID: EntityId = EntityId(1);
 pub const HEIGHT: f32 = 1.8;
 
 /// Player-only controller memory (MOTION-owned).
@@ -25,12 +26,14 @@ pub const HEIGHT: f32 = 1.8;
 pub struct Controller {
     /// Seconds left before the jump launches (takeoff crouch), 0 = none pending.
     pub windup: f32,
+    /// Where this controller left the player last frame (detects other writers of the Transform).
+    pub last_set: Option<Vec3>,
 }
 
 fn spawn_player(mut commands: Commands, spawns: Res<SpawnPoints>) {
     let rig = NeedsRig { outfit: Color::srgb(0.18, 0.26, 0.42), ..default() };
     // Same rule BODY's rig uses, published so BODY + MOTION share one silhouette.
-    let props = co_body::Archetype::derive(rig.height, rig.build, 1, true).2;
+    let props = co_body::Archetype::derive_cast(rig.height, rig.build, rig.archetype, 1, true).2;
     commands.spawn((
         Name::new("Player"),
         Player,
@@ -47,6 +50,18 @@ fn spawn_player(mut commands: Commands, spawns: Res<SpawnPoints>) {
         Controller::default(),
         rig,
     ));
+}
+
+/// Casting (CAMPAIGN sets `NeedsRig.archetype` for the mission agent in PostStartup): keep the
+/// player's `ProportionsC` = `co_body::Archetype::derive_cast(..)`, the same rule as the rig, so
+/// BODY and MOTION share one silhouette (animation.rs re-syncs its skeleton on change).
+fn sync_cast(mut q: Query<(&NeedsRig, &mut ProportionsC), (With<Player>, Changed<NeedsRig>)>) {
+    for (nr, mut pc) in &mut q {
+        let p = co_body::Archetype::derive_cast(nr.height, nr.build, nr.archetype, 1, true).2;
+        if pc.0 != p {
+            pc.0 = p;
+        }
+    }
 }
 
 fn apply_look(intent: Res<PlayerIntent>, mut q: Query<&mut AimState, With<Player>>) {
@@ -100,16 +115,43 @@ fn move_player(
     intent: Res<PlayerIntent>,
     solids: Res<WorldSolids>,
     mut q: Query<(&mut Transform, &mut Kinematics, &AimState, &LoadoutView, &mut StealthSignature, &Health, &ProportionsC, &mut Controller), With<Player>>,
-    mut events: EventWriter<SimEvent>,
+    mut bus: SimBus,
     mut tele: ResMut<Telemetry>,
+    level: Option<Res<LevelInfo>>,
+    mut water: Local<(Option<u32>, Vec<co_core::Aabb>)>,
 ) {
-    let dt = time.delta_secs().clamp(1e-4, 0.05);
+    if time.delta_secs() <= 0.0 {
+        return; // sim paused (briefing / pause menu): no drift
+    }
+    // Real frame time (<= 0.25 s hitch): under heavy load the frame can take 0.1-0.2 s and a 0.05 s
+    // clamp made the player cover only 25-50 % of its reported speed (BUG-011). Translation +
+    // collision run in <= 0.05 s substeps so thin walls are never tunnelled.
+    let dt = time.delta_secs().clamp(1e-4, 0.25);
+    let hits: Vec<(Vec3, f32)> = bus
+        .read_new()
+        .into_iter()
+        .filter_map(|e| match e {
+            co_core::GameEvent::BodyHit { victim, dir, energy_j, .. } if victim == PLAYER_ID => Some((dir, energy_j)),
+            _ => None,
+        })
+        .collect();
     let Ok((mut tf, mut k, aim, lo, mut sig, hp, props, mut ctl)) = q.single_mut() else { return };
     if !hp.alive {
         k.velocity = Vec3::ZERO;
         return;
     }
-    let prm = MotionParams::new(&props.0, lo.total_mass, lo.bulk);
+    // Loadout: COMBAT's published multipliers replace co_motion's private factors when filled
+    // (LoadoutView.*_mult, 0 = unset); load (spring/absorb/noise) still from mass + bulk.
+    let mults = co_motion::LoadMults { speed: lo.speed_mult, accel: lo.accel_mult, jump: lo.jump_mult, stride: lo.stride_mult };
+    let prm = MotionParams::new(&props.0, lo.total_mass, lo.bulk).with_mults(mults);
+    // Hit push: a small horizontal root impulse along the shot (game-tuned, <= 1.2 m/s).
+    for (dir, e) in hits {
+        let h = Vec3::new(dir.x, 0.0, dir.z).normalize_or_zero();
+        let dv = (e.max(0.0).sqrt() * 0.02).min(1.2);
+        k.velocity += h * dv;
+        tele.add("motion2.player_pushes", 1.0);
+        tele.set("motion2.last_push_mps", dv as f64);
+    }
     // ---- stance toggles (crouch <-> stand, prone <-> stand; crouch from prone = crouch) ----
     if intent.crouch_toggle {
         k.stance = match k.stance {
@@ -125,6 +167,26 @@ fn move_player(
             _ => Stance::Prone,
         };
     }
+    // Water volumes of the level (InteractiveKind::Water), cached per mission (BUG-007).
+    let mission = level.as_ref().map_or(0, |l| l.mission_id);
+    if water.0 != Some(mission) {
+        water.0 = Some(mission);
+        water.1.clear();
+        if let Some(def) = co_world::maps::level(mission) {
+            for i in def.interactives.iter().filter(|i| i.kind == co_world::InteractiveKind::Water) {
+                water.1.push(co_core::Aabb::new(i.center - i.size * 0.5, i.center + i.size * 0.5));
+            }
+        }
+    }
+    let here = tf.translation;
+    let depth = water
+        .1
+        .iter()
+        .filter(|w| here.x >= w.min.x && here.x <= w.max.x && here.z >= w.min.z && here.z <= w.max.z && here.y < w.max.y && here.y > w.min.y - 0.3)
+        .map(|w| w.max.y - here.y)
+        .fold(0.0f32, f32::max);
+    // Wading: speed x (1 - 0.55 min(depth / 0.9 m, 1)), no sprint above knee depth (0.45 m), louder (splashes).
+    let wade = 1.0 - 0.55 * (depth / 0.9).min(1.0);
     let mv = intent.move_axis;
     let moving = mv.length() > 0.05;
     let gait = if !k.grounded {
@@ -133,7 +195,7 @@ fn move_player(
         Gait::Idle
     } else if intent.sneak_held || k.stance != Stance::Stand {
         Gait::Sneak
-    } else if intent.sprint_held && mv.y > 0.5 && aim.ads < 0.5 {
+    } else if intent.sprint_held && mv.y > 0.5 && aim.ads < 0.5 && depth < 0.45 {
         Gait::Sprint
     } else if mv.length() > 0.6 {
         Gait::Run
@@ -162,7 +224,7 @@ fn move_player(
     };
     // Leg injury limp from COMBAT (0 = not filled yet = healthy).
     let limp = if lo.limp > 0.0 { lo.limp } else { 1.0 };
-    let top = prm.top_speed(if moving { mgait } else { MGait::Walk }, mstance) * dir_mult * limp * if aim.ads > 0.5 { 0.6 } else { 1.0 };
+    let top = prm.top_speed(if moving { mgait } else { MGait::Walk }, mstance) * dir_mult * limp * wade * if aim.ads > 0.5 { 0.6 } else { 1.0 };
     let (sy, cy) = aim.yaw.sin_cos();
     let fwd = Vec3::new(-sy, 0.0, -cy);
     let right = Vec3::new(cy, 0.0, -sy);
@@ -193,16 +255,30 @@ fn move_player(
         Stance::Crouch => 1.2,
         Stance::Prone => 0.5,
     };
-    let mut p = tf.translation + k.velocity * dt;
-    p = collide(&solids, p, RADIUS, height);
+    if let Some(last) = ctl.last_set {
+        let ext = (tf.translation - last).length();
+        tele.set("motion2.external_move_cm", (ext * 100.0) as f64);
+        if ext > 1e-4 {
+            tele.add("motion2.external_moves", 1.0);
+        }
+    }
+    let n_sub = (dt / 0.05).ceil().max(1.0) as usize;
+    let mut p = tf.translation;
+    let mut push = 0.0;
+    for _ in 0..n_sub {
+        p += k.velocity * (dt / n_sub as f32);
+        let before = p;
+        p = collide(&solids, p, RADIUS, height);
+        push += Vec2::new(p.x - before.x, p.z - before.z).length();
+    }
+    tele.set("motion2.collide_push_cm", (push * 100.0) as f64);
     let ground = solids.ground_height(p.x, p.z, tf.translation.y.max(p.y));
     let was_grounded = k.grounded;
     if p.y <= ground {
         if !was_grounded {
             k.landing_speed = -k.velocity.y;
             k.since_landed = 0.0;
-            let loud = (k.landing_speed / 8.0 * (1.0 + 0.6 * prm.load)).min(1.0);
-            events.write(SimEvent(co_core::GameEvent::Noise { pos: p, loudness: loud, kind: co_core::events::NoiseKind::Landing, source: EntityId(1) }));
+            // Landing noise: emitted by animation.rs (co_motion footfall + ground material).
         }
         p.y = ground;
         k.velocity.y = 0.0;
@@ -217,6 +293,7 @@ fn move_player(
     k.since_landed += dt;
     k.gait = if k.grounded && k.since_landed < 0.25 && k.landing_speed > 3.0 { Gait::Landing } else { gait };
     tf.translation = p;
+    ctl.last_set = Some(p);
     // Body turns toward movement, snaps to aim when aiming/firing/strafing slowly.
     let target_yaw = if aim.ads > 0.1 || intent.fire_held || !moving || mv.y < -0.2 || k.stance == Stance::Prone { aim.yaw } else { (-wish.x).atan2(-wish.z) };
     let dy = co_motion::ang_diff(target_yaw, k.body_yaw);
@@ -237,7 +314,8 @@ fn move_player(
         Stance::Crouch => 0.7,
         Stance::Prone => 0.5,
     };
-    sig.noise = base_noise * stance_noise * (1.0 + 0.5 * prm.load);
+    sig.noise = base_noise * stance_noise * (1.0 + 0.5 * prm.load) * if depth > 0.05 { 1.8 } else { 1.0 };
+    tele.set("motion2.water_depth", depth as f64);
     let stance_vis = match k.stance {
         Stance::Stand => 1.0,
         Stance::Crouch => 0.55,

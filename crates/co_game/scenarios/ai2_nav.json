@@ -1,0 +1,55 @@
+{
+ "mission": 1,
+ "duration": 75,
+ "shot_every": 7.5,
+ "keys": [
+  {
+   "t": 0.0,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "aim at the courtyard guard (40 m)"
+  },
+  {
+   "t": 1.0,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "fire: gunshots pull the guards (CO_AI_DEBUG=1 draws nav paths)"
+  },
+  {
+   "t": 2.5,
+   "aim": false,
+   "cam": {
+    "pos": [
+     0.0,
+     62.0,
+     52.0
+    ],
+    "look_at": [
+     0.0,
+     0.0,
+     36.0
+    ],
+    "fov": 72
+   },
+   "label": "top-down: courtyard routes"
+  },
+  {
+   "t": 45.0,
+   "cam": {
+    "pos": [
+     -10.0,
+     72.0,
+     -12.0
+    ],
+    "look_at": [
+     -10.0,
+     0.0,
+     -34.0
+    ],
+    "fov": 78
+   },
+   "label": "top-down: walls + stairs"
+  }
+ ]
+}

@@ -1,9 +1,566 @@
-//! GEAR lane (3D artist). Weapon models in the actors' hands, holsters/slings,
-//! `WeaponGrip` for MOTION's two-hand IK. Wave 1b: stub on purpose.
+//! GEAR lane (3D artist, weapons). Real weapon models in the actors' hands,
+//! holster / sling / belt carry spots, the holster -> draw switch motion,
+//! dropped weapons on death, and `WeaponGrip` for MOTION's two-hand arm IK.
+//!
+//! * Models: `co_body::gear::gun_spec` (pure, tested) builds every co_combat
+//!   catalogue entry from boxes / cylinders / balls in 3 flat material groups
+//!   (blued metal, era furniture = wood / polymer / olive / steel, bright accents).
+//!   Meshes are merged once at Startup (`GearAssets`), never per frame.
+//! * `CoSet::Movement`: `attach_gear` gives every `Actor` its items + `WeaponGrip`;
+//!   `write_grips` fills `WeaponGrip` (held, two_handed, length, grip distances, name).
+//! * `CoSet::Rig`: `place_gear` puts the held weapon's grip in the right palm
+//!   (`PoseC` WristR -> FingerTipR), bore along the aim (`AimState` yaw/pitch, the
+//!   player's converges on `target_point`), blends hands <-> carry spot during a
+//!   switch (`LoadoutView.switch_phase/progress`), parks the other slots on the body
+//!   (pistol right hip, long guns across the back, grenade on the belt) and drops
+//!   the weapon when the actor dies (`DropBody`: fall, bounce, rest on its side).
+//!   It also writes `WeaponGrip.muzzle_world` (readers in later sets see this frame).
+//! * Bots: weapon from `co_ai::behaviour::bot_weapon(Actor.id - 100)` (same rule
+//!   bots.rs uses), caliber -> era catalogue model. Default: assault rifle.
+//! * Telemetry: `gear_us`, `gear_items`, `gear_held`, `gear_dropped`,
+//!   `gear_player_model`, `gear_foregrip_gap_cm` (left wrist -> foregrip, for MOTION2).
+use crate::state::*;
 use bevy::prelude::*;
+use co_body::gear::{self as cg, CarrySpot, DropBody, GunFamily, GunSpec, PartMat, Shape};
+use co_body::{pose_is_valid, rest_pose, Archetype, BodyDims, BodyFrame, Girth, Joint, Pose, Proportions};
+use co_combat as cc;
+use std::collections::HashMap;
 
 pub struct GearPlugin;
 
 impl Plugin for GearPlugin {
-    fn build(&self, _app: &mut App) {}
+    fn build(&self, app: &mut App) {
+        app.insert_resource(GearActive)
+            .init_resource::<GearCost>()
+            .add_systems(Startup, init_gear_assets)
+            .add_systems(Update, (attach_gear, write_grips).chain().in_set(CoSet::Movement))
+            .add_systems(Update, place_gear.in_set(CoSet::Rig));
+    }
+}
+
+/// Microseconds spent in GEAR systems this frame (published by `place_gear`).
+#[derive(Resource, Default)]
+struct GearCost {
+    us: f64,
+}
+
+#[allow(dead_code)]
+pub struct GunModel {
+    pub id: &'static str,
+    pub spec: GunSpec,
+    /// Merged mesh per material group (Metal, Furniture, Accent); None = no part.
+    pub meshes: [Option<Handle<Mesh>>; 3],
+    /// Index into `FURNITURE` (which furniture child shows the furniture mesh).
+    pub furn: usize,
+}
+
+/// Furniture kinds, one child entity each per item (RENDER swaps every
+/// StandardMaterial for its cel material on `Added`, so items never change
+/// materials: they only swap meshes and toggle visibility).
+const FURNITURE: [cg::Furniture; 4] = [cg::Furniture::Wood, cg::Furniture::Polymer, cg::Furniture::Olive, cg::Furniture::Steel];
+/// Children per item: metal, accent, then one per furniture kind.
+const N_PARTS: usize = 2 + FURNITURE.len();
+
+#[derive(Resource)]
+pub struct GearAssets {
+    pub models: Vec<GunModel>,
+    by_id: HashMap<&'static str, usize>,
+    by_name: HashMap<String, usize>,
+    names: Vec<&'static str>,
+    metal: Handle<StandardMaterial>,
+    accent: Handle<StandardMaterial>,
+    furn: [Handle<StandardMaterial>; 4],
+    empty: Handle<Mesh>,
+}
+
+impl GearAssets {
+    fn id(&self, id: &str) -> Option<usize> {
+        self.by_id.get(id).copied()
+    }
+    /// Display name OR id (AI2 seeds bots' `WeaponGrip.name` with the display name).
+    fn lookup(&self, s: &str) -> Option<usize> {
+        self.by_name.get(s).or_else(|| self.by_id.get(s)).copied()
+    }
+}
+
+/// Per-actor gear state (GEAR-owned).
+#[derive(Component)]
+pub struct Gear {
+    /// Item drawn in the hands (or falling / lying on the ground after death).
+    pub hand: Entity,
+    /// One item per loadout slot, parked at its carry spot when not in the hands.
+    pub carried: Vec<Entity>,
+    /// Model index per loadout slot.
+    pub loadout: Vec<usize>,
+    pub spots: Vec<CarrySpot>,
+    /// Model currently in the hands.
+    pub current: usize,
+    pub rest: Pose,
+    pub s: f32,
+    pub hip_half: f32,
+    pub chest_depth: f32,
+    pub belly_depth: f32,
+    pub drop: Option<DropBody>,
+}
+
+#[derive(Component)]
+pub struct GearItem {
+    pub parts: [Entity; N_PARTS],
+    pub model: usize,
+}
+
+#[derive(Component)]
+pub struct GearMesh;
+
+/// Actor seeded as unarmed (civilian): GEAR leaves it alone.
+#[derive(Component)]
+pub struct Unarmed;
+
+// --- assets --------------------------------------------------------------------------
+
+fn part_mesh(p: &cg::GunPart) -> Mesh {
+    match p.shape {
+        Shape::Box => Mesh::from(Cuboid::new(1.0, 1.0, 1.0)).transformed_by(Transform { translation: p.center, rotation: p.rot, scale: p.size }),
+        Shape::Cyl => Mesh::from(Cylinder::new(0.5, 1.0).mesh().resolution(12)).transformed_by(Transform {
+            translation: p.center,
+            rotation: p.rot * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+            scale: Vec3::new(p.size.x, p.size.z, p.size.y),
+        }),
+        Shape::Ball => Sphere::new(0.5).mesh().uv(12, 8).transformed_by(Transform { translation: p.center, rotation: p.rot, scale: p.size }),
+    }
+}
+
+fn group_mesh(spec: &GunSpec, mat: PartMat) -> Option<Mesh> {
+    let mut it = spec.parts.iter().filter(|p| p.mat == mat).map(part_mesh);
+    let mut m = it.next()?;
+    for p in it {
+        let _ = m.merge(&p);
+    }
+    Some(m)
+}
+
+fn flat(mats: &mut Assets<StandardMaterial>, rgb: [f32; 3], rough: f32) -> Handle<StandardMaterial> {
+    mats.add(StandardMaterial { base_color: Color::srgb(rgb[0], rgb[1], rgb[2]), perceptual_roughness: rough, reflectance: 0.3, ..default() })
+}
+
+/// Model family for a catalogue entry (by id, else by class).
+pub fn family_of(d: &cc::WeaponDef) -> GunFamily {
+    GunFamily::from_id(d.id).unwrap_or(match d.class {
+        cc::WeaponClass::Pistol => GunFamily::Pistol,
+        cc::WeaponClass::Revolver => GunFamily::Revolver,
+        cc::WeaponClass::Smg => GunFamily::CompactSmg,
+        cc::WeaponClass::BattleRifle => GunFamily::BattleRifle,
+        cc::WeaponClass::AssaultRifle => GunFamily::ModernAssault,
+        cc::WeaponClass::Shotgun => GunFamily::PumpShotgun,
+        cc::WeaponClass::Sniper => GunFamily::BoltSniper,
+        cc::WeaponClass::Crossbow => GunFamily::Crossbow,
+        cc::WeaponClass::Throwable => match d.throwable {
+            Some(cc::Throwable::Flash) => GunFamily::FlashGrenade,
+            Some(cc::Throwable::Smoke) => GunFamily::SmokeGrenade,
+            _ => GunFamily::FragGrenade,
+        },
+    })
+}
+
+fn init_gear_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<StandardMaterial>>, mut tel: ResMut<Telemetry>) {
+    let metal = flat(&mut mats, cg::METAL_RGB, 0.45);
+    let accent = flat(&mut mats, cg::ACCENT_RGB, 0.3);
+    let furn_mats = FURNITURE.map(|f| flat(&mut mats, f.rgb(), 0.85));
+    let mut models = Vec::new();
+    let (mut by_id, mut by_name, mut names) = (HashMap::new(), HashMap::new(), Vec::new());
+    let mut tris = 0usize;
+    for d in cc::catalogue() {
+        let fam = family_of(&d);
+        // The crossbow's "suppressed" flag means quiet, not a can.
+        let can = d.suppressed && fam != GunFamily::Crossbow;
+        let spec = cg::gun_spec(fam, d.length_m, can, d.era_from);
+        let groups = [PartMat::Metal, PartMat::Furniture, PartMat::Accent].map(|m| {
+            group_mesh(&spec, m).map(|mesh| {
+                tris += mesh.indices().map_or(0, |i| i.len() / 3);
+                meshes.add(mesh)
+            })
+        });
+        let furn = FURNITURE.iter().position(|f| *f == spec.furniture).unwrap_or(1);
+        by_id.insert(d.id, models.len());
+        by_name.insert(d.name.to_string(), models.len());
+        names.push(d.name);
+        models.push(GunModel { id: d.id, spec, meshes: groups, furn });
+    }
+    tel.set("gear_models", models.len() as f64);
+    tel.set("gear_model_tris", tris as f64);
+    commands.insert_resource(GearAssets { models, by_id, by_name, names, metal, accent, furn: furn_mats, empty: meshes.add(Cuboid::new(0.001, 0.001, 0.001)) });
+}
+
+/// Mesh shown by child `i` of an item displaying `m` (None = child hidden).
+fn part_for(m: &GunModel, i: usize) -> Option<Handle<Mesh>> {
+    match i {
+        0 => m.meshes[0].clone(),
+        1 => m.meshes[2].clone(),
+        k if k - 2 == m.furn => m.meshes[1].clone(),
+        _ => None,
+    }
+}
+
+fn spawn_item(commands: &mut Commands, a: &GearAssets, model: usize) -> Entity {
+    let m = &a.models[model];
+    let mut parts = [Entity::PLACEHOLDER; N_PARTS];
+    let root = commands.spawn((Name::new("GearItem"), Transform::default(), Visibility::Hidden)).id();
+    for i in 0..N_PARTS {
+        let mat = match i {
+            0 => a.metal.clone(),
+            1 => a.accent.clone(),
+            k => a.furn[k - 2].clone(),
+        };
+        let (mesh, vis) = match part_for(m, i) {
+            Some(h) => (h, Visibility::Inherited),
+            None => (a.empty.clone(), Visibility::Hidden),
+        };
+        parts[i] = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat), Transform::default(), vis, GearMesh, ChildOf(root))).id();
+    }
+    commands.entity(root).insert(GearItem { parts, model });
+    root
+}
+
+// --- loadout rules (same as COMBAT / BOTS) ---------------------------------------------
+
+/// The player's 5 slots: mission loadout when it names 5 known weapons, else the era kit
+/// (exactly `combat.rs::equip_player`'s rule).
+fn player_loadout(level: Option<&LevelInfo>) -> Vec<&'static str> {
+    let year = level.map(|l| l.era_year).unwrap_or(1965);
+    let from_mission: Option<Vec<&'static str>> = level
+        .and_then(|l| co_world::missions::missions().into_iter().find(|m| m.id == l.mission_id))
+        .map(|m| m.loadout.iter().filter_map(|n| cc::weapons::by_name(n)).map(|d| d.id).collect::<Vec<_>>())
+        .filter(|v| v.len() == 5);
+    from_mission.unwrap_or_else(|| cc::era_loadout(year).to_vec())
+}
+
+/// Bot weapon model: bots.rs arms bot `i` (Actor.id = 100 + i) with `bot_weapon(i)`;
+/// map its caliber to the era's catalogue silhouette.
+fn bot_model_id(actor: &Actor, year: u32) -> &'static str {
+    let i = actor.id.0.saturating_sub(100) as usize;
+    match co_ai::behaviour::bot_weapon(i).caliber {
+        co_core::Caliber::Soviet762x39 => "ar762",
+        co_core::Caliber::Para9 => {
+            if year >= 1965 {
+                "smg9c"
+            } else {
+                "smg9s"
+            }
+        }
+        co_core::Caliber::Nato556 => {
+            if year >= 1995 {
+                "cb556"
+            } else if year >= 1965 {
+                "ar556"
+            } else {
+                "br762"
+            }
+        }
+        co_core::Caliber::Gauge12 => "sg12p",
+        co_core::Caliber::Nato762 => "br762",
+        _ => "ar762",
+    }
+}
+
+// --- systems: Movement ---------------------------------------------------------------------
+
+#[allow(clippy::type_complexity)]
+fn attach_gear(
+    mut commands: Commands,
+    assets: Option<Res<GearAssets>>,
+    level: Option<Res<LevelInfo>>,
+    q: Query<(Entity, &Actor, Has<Player>, Option<&ProportionsC>, Option<&NeedsRig>, Option<&WeaponGrip>), (Without<Gear>, Without<Unarmed>)>,
+    mut cost: ResMut<GearCost>,
+) {
+    let t0 = std::time::Instant::now();
+    let Some(a) = assets else { return };
+    let year = level.as_ref().map(|l| l.era_year).unwrap_or(1965);
+    for (e, actor, is_player, pc, nr, seeded) in &q {
+        let loadout: Vec<usize> = if is_player {
+            player_loadout(level.as_deref()).iter().filter_map(|id| a.id(id)).collect()
+        } else {
+            match seeded {
+                // AI2 seeds bots: name = catalogue display name; "" + !held = unarmed civilian.
+                Some(g) if g.name.is_empty() && !g.held => {
+                    commands.entity(e).insert(Unarmed);
+                    continue;
+                }
+                Some(g) => a.lookup(&g.name).into_iter().collect(),
+                None => a.id(bot_model_id(actor, year)).into_iter().collect(),
+            }
+        };
+        let loadout = if loadout.is_empty() { vec![a.id("ar762").unwrap_or(0)] } else { loadout };
+        let props: Proportions = pc.map(|p| p.0).unwrap_or_else(|| {
+            let (h, b, cast) = nr.map(|n| (n.height, n.build, n.archetype)).unwrap_or((1.8, 0.5, None));
+            Archetype::derive_cast(h, b, cast, actor.id.0, is_player).2
+        });
+        let d = BodyDims::from(&props);
+        let g = Girth::from(&props);
+        let s = props.height / 1.8;
+        let mut n_long = 0;
+        let spots: Vec<CarrySpot> = loadout
+            .iter()
+            .map(|&m| {
+                let sp = cg::carry_spot(&a.models[m].spec, n_long);
+                if matches!(sp, CarrySpot::Back | CarrySpot::BackCross) {
+                    n_long += 1;
+                }
+                sp
+            })
+            .collect();
+        // Player starts on slot 2 (COMBAT's `loadout.active = 1`); bots on their only weapon.
+        let current = loadout[if is_player { 1.min(loadout.len() - 1) } else { 0 }];
+        let hand = spawn_item(&mut commands, &a, current);
+        let carried: Vec<Entity> = if is_player { loadout.iter().map(|&m| spawn_item(&mut commands, &a, m)).collect() } else { Vec::new() };
+        if seeded.is_none() {
+            commands.entity(e).insert(WeaponGrip::default());
+        }
+        commands.entity(e).insert((
+            Gear {
+                hand,
+                carried,
+                loadout,
+                spots,
+                current,
+                rest: rest_pose(&props),
+                s,
+                hip_half: d.hip_half + 0.072 * s * g.torso,
+                chest_depth: 0.122 * s * g.torso,
+                belly_depth: 0.12 * s * g.torso,
+                drop: None,
+            },
+        ));
+    }
+    cost.us = t0.elapsed().as_secs_f64() * 1e6;
+}
+
+fn write_grips(
+    assets: Option<Res<GearAssets>>,
+    mut q: Query<(&mut Gear, &mut WeaponGrip, Option<&LoadoutView>, Option<&Health>, Option<&PoseC>)>,
+    mut cost: ResMut<GearCost>,
+) {
+    let t0 = std::time::Instant::now();
+    let Some(a) = assets else { return };
+    for (mut gear, mut grip, lo, hp, pose) in &mut q {
+        // Player: COMBAT's LoadoutView; bots: the name AI2 seeded (may change at runtime).
+        let wanted = match lo {
+            Some(lo) => a.lookup(lo.weapon_name.as_str()),
+            None => a.lookup(grip.name.as_str()),
+        };
+        if let Some(m) = wanted {
+            gear.current = m;
+        }
+        let model = &a.models[gear.current];
+        let spec = &model.spec;
+        let alive = hp.is_none_or(|h| h.alive) && !pose.is_some_and(|p| p.ragdoll);
+        let (phase, prog) = lo.map(|l| (l.switch_phase, l.switch_progress)).unwrap_or((0, 0.0));
+        grip.held = alive && cg::held_in_switch(phase, prog);
+        grip.two_handed = spec.two_handed;
+        grip.length_m = spec.length;
+        grip.grip_from_butt = spec.grip_from_butt;
+        grip.foregrip_from_butt = spec.foregrip_from_butt;
+        // Name = catalogue display name (same convention as AI2's bot seeding).
+        if lo.is_some() || grip.name.is_empty() {
+            let name = a.names[gear.current];
+            if grip.name != name {
+                grip.name.clear();
+                grip.name.push_str(name);
+            }
+        }
+    }
+    cost.us += t0.elapsed().as_secs_f64() * 1e6;
+}
+
+// --- systems: Rig -------------------------------------------------------------------------
+
+fn frame_rot(f: &BodyFrame) -> Quat {
+    Quat::from_mat3(&Mat3::from_cols(f.right, f.up, -f.fwd)).normalize()
+}
+
+fn to_world(frame: (Vec3, Quat), local: (Vec3, Quat)) -> (Vec3, Quat) {
+    (frame.0 + frame.1 * local.0, (frame.1 * local.1).normalize())
+}
+
+fn set_model(item: &mut GearItem, model: usize, a: &GearAssets, parts: &mut Query<(&mut Mesh3d, &mut Visibility), (With<GearMesh>, Without<GearItem>)>) {
+    if item.model == model {
+        return;
+    }
+    item.model = model;
+    let m = &a.models[model];
+    for i in 0..N_PARTS {
+        let Ok((mut mesh, mut vis)) = parts.get_mut(item.parts[i]) else { continue };
+        match part_for(m, i) {
+            Some(h) => {
+                mesh.0 = h;
+                *vis = Visibility::Inherited;
+            }
+            None => *vis = Visibility::Hidden,
+        }
+    }
+}
+
+#[allow(clippy::type_complexity)]
+fn place_gear(
+    time: Res<Time>,
+    assets: Option<Res<GearAssets>>,
+    solids: Res<WorldSolids>,
+    mut actors: Query<(&Transform, &mut Gear, &mut WeaponGrip, Option<&PoseC>, Option<&AimState>, Option<&LoadoutView>, Option<&Health>, Has<Player>), Without<GearItem>>,
+    mut items: Query<(&mut Transform, &mut GearItem, &mut Visibility), (Without<Gear>, Without<GearMesh>)>,
+    mut parts: Query<(&mut Mesh3d, &mut Visibility), (With<GearMesh>, Without<GearItem>)>,
+    cost: Res<GearCost>,
+    mut tel: ResMut<Telemetry>,
+    mut test_drop: Local<Option<Option<f32>>>,
+) {
+    let t0 = std::time::Instant::now();
+    let Some(a) = assets else { return };
+    let dt = time.delta_secs();
+    let test_drop_at = *test_drop.get_or_insert_with(|| std::env::var("CO_GEAR_TEST_DROP").ok().and_then(|v| v.parse::<f32>().ok()));
+    let (mut n_items, mut n_held, mut n_drop) = (0u32, 0u32, 0u32);
+    for (tf, mut gear, mut grip, pose_c, aim, lo, hp, is_player) in &mut actors {
+        // 1. World-space pose (stack copy, no allocation).
+        let (src, world) = match pose_c {
+            Some(pc) if pose_is_valid(&pc.pose) => (&pc.pose, pc.ragdoll),
+            _ => (&gear.rest, false),
+        };
+        let mut wp = Pose { joints: src.joints, root_offset: Vec3::ZERO };
+        if !world {
+            let m = tf.compute_matrix();
+            for j in wp.joints.iter_mut() {
+                *j = m.transform_point3(*j);
+            }
+        }
+        let cf = BodyFrame::chest(&wp);
+        let pf = BodyFrame::pelvis(&wp);
+        let chest = (wp.get(Joint::Chest), frame_rot(&cf));
+        let pelvis = (wp.get(Joint::Pelvis), frame_rot(&pf));
+        let (s, hip_half, chest_depth, belly_depth) = (gear.s, gear.hip_half, gear.chest_depth, gear.belly_depth);
+        let carry_world = |model: usize, spot: CarrySpot| -> (Vec3, Quat) {
+            let spec = &a.models[model].spec;
+            match spot {
+                CarrySpot::Back | CarrySpot::BackCross => to_world(chest, cg::carry_local(spec, spot, s, hip_half, chest_depth)),
+                _ => to_world(pelvis, cg::carry_local(spec, spot, s, hip_half, belly_depth)),
+            }
+        };
+        let cur = gear.current;
+        let spec = &a.models[cur].spec;
+        let cur_spot = gear.loadout.iter().position(|&x| x == cur).map(|i| gear.spots[i]).unwrap_or_else(|| cg::carry_spot(spec, 0));
+
+        // 2. Held placement: grip in the right palm, bore along the aim.
+        let wrist = wp.get(Joint::WristR);
+        let tip = wp.get(Joint::FingerTipR);
+        // Contract with MOTION2 (board MOTION2-2/-4): palm = WristR + 0.42 (FingerTipR - WristR) and the
+        // hand axis (FingerTipR - WristR) IS the bore (aim at ADS, low-ready at the hip, sprint carry).
+        // ONE owner of the pose = MOTION's hands; GEAR follows them. Fallback to the aim when the pose
+        // is not MOTION's (rest pose) or the hand axis disagrees with the aim by > 60 deg.
+        let palm = wrist + (tip - wrist) * 0.42;
+        let mut aim_dir = match aim {
+            Some(a) => Quat::from_euler(EulerRot::YXZ, a.yaw, a.pitch, 0.0) * Vec3::NEG_Z,
+            None => tf.rotation * Vec3::NEG_Z,
+        };
+        if let (true, Some(a)) = (is_player, aim) {
+            let to_t = a.target_point - palm;
+            if a.target_point != Vec3::ZERO && to_t.length() > 2.5 && to_t.normalize().dot(aim_dir) > 0.94 {
+                aim_dir = to_t.normalize();
+            }
+        }
+        let hand_dir = (tip - wrist).normalize_or_zero();
+        let from_motion = pose_c.is_some_and(|p| pose_is_valid(&p.pose) && !p.ragdoll);
+        let (phase, prog) = lo.map(|l| (l.switch_phase, l.switch_progress)).unwrap_or((0, 0.0));
+        // Mid-switch MOTION2's right hand carries the gun to / from the sling or holster: follow its axis.
+        let dir = if from_motion && (phase != 0 || hand_dir.dot(aim_dir) > 0.5) && hand_dir != Vec3::ZERO { hand_dir } else { aim_dir };
+        // The butt lands in the shoulder pocket by MOTION2's construction (their grip_targets).
+        let held = cg::held_transform(spec, palm, dir, Vec3::Y, 0.0);
+        // Transit control point outside the torso: over the right shoulder (slings), beside the hip (holster/belt).
+        let via = match cur_spot {
+            CarrySpot::Back | CarrySpot::BackCross => wp.get(Joint::ShoulderR) + cf.right * (0.3 * s) + Vec3::Y * (0.22 * s),
+            CarrySpot::HipR => pelvis.0 + pf.right * (hip_half + 0.2 * s) + pf.fwd * (0.12 * s) + Vec3::Y * (0.15 * s),
+            CarrySpot::Belt => pelvis.0 - pf.right * (hip_half + 0.15 * s) + pf.fwd * (0.15 * s),
+        };
+        let half_len = spec.length * 0.5;
+        // MOTION2 keeps the hands on the gun while `held` (first half of the holster phase, second half of
+        // the draw) and reaches for the carry spot otherwise: the gun rides the palm, then is handed over.
+        let mut place = match phase {
+            1 => cg::blend_via(held, carry_world(cur, cur_spot), (prog - 0.5) * 2.0, via, half_len),
+            2 => cg::blend_via(carry_world(cur, cur_spot), held, prog * 2.0, via, half_len),
+            _ => held,
+        };
+
+        // 3. Death: the weapon leaves the hands, falls, bounces, rests on its side.
+        // QA hook: `CO_GEAR_TEST_DROP=<s>` drops the player's weapon after s seconds (visual test only).
+        let test_drop = is_player && test_drop_at.is_some_and(|t| time.elapsed_secs() >= t);
+        let dead = hp.is_some_and(|h| !h.alive) || pose_c.is_some_and(|p| p.ragdoll) || test_drop;
+        if dead {
+            if gear.drop.is_none() {
+                let prev = items.get(gear.hand).map(|(t, _, _)| (t.translation, t.rotation)).unwrap_or(place);
+                let centre = prev.0 + prev.1 * Vec3::new(0.0, 0.0, -half_len);
+                let side = tf.rotation * Vec3::X;
+                gear.drop = Some(DropBody::new(centre, prev.1, side * 0.9 + Vec3::Y * 0.8, side * 4.0 + Vec3::Y * 1.5));
+            }
+            if let Some(d) = gear.drop.as_mut() {
+                let ground = solids.ground_height(d.pos.x, d.pos.z, d.pos.y + 0.05);
+                d.step(dt, ground, 0.025);
+                place = (d.pos - d.rot * Vec3::new(0.0, 0.0, -half_len), d.rot);
+                for (k, v) in [("gear_drop_x", d.pos.x), ("gear_drop_y", d.pos.y), ("gear_drop_z", d.pos.z), ("gear_drop_ground", ground), ("gear_drop_rest", d.resting as u8 as f32)] {
+                    tel.set(k, v as f64);
+                }
+            }
+            n_drop += 1;
+        } else if gear.drop.is_some() {
+            gear.drop = None;
+        }
+
+        // 4. Hand item.
+        if let Ok((mut t, mut item, mut vis)) = items.get_mut(gear.hand) {
+            set_model(&mut item, cur, &a, &mut parts);
+            t.translation = place.0;
+            t.rotation = place.1;
+            *vis = Visibility::Inherited;
+            n_items += 1;
+        }
+        grip.muzzle_world = place.0 + place.1 * spec.muzzle();
+        if grip.held {
+            n_held += 1;
+        }
+        if is_player {
+            let fore = held.0 + held.1 * spec.foregrip_point();
+            let palm_l = wp.get(Joint::WristL) + (wp.get(Joint::FingerTipL) - wp.get(Joint::WristL)) * 0.42;
+            tel.set("gear_foregrip_gap_cm", ((palm_l - fore).length() * 100.0) as f64);
+            tel.set("gear_bore_aim_deg", dir.dot(aim_dir).clamp(-1.0, 1.0).acos().to_degrees() as f64);
+            tel.set("gear_butt_shoulder_cm", ((held.0 - wp.get(Joint::ShoulderR)).length() * 100.0) as f64);
+            // Gun grip vs MOTION's right palm in the FINAL placement (non-zero only mid-switch / dropped).
+            let gap = ((place.0 + place.1 * spec.grip_point() - palm).length() * 100.0) as f64;
+            tel.set("gear_palm_gap_cm", gap);
+            // Max gun-to-palm gap while the hands still hold the gun mid-switch (should stay ~0).
+            if phase != 0 && grip.held {
+                let m = tel.counters.get("gear_switch_held_gap_max_cm").copied().unwrap_or(0.0);
+                tel.set("gear_switch_held_gap_max_cm", m.max(gap));
+            }
+            for (k, v) in [("gear_muzzle_x", grip.muzzle_world.x), ("gear_muzzle_y", grip.muzzle_world.y), ("gear_muzzle_z", grip.muzzle_world.z), ("gear_butt_x", place.0.x), ("gear_butt_y", place.0.y), ("gear_butt_z", place.0.z)] {
+                tel.set(k, v as f64);
+            }
+            tel.set("gear_player_model", cur as f64);
+        }
+
+        // 5. The other slots ride on the body (skip the one shown in the hand).
+        let mut skipped = false;
+        for i in 0..gear.carried.len() {
+            let m = gear.loadout[i];
+            let Ok((mut t, _, mut vis)) = items.get_mut(gear.carried[i]) else { continue };
+            if m == cur && !skipped {
+                skipped = true;
+                *vis = Visibility::Hidden;
+                continue;
+            }
+            let (p, r) = carry_world(m, gear.spots[i]);
+            t.translation = p;
+            t.rotation = r;
+            *vis = Visibility::Inherited;
+            n_items += 1;
+        }
+    }
+    let us = cost.us + t0.elapsed().as_secs_f64() * 1e6;
+    tel.set("gear_us", us);
+    tel.set("gear_items", n_items as f64);
+    tel.set("gear_held", n_held as f64);
+    tel.set("gear_dropped", n_drop as f64);
 }

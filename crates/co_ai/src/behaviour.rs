@@ -207,6 +207,17 @@ pub fn search_points(center: Vec3, seed: u64, n: usize) -> Vec<Vec3> {
         .collect()
 }
 
+/// Same as [`search_points`] into a re-used buffer (no allocation once warm).
+pub fn fill_search_points(center: Vec3, seed: u64, n: usize, out: &mut Vec<Vec3>) {
+    let mut rng = Rng::new(seed);
+    out.clear();
+    for i in 0..n {
+        let a = (i as f32 / n as f32) * std::f32::consts::TAU + rng.range(-0.4, 0.4);
+        let r = rng.range(3.0, 7.0);
+        out.push(center + Vec3::new(a.cos() * r, 0.0, a.sin() * r));
+    }
+}
+
 /// Minimum reaction time before a bot may fire at a target it just acquired.
 pub const MIN_REACTION: f32 = 0.35;
 

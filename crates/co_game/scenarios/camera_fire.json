@@ -1,0 +1,63 @@
+{
+ "duration": 75,
+ "shot_every": 2.5,
+ "mission": 0,
+ "night": false,
+ "keys": [
+  {
+   "t": 0,
+   "label": "briefing auto-close"
+  },
+  {
+   "t": 2.4,
+   "goto": [
+    0.5,
+    0,
+    4.0
+   ],
+   "sprint": true,
+   "label": "run to the wall gap",
+   "wait": true,
+   "wait_max": 60
+  },
+  {
+   "t": 3.4,
+   "goto": [
+    0.5,
+    0,
+    -1.5
+   ],
+   "sprint": true,
+   "label": "through the gap",
+   "wait": true,
+   "wait_max": 60
+  },
+  {
+   "t": 4.4,
+   "goto": [
+    6.0,
+    0,
+    -2.0
+   ],
+   "label": "into the open east of the fence",
+   "wait": true,
+   "wait_max": 60
+  },
+  {
+   "t": 5.4,
+   "aim_at": "nearest_bot_chest",
+   "label": "acquire"
+  },
+  {
+   "t": 6.4,
+   "aim_at": "nearest_bot_chest",
+   "fire": true,
+   "label": "one burst: alert every bot"
+  },
+  {
+   "t": 7.4,
+   "aim_at": "point:6,1.5,-30",
+   "label": "OPEN stand in the open under sustained fire"
+  }
+ ]
+}

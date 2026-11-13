@@ -9,3 +9,6 @@ co_core.workspace = true
 glam.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+co_world.workspace = true

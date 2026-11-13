@@ -1,0 +1,212 @@
+{
+ "mission": 3,
+ "night": true,
+ "duration": 260,
+ "shot_every": 10,
+ "keys": [
+  {
+   "t": 0.0,
+   "goto": [
+    3.0,
+    0.0,
+    46.0
+   ],
+   "wait": true,
+   "wait_max": 200,
+   "sneak": true,
+   "label": "sneak up the beach to 3 m beside the boardwalk patrol (sand x0.55)"
+  },
+  {
+   "t": 0.5,
+   "goto": [
+    3.0,
+    0.0,
+    44.0
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "sneak": true,
+   "label": "SNEAK back and forth on sand, 3 m from the patrol"
+  },
+  {
+   "t": 1.0,
+   "goto": [
+    3.0,
+    0.0,
+    47.0
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "sneak": true,
+   "label": "SNEAK back and forth on sand, 3 m from the patrol"
+  },
+  {
+   "t": 1.5,
+   "goto": [
+    3.0,
+    0.0,
+    44.0
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "sneak": true,
+   "label": "SNEAK back and forth on sand, 3 m from the patrol"
+  },
+  {
+   "t": 2.0,
+   "goto": [
+    3.0,
+    0.0,
+    47.0
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "sneak": true,
+   "label": "SNEAK back and forth on sand, 3 m from the patrol"
+  },
+  {
+   "t": 2.5,
+   "goto": [
+    3.0,
+    0.0,
+    44.0
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "sneak": true,
+   "label": "SNEAK back and forth on sand, 3 m from the patrol"
+  },
+  {
+   "t": 3.0,
+   "goto": [
+    3.0,
+    0.0,
+    47.0
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "sneak": true,
+   "label": "SNEAK back and forth on sand, 3 m from the patrol"
+  },
+  {
+   "t": 3.5,
+   "goto": [
+    3.0,
+    0.0,
+    44.0
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "sneak": true,
+   "label": "SNEAK back and forth on sand, 3 m from the patrol"
+  },
+  {
+   "t": 4.0,
+   "goto": [
+    3.0,
+    0.0,
+    47.0
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "sneak": true,
+   "label": "SNEAK back and forth on sand, 3 m from the patrol"
+  },
+  {
+   "t": 4.5,
+   "goto": [
+    3.0,
+    0.0,
+    43.0
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "label": "RUN back and forth on the same sand"
+  },
+  {
+   "t": 5.0,
+   "goto": [
+    3.0,
+    0.0,
+    48.0
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "label": "RUN back and forth on the same sand"
+  },
+  {
+   "t": 5.5,
+   "goto": [
+    3.0,
+    0.0,
+    43.0
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "label": "RUN back and forth on the same sand"
+  },
+  {
+   "t": 6.0,
+   "goto": [
+    3.0,
+    0.0,
+    48.0
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "label": "RUN back and forth on the same sand"
+  },
+  {
+   "t": 6.5,
+   "goto": [
+    3.0,
+    0.0,
+    43.0
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "label": "RUN back and forth on the same sand"
+  },
+  {
+   "t": 7.0,
+   "goto": [
+    3.0,
+    0.0,
+    48.0
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "label": "RUN back and forth on the same sand"
+  },
+  {
+   "t": 7.5,
+   "goto": [
+    3.0,
+    0.0,
+    43.0
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "label": "RUN back and forth on the same sand"
+  },
+  {
+   "t": 8.0,
+   "goto": [
+    3.0,
+    0.0,
+    48.0
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "label": "RUN back and forth on the same sand"
+  },
+  {
+   "t": 8.5,
+   "move": [
+    0,
+    0
+   ],
+   "label": "stop"
+  }
+ ]
+}

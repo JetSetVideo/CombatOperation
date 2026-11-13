@@ -1,0 +1,186 @@
+{
+ "duration": 46.6,
+ "shot_every": 1.0,
+ "mission": 0,
+ "god": true,
+ "keys": [
+  {
+   "t": 0.0,
+   "goto": [
+    0.5,
+    0.0,
+    4.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 5m -> [0.5, 0.0, 4.0]",
+   "sprint": true,
+   "slot": 2
+  },
+  {
+   "t": 0.6,
+   "goto": [
+    1.5,
+    0.0,
+    -1.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 5m -> [1.5, 0.0, -1.0]",
+   "sprint": true
+  },
+  {
+   "t": 1.2,
+   "goto": [
+    4.5,
+    0.0,
+    -5.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 5m -> [4.5, 0.0, -5.0]",
+   "sprint": true
+  },
+  {
+   "t": 1.8,
+   "goto": [
+    4.5,
+    0.0,
+    -9.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 5m -> [4.5, 0.0, -9.0]",
+   "sprint": true
+  },
+  {
+   "t": 2.4,
+   "goto": [
+    2.0,
+    0.0,
+    -16.5
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 5m -> [2.0, 0.0, -16.5]",
+   "sprint": true
+  },
+  {
+   "t": 3.0,
+   "goto": [
+    -4.0,
+    0.0,
+    -19.5
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 5m -> [-4.0, 0.0, -19.5]",
+   "sprint": true
+  },
+  {
+   "t": 3.6,
+   "goto": [
+    -8.6,
+    0.0,
+    -22.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 5m -> [-8.6, 0.0, -22.0]",
+   "sprint": true
+  },
+  {
+   "t": 4.2,
+   "goto": [
+    -9.0,
+    0.0,
+    -22.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 5m -> [-9.0, 0.0, -22.0]",
+   "sprint": true
+  },
+  {
+   "t": 4.8,
+   "interact": true,
+   "label": "open door"
+  },
+  {
+   "t": 5.4,
+   "aim": true,
+   "aim_at": "nearest_bot_hand",
+   "label": "aim hand 5m"
+  },
+  {
+   "t": 6.6,
+   "aim": true,
+   "aim_at": "nearest_bot_hand",
+   "fire": true,
+   "label": "fire hand 5m"
+  },
+  {
+   "t": 6.66,
+   "aim": true,
+   "aim_at": "nearest_bot_hand",
+   "label": "after hand 5m"
+  },
+  {
+   "t": 8.2,
+   "aim": true,
+   "aim_at": "nearest_bot_leg",
+   "label": "aim leg 5m"
+  },
+  {
+   "t": 9.4,
+   "aim": true,
+   "aim_at": "nearest_bot_leg",
+   "fire": true,
+   "label": "fire leg 5m"
+  },
+  {
+   "t": 9.46,
+   "aim": true,
+   "aim_at": "nearest_bot_leg",
+   "label": "after leg 5m"
+  },
+  {
+   "t": 11.0,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "aim chest 5m"
+  },
+  {
+   "t": 12.2,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "fire": true,
+   "label": "fire chest 5m"
+  },
+  {
+   "t": 12.26,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "after chest 5m"
+  },
+  {
+   "t": 13.8,
+   "aim": true,
+   "aim_at": "nearest_bot_head",
+   "label": "aim head 5m"
+  },
+  {
+   "t": 15.0,
+   "aim": true,
+   "aim_at": "nearest_bot_head",
+   "fire": true,
+   "label": "fire head 5m"
+  },
+  {
+   "t": 15.06,
+   "aim": true,
+   "aim_at": "nearest_bot_head",
+   "label": "after head 5m"
+  }
+ ]
+}

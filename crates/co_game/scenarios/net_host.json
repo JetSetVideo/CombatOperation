@@ -1,0 +1,5 @@
+{ "duration": 45, "shot_every": 0, "mission": 0,
+  "shots_at": [10, 14, 18, 22, 26, 30, 34, 38, 42],
+  "keys": [
+    {"t": 0, "aim_at": "point:2.0,1.4,14.0", "label": "host at spawn (0,0,22), watching the meeting point of remote player 2 (red)"}
+  ] }

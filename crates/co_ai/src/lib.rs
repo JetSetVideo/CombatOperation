@@ -16,7 +16,9 @@ use co_core::{Aabb, MaterialId, Ray, RayHit, Vec3};
 pub mod behaviour;
 pub mod light;
 pub mod mind;
+pub mod nav;
 pub mod senses;
+pub mod skill;
 pub mod table;
 
 pub use behaviour::{Activity, BrainIn};

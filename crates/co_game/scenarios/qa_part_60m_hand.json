@@ -1,0 +1,57 @@
+{
+ "duration": 75.0,
+ "shot_every": 1.0,
+ "mission": 0,
+ "god": true,
+ "keys": [
+  {
+   "t": 0.0,
+   "goto": [
+    16.0,
+    0.0,
+    10.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 60m -> [16.0, 0.0, 10.0]",
+   "sneak": true,
+   "slot": 2
+  },
+  {
+   "t": 0.6,
+   "goto": [
+    44.0,
+    0.0,
+    -14.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 60m -> [44.0, 0.0, -14.0]",
+   "sneak": true
+  },
+  {
+   "t": 1.2,
+   "interact": true,
+   "label": "open door"
+  },
+  {
+   "t": 2.0,
+   "aim": true,
+   "aim_at": "point:-14.00,0.95,-22.00",
+   "label": "aim hand 60m"
+  },
+  {
+   "t": 3.5,
+   "aim": true,
+   "aim_at": "point:-14.00,0.95,-22.00",
+   "fire": true,
+   "label": "fire hand 60m"
+  },
+  {
+   "t": 3.56,
+   "aim": true,
+   "aim_at": "point:-14.00,0.95,-22.00",
+   "label": "after hand 60m"
+  }
+ ]
+}

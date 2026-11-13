@@ -1,0 +1,1267 @@
+{
+"duration": 2273.3,
+"shot_every": 15.0,
+"end_on_finish": 4.0,
+"mission": 9,
+"shots_at": [
+0.2,
+442.7
+],
+"keys": [
+{
+"t": 0,
+"label": "m9 briefing (sim paused; harness auto-close)"
+},
+{
+"t": 2.2,
+"goto": [
+2.25,
+0.0,
+56.25
+],
+"label": "wp0->92 sneak",
+"wait": true,
+"wait_max": 19.4,
+"sneak": true
+},
+{
+"t": 2.35,
+"goto": [
+2.25,
+0.0,
+47.25
+],
+"label": "wp1->92 sneak",
+"wait": true,
+"wait_max": 44.0,
+"sneak": true,
+"crouch": true
+},
+{
+"t": 2.5,
+"goto": [
+2.25,
+0.0,
+38.25
+],
+"label": "wp2->92 sneak",
+"wait": true,
+"wait_max": 44.0,
+"sneak": true
+},
+{
+"t": 2.65,
+"goto": [
+2.25,
+0.0,
+29.75
+],
+"label": "wp3->92 sneak",
+"wait": true,
+"wait_max": 42.0,
+"sneak": true,
+"crouch": true
+},
+{
+"t": 2.8,
+"goto": [
+5.25,
+0.0,
+26.75
+],
+"label": "wp4->92 sneak",
+"wait": true,
+"wait_max": 25.0,
+"sneak": true,
+"crouch": true
+},
+{
+"t": 2.95,
+"goto": [
+9.75,
+0.0,
+26.75
+],
+"label": "wp5->92 sneak",
+"wait": true,
+"wait_max": 26.0,
+"sneak": true
+},
+{
+"t": 3.1,
+"goto": [
+10.75,
+0.0,
+26.25
+],
+"label": "wp6->92 sneak",
+"wait": true,
+"wait_max": 12.5,
+"sneak": true
+},
+{
+"t": 3.25,
+"goto": [
+12.75,
+0.0,
+25.25
+],
+"label": "wp7->92 sneak",
+"wait": true,
+"wait_max": 16.9,
+"sneak": true
+},
+{
+"t": 3.4,
+"goto": [
+18.75,
+0.0,
+19.25
+],
+"label": "wp8->92 sneak",
+"wait": true,
+"wait_max": 41.9,
+"sneak": true,
+"crouch": true
+},
+{
+"t": 3.55,
+"goto": [
+23.75,
+0.0,
+14.25
+],
+"label": "wp9->92 sneak",
+"wait": true,
+"wait_max": 36.3,
+"sneak": true
+},
+{
+"t": 3.7,
+"goto": [
+23.75,
+0.0,
+5.75
+],
+"label": "wp10->92 sneak",
+"wait": true,
+"wait_max": 42.0,
+"sneak": true
+},
+{
+"t": 3.85,
+"goto": [
+20.75,
+0.0,
+2.75
+],
+"label": "wp11->92 sneak",
+"wait": true,
+"wait_max": 25.0,
+"sneak": true
+},
+{
+"t": 4.0,
+"goto": [
+18.25,
+0.0,
+2.75
+],
+"label": "wp12->92 sneak",
+"wait": true,
+"wait_max": 18.0,
+"sneak": true
+},
+{
+"t": 4.15,
+"goto": [
+15.75,
+0.0,
+0.25
+],
+"label": "wp13->92 sneak",
+"wait": true,
+"wait_max": 22.1,
+"sneak": true
+},
+{
+"t": 4.3,
+"goto": [
+11.75,
+0.0,
+0.25
+],
+"label": "wp14->92 sneak",
+"wait": true,
+"wait_max": 24.0,
+"sneak": true
+},
+{
+"t": 4.45,
+"goto": [
+11.25,
+1.0,
+-0.75
+],
+"label": "wp15->92 sneak",
+"wait": true,
+"wait_max": 14.0,
+"sneak": true
+},
+{
+"t": 4.6,
+"goto": [
+11.25,
+5.0,
+-9.75
+],
+"label": "wp16->92 sneak",
+"wait": true,
+"wait_max": 47.4,
+"sneak": true,
+"crouch": true
+},
+{
+"t": 4.75,
+"goto": [
+11.25,
+10.0,
+-16.75
+],
+"label": "wp17->92 sneak",
+"wait": true,
+"wait_max": 42.4,
+"sneak": true,
+"crouch": true
+},
+{
+"t": 4.9,
+"goto": [
+14.25,
+10.0,
+-16.75
+],
+"label": "wp18->92 sneak",
+"wait": true,
+"wait_max": 20.0,
+"sneak": true
+},
+{
+"t": 5.05,
+"goto": [
+17.75,
+10.0,
+-20.25
+],
+"label": "wp19->92 sneak",
+"wait": true,
+"wait_max": 27.8,
+"sneak": true
+},
+{
+"t": 5.2,
+"goto": [
+17.75,
+10.0,
+-28.25
+],
+"label": "wp20->92 sneak",
+"wait": true,
+"wait_max": 40.0,
+"sneak": true
+},
+{
+"t": 5.35,
+"goto": [
+18.25,
+10.0,
+-29.25
+],
+"label": "wp21->92 sneak",
+"wait": true,
+"wait_max": 12.5,
+"sneak": true
+},
+{
+"t": 5.5,
+"goto": [
+17.75,
+10.0,
+-29.75
+],
+"label": "wp22->92 sneak",
+"wait": true,
+"wait_max": 10.8,
+"sneak": true
+},
+{
+"t": 5.65,
+"goto": [
+19.75,
+10.0,
+-31.25
+],
+"label": "wp23->92 sneak",
+"wait": true,
+"wait_max": 18.0,
+"sneak": true
+},
+{
+"t": 5.8,
+"goto": [
+20.75,
+10.0,
+-31.25
+],
+"label": "wp24->92 sneak",
+"wait": true,
+"wait_max": 12.0,
+"sneak": true
+},
+{
+"t": 5.95,
+"goto": [
+21.75,
+10.0,
+-31.75
+],
+"label": "wp25->92 sneak",
+"wait": true,
+"wait_max": 12.5,
+"sneak": true,
+"crouch": true
+},
+{
+"t": 6.1,
+"goto": [
+23.75,
+10.0,
+-33.25
+],
+"label": "wp26->92 sneak",
+"wait": true,
+"wait_max": 18.0,
+"sneak": true
+},
+{
+"t": 6.25,
+"goto": [
+29.75,
+10.0,
+-39.25
+],
+"label": "wp27->92 sneak",
+"wait": true,
+"wait_max": 41.9,
+"sneak": true
+},
+{
+"t": 6.4,
+"goto": [
+30.25,
+10.0,
+-39.75
+],
+"label": "wp28->92 sneak",
+"wait": true,
+"wait_max": 10.8,
+"sneak": true
+},
+{
+"t": 6.55,
+"goto": [
+30.25,
+10.0,
+-39.75
+],
+"interact": true,
+"label": "interact obj 92"
+},
+{
+"t": 6.95,
+"goto": [
+30.25,
+10.0,
+-39.75
+],
+"label": "search obj 92"
+},
+{
+"t": 8.55,
+"goto": [
+24.25,
+10.0,
+-33.75
+],
+"label": "wp29->91 sneak",
+"wait": true,
+"wait_max": 41.9,
+"sneak": true
+},
+{
+"t": 8.7,
+"goto": [
+22.25,
+10.0,
+-31.75
+],
+"label": "wp30->91 sneak",
+"wait": true,
+"wait_max": 19.3,
+"sneak": true
+},
+{
+"t": 8.85,
+"goto": [
+21.25,
+10.0,
+-31.75
+],
+"label": "wp31->91 sneak",
+"wait": true,
+"wait_max": 12.0,
+"sneak": true,
+"crouch": true
+},
+{
+"t": 9.0,
+"goto": [
+20.25,
+10.0,
+-31.25
+],
+"label": "wp32->91 sneak",
+"wait": true,
+"wait_max": 12.5,
+"sneak": true
+},
+{
+"t": 9.15,
+"goto": [
+19.25,
+10.0,
+-31.25
+],
+"label": "wp33->91 sneak",
+"wait": true,
+"wait_max": 12.0,
+"sneak": true
+},
+{
+"t": 9.3,
+"goto": [
+17.75,
+10.0,
+-29.25
+],
+"label": "wp34->91 sneak",
+"wait": true,
+"wait_max": 18.0,
+"sneak": true
+},
+{
+"t": 9.45,
+"goto": [
+18.25,
+10.0,
+-28.75
+],
+"label": "wp35->91 sneak",
+"wait": true,
+"wait_max": 10.8,
+"sneak": true
+},
+{
+"t": 9.6,
+"goto": [
+17.25,
+10.0,
+-27.25
+],
+"label": "wp36->91 sneak",
+"wait": true,
+"wait_max": 15.2,
+"sneak": true
+},
+{
+"t": 9.75,
+"goto": [
+17.25,
+10.0,
+-19.75
+],
+"label": "wp37->91 sneak",
+"wait": true,
+"wait_max": 38.0,
+"sneak": true
+},
+{
+"t": 9.9,
+"goto": [
+14.25,
+10.0,
+-16.75
+],
+"label": "wp38->91 sneak",
+"wait": true,
+"wait_max": 25.0,
+"sneak": true
+},
+{
+"t": 10.05,
+"goto": [
+11.25,
+10.0,
+-16.75
+],
+"label": "wp39->91 sneak",
+"wait": true,
+"wait_max": 20.0,
+"sneak": true
+},
+{
+"t": 10.2,
+"goto": [
+11.25,
+5.5,
+-12.25
+],
+"label": "wp40->91 sneak",
+"wait": true,
+"wait_max": 33.5,
+"sneak": true,
+"crouch": true
+},
+{
+"t": 10.35,
+"goto": [
+12.25,
+5.0,
+-11.75
+],
+"label": "wp41->91 sneak",
+"wait": true,
+"wait_max": 12.9,
+"sneak": true
+},
+{
+"t": 10.5,
+"goto": [
+14.25,
+5.0,
+-10.25
+],
+"label": "wp42->91 sneak",
+"wait": true,
+"wait_max": 18.0,
+"sneak": true
+},
+{
+"t": 10.65,
+"goto": [
+15.75,
+5.0,
+-9.25
+],
+"label": "wp43->91 sneak",
+"wait": true,
+"wait_max": 15.2,
+"sneak": true
+},
+{
+"t": 10.8,
+"goto": [
+17.75,
+5.0,
+-7.75
+],
+"label": "wp44->91 sneak",
+"wait": true,
+"wait_max": 18.0,
+"sneak": true
+},
+{
+"t": 10.95,
+"goto": [
+18.75,
+5.0,
+-7.25
+],
+"label": "wp45->91 sneak",
+"wait": true,
+"wait_max": 12.5,
+"sneak": true
+},
+{
+"t": 11.1,
+"goto": [
+20.75,
+5.0,
+-7.25
+],
+"label": "wp46->91 sneak",
+"wait": true,
+"wait_max": 16.0,
+"sneak": true,
+"crouch": true
+},
+{
+"t": 11.25,
+"goto": [
+22.75,
+5.0,
+-9.25
+],
+"label": "wp47->91 sneak",
+"wait": true,
+"wait_max": 19.3,
+"sneak": true
+},
+{
+"t": 11.4,
+"goto": [
+22.75,
+5.0,
+-10.75
+],
+"label": "wp48->91 sneak",
+"wait": true,
+"wait_max": 14.0,
+"sneak": true
+},
+{
+"t": 11.55,
+"goto": [
+26.25,
+5.0,
+-14.25
+],
+"label": "wp49->91 sneak",
+"wait": true,
+"wait_max": 27.8,
+"sneak": true
+},
+{
+"t": 11.7,
+"goto": [
+26.25,
+5.0,
+-23.25
+],
+"label": "wp50->91 sneak",
+"wait": true,
+"wait_max": 44.0,
+"sneak": true
+},
+{
+"t": 11.85,
+"goto": [
+26.25,
+5.0,
+-32.25
+],
+"label": "wp51->91 sneak",
+"wait": true,
+"wait_max": 44.0,
+"sneak": true
+},
+{
+"t": 12.0,
+"goto": [
+27.75,
+5.0,
+-34.25
+],
+"label": "wp52->91 sneak",
+"wait": true,
+"wait_max": 18.0,
+"sneak": true
+},
+{
+"t": 12.15,
+"goto": [
+29.75,
+5.0,
+-36.25
+],
+"label": "wp53->91 sneak",
+"wait": true,
+"wait_max": 19.3,
+"sneak": true
+},
+{
+"t": 12.3,
+"goto": [
+29.75,
+5.0,
+-43.75
+],
+"label": "wp54->91 sneak",
+"wait": true,
+"wait_max": 38.0,
+"sneak": true
+},
+{
+"t": 12.45,
+"goto": [
+26.75,
+5.0,
+-46.75
+],
+"label": "wp55->91 sneak",
+"wait": true,
+"wait_max": 25.0,
+"sneak": true
+},
+{
+"t": 12.6,
+"goto": [
+22.25,
+5.0,
+-46.75
+],
+"label": "wp56->91 sneak",
+"wait": true,
+"wait_max": 26.0,
+"sneak": true
+},
+{
+"t": 12.75,
+"goto": [
+21.25,
+5.0,
+-47.25
+],
+"label": "wp57->91 sneak",
+"wait": true,
+"wait_max": 12.5,
+"sneak": true
+},
+{
+"t": 12.9,
+"goto": [
+16.75,
+5.0,
+-47.25
+],
+"label": "wp58->91 sneak",
+"wait": true,
+"wait_max": 26.0,
+"sneak": true
+},
+{
+"t": 13.05,
+"goto": [
+10.75,
+5.0,
+-41.25
+],
+"label": "wp59->91 sneak",
+"wait": true,
+"wait_max": 41.9,
+"sneak": true
+},
+{
+"t": 13.2,
+"goto": [
+9.25,
+5.0,
+-40.25
+],
+"label": "wp60->91 sneak",
+"wait": true,
+"wait_max": 15.2,
+"sneak": true
+},
+{
+"t": 13.35,
+"goto": [
+4.75,
+5.0,
+-40.25
+],
+"label": "wp61->91 sneak",
+"wait": true,
+"wait_max": 26.0,
+"sneak": true
+},
+{
+"t": 13.5,
+"goto": [
+-1.25,
+5.0,
+-34.25
+],
+"label": "wp62->91 sneak",
+"wait": true,
+"wait_max": 41.9,
+"sneak": true,
+"crouch": true
+},
+{
+"t": 13.65,
+"goto": [
+-1.75,
+5.0,
+-33.75
+],
+"label": "wp63->91 sneak",
+"wait": true,
+"wait_max": 10.8,
+"sneak": true
+},
+{
+"t": 13.8,
+"goto": [
+-10.75,
+5.0,
+-33.75
+],
+"label": "wp64->end sneak",
+"wait": true,
+"wait_max": 44.0,
+"sneak": true
+},
+{
+"t": 13.95,
+"goto": [
+-19.75,
+5.0,
+-33.75
+],
+"label": "wp65->end sneak",
+"wait": true,
+"wait_max": 44.0,
+"sneak": true
+},
+{
+"t": 14.1,
+"goto": [
+-28.75,
+5.0,
+-33.75
+],
+"label": "wp66->end sneak",
+"wait": true,
+"wait_max": 44.0,
+"sneak": true,
+"crouch": true
+},
+{
+"t": 14.25,
+"goto": [
+-30.25,
+5.0,
+-32.75
+],
+"label": "wp67->end sneak",
+"wait": true,
+"wait_max": 15.2,
+"sneak": true
+},
+{
+"t": 14.4,
+"goto": [
+-36.25,
+5.0,
+-26.75
+],
+"label": "wp68->end sneak",
+"wait": true,
+"wait_max": 41.9,
+"sneak": true
+},
+{
+"t": 14.55,
+"goto": [
+-36.75,
+5.0,
+-25.75
+],
+"label": "wp69->end sneak",
+"wait": true,
+"wait_max": 12.5,
+"sneak": true
+},
+{
+"t": 14.7,
+"goto": [
+-36.75,
+5.0,
+-16.75
+],
+"label": "wp70->end sneak",
+"wait": true,
+"wait_max": 44.0,
+"sneak": true
+},
+{
+"t": 14.85,
+"goto": [
+-36.75,
+5.0,
+-7.75
+],
+"label": "wp71->end sneak",
+"wait": true,
+"wait_max": 44.0,
+"sneak": true
+},
+{
+"t": 15.0,
+"goto": [
+-36.75,
+5.0,
+-1.75
+],
+"label": "wp72->end sneak",
+"wait": true,
+"wait_max": 32.0,
+"sneak": true
+},
+{
+"t": 15.15,
+"goto": [
+-30.75,
+5.0,
+4.25
+],
+"label": "wp73->end sneak",
+"wait": true,
+"wait_max": 41.9,
+"sneak": true
+},
+{
+"t": 15.3,
+"goto": [
+-28.75,
+5.0,
+5.75
+],
+"label": "wp74->end sneak",
+"wait": true,
+"wait_max": 18.0,
+"sneak": true
+},
+{
+"t": 15.45,
+"goto": [
+-20.75,
+5.0,
+5.75
+],
+"label": "wp75->end sneak",
+"wait": true,
+"wait_max": 40.0,
+"sneak": true
+},
+{
+"t": 15.6,
+"goto": [
+-14.75,
+5.0,
+-0.25
+],
+"label": "wp76->end sneak",
+"wait": true,
+"wait_max": 41.9,
+"sneak": true
+},
+{
+"t": 15.75,
+"goto": [
+-12.75,
+5.0,
+-2.25
+],
+"label": "wp77->end sneak",
+"wait": true,
+"wait_max": 19.3,
+"sneak": true,
+"crouch": true
+},
+{
+"t": 15.9,
+"goto": [
+-11.25,
+4.5,
+-2.25
+],
+"label": "wp78->end sneak",
+"wait": true,
+"wait_max": 14.3,
+"sneak": true
+},
+{
+"t": 16.05,
+"goto": [
+-10.75,
+4.0,
+-1.75
+],
+"label": "wp79->end sneak",
+"wait": true,
+"wait_max": 11.5,
+"sneak": true
+},
+{
+"t": 16.2,
+"goto": [
+-10.25,
+0.0,
+-2.75
+],
+"label": "wp80->end sneak",
+"wait": true,
+"wait_max": 24.6,
+"sneak": true
+},
+{
+"t": 16.35,
+"goto": [
+-10.25,
+0.0,
+-3.75
+],
+"label": "wp81->end sneak",
+"wait": true,
+"wait_max": 12.0,
+"sneak": true
+},
+{
+"t": 16.5,
+"goto": [
+-11.75,
+0.0,
+-3.75
+],
+"label": "wp82->end sneak",
+"wait": true,
+"wait_max": 14.0,
+"sneak": true,
+"crouch": true
+},
+{
+"t": 16.65,
+"goto": [
+-13.75,
+0.0,
+-5.75
+],
+"label": "wp83->end sneak",
+"wait": true,
+"wait_max": 19.3,
+"sneak": true
+},
+{
+"t": 16.8,
+"goto": [
+-15.75,
+0.0,
+-6.25
+],
+"label": "wp84->end sneak",
+"wait": true,
+"wait_max": 16.2,
+"sneak": true
+},
+{
+"t": 16.95,
+"goto": [
+-15.75,
+0.0,
+-7.25
+],
+"label": "wp85->end sneak",
+"wait": true,
+"wait_max": 12.0,
+"sneak": true
+},
+{
+"t": 17.1,
+"goto": [
+-18.25,
+0.0,
+-9.75
+],
+"label": "wp86->end sneak",
+"wait": true,
+"wait_max": 22.1,
+"sneak": true
+},
+{
+"t": 17.25,
+"goto": [
+-17.75,
+0.0,
+-10.75
+],
+"label": "wp87->end sneak",
+"wait": true,
+"wait_max": 12.5,
+"sneak": true
+},
+{
+"t": 17.4,
+"goto": [
+-17.75,
+0.0,
+-14.25
+],
+"label": "wp88->end sneak",
+"wait": true,
+"wait_max": 22.0,
+"sneak": true
+},
+{
+"t": 17.55,
+"goto": [
+-17.25,
+0.0,
+-15.25
+],
+"label": "wp89->end sneak",
+"wait": true,
+"wait_max": 12.5,
+"sneak": true
+},
+{
+"t": 17.7,
+"goto": [
+-17.25,
+0.0,
+-24.25
+],
+"label": "wp90->end sneak",
+"wait": true,
+"wait_max": 44.0,
+"sneak": true
+},
+{
+"t": 17.85,
+"goto": [
+-17.25,
+0.0,
+-33.25
+],
+"label": "wp91->end sneak",
+"wait": true,
+"wait_max": 44.0,
+"sneak": true
+},
+{
+"t": 18.0,
+"goto": [
+-15.75,
+0.0,
+-35.25
+],
+"label": "wp92->end sneak",
+"wait": true,
+"wait_max": 18.0,
+"sneak": true
+},
+{
+"t": 18.15,
+"goto": [
+-9.75,
+0.0,
+-41.25
+],
+"label": "wp93->end sneak",
+"wait": true,
+"wait_max": 41.9,
+"sneak": true
+},
+{
+"t": 18.3,
+"goto": [
+-3.75,
+0.0,
+-47.25
+],
+"label": "wp94->end sneak",
+"wait": true,
+"wait_max": 41.9,
+"sneak": true,
+"crouch": true
+},
+{
+"t": 18.45,
+"goto": [
+-3.25,
+0.0,
+-48.25
+],
+"label": "wp95->end sneak",
+"wait": true,
+"wait_max": 12.5,
+"sneak": true
+},
+{
+"t": 18.6,
+"goto": [
+-3.25,
+0.0,
+-48.75
+],
+"label": "wp96->end sneak",
+"wait": true,
+"wait_max": 10.0,
+"sneak": true
+},
+{
+"t": 18.75,
+"goto": [
+-2.25,
+0.0,
+-48.75
+],
+"label": "wp97->end sneak",
+"wait": true,
+"wait_max": 12.0,
+"sneak": true
+},
+{
+"t": 18.9,
+"goto": [
+0.25,
+0.0,
+-51.25
+],
+"label": "wp98->end sneak",
+"wait": true,
+"wait_max": 22.1,
+"sneak": true
+},
+{
+"t": 19.05,
+"goto": [
+0.25,
+0.0,
+-60.25
+],
+"label": "wp99->end sneak",
+"wait": true,
+"wait_max": 44.0,
+"sneak": true
+},
+{
+"t": 19.2,
+"goto": [
+0.25,
+0.0,
+-63.75
+],
+"label": "wp100->end sneak",
+"wait": true,
+"wait_max": 22.0,
+"sneak": true,
+"crouch": true
+},
+{
+"t": 19.35,
+"label": "arrived: end zone / debrief"
+}
+]
+}

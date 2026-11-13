@@ -1,0 +1,13 @@
+{
+  "duration": 9.5,
+  "shot_every": 100,
+  "shots_at": [6.6, 7.0, 7.4, 7.8, 8.0, 8.4],
+  "keys": [
+    {"t": 0.0, "label": "idle at start zone (tour view)"},
+    {"t": 1.0, "move": [0, 1], "label": "walk forward"},
+    {"t": 3.0, "move": [0, 1], "sprint": true, "label": "sprint"},
+    {"t": 5.0, "move": [0, 0], "aim_at": "nearest_bot_head", "aim": true, "label": "aim at nearest bot head"},
+    {"t": 6.0, "aim_at": "nearest_bot_head", "aim": true, "fire": true, "slot": 2, "label": "sustained fire at the head (PARENT defect view, tour 8.0 s) + panels"},
+    {"t": 8.6, "aim_at": "nearest_bot_head", "aim": true, "fire": false, "label": "hold aim"}
+  ]
+}

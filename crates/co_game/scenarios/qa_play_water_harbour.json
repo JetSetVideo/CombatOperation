@@ -1,0 +1,82 @@
+{
+ "duration": 40.0,
+ "shot_every": 1.0,
+ "mission": 4,
+ "keys": [
+  {
+   "t": 0.0,
+   "goto": [
+    0.0,
+    1.5,
+    42.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "to quay edge -> [0.0, 1.5, 42.0]",
+   "sprint": true
+  },
+  {
+   "t": 0.6,
+   "goto": [
+    0.0,
+    0.0,
+    33.0
+   ],
+   "sprint": true,
+   "label": "sprint off quay into basin"
+  },
+  {
+   "t": 3.6,
+   "goto": [
+    0.0,
+    0.0,
+    30.0
+   ],
+   "fire": true,
+   "label": "fire in water"
+  },
+  {
+   "t": 4.6,
+   "goto": [
+    0.0,
+    0.0,
+    30.0
+   ],
+   "jump": true,
+   "label": "jump in water"
+  },
+  {
+   "t": 4.8,
+   "goto": [
+    0.0,
+    1.5,
+    46.0
+   ],
+   "sprint": true,
+   "label": "try to climb back on quay"
+  },
+  {
+   "t": 8.6,
+   "goto": [
+    0.0,
+    1.5,
+    46.0
+   ],
+   "jump": true,
+   "label": "jump at quay wall"
+  },
+  {
+   "t": 8.799999999999999,
+   "goto": [
+    0.0,
+    1.5,
+    46.0
+   ],
+   "label": "press quay wall"
+  },
+  {
+   "t": 10.6,
+   "label": "settle"
+  }
+ ]
+}

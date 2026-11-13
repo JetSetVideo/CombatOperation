@@ -1,0 +1,150 @@
+{
+ "duration": 44.8,
+ "shot_every": 1.0,
+ "mission": 0,
+ "god": true,
+ "keys": [
+  {
+   "t": 0.0,
+   "goto": [
+    0.5,
+    0.0,
+    4.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 20m -> [0.5, 0.0, 4.0]",
+   "sprint": true,
+   "slot": 2
+  },
+  {
+   "t": 0.6,
+   "goto": [
+    1.5,
+    0.0,
+    -1.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 20m -> [1.5, 0.0, -1.0]",
+   "sprint": true
+  },
+  {
+   "t": 1.2,
+   "goto": [
+    4.5,
+    0.0,
+    -5.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 20m -> [4.5, 0.0, -5.0]",
+   "sprint": true
+  },
+  {
+   "t": 1.8,
+   "goto": [
+    5.5,
+    0.0,
+    -18.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 20m -> [5.5, 0.0, -18.0]",
+   "sprint": true
+  },
+  {
+   "t": 2.4,
+   "goto": [
+    6.0,
+    0.0,
+    -22.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "route 20m -> [6.0, 0.0, -22.0]",
+   "sprint": true
+  },
+  {
+   "t": 3.0,
+   "interact": true,
+   "label": "open door"
+  },
+  {
+   "t": 3.6,
+   "aim": true,
+   "aim_at": "point:-14.00,0.95,-22.00",
+   "label": "aim hand 20m"
+  },
+  {
+   "t": 4.8,
+   "aim": true,
+   "aim_at": "point:-14.00,0.95,-22.00",
+   "fire": true,
+   "label": "fire hand 20m"
+  },
+  {
+   "t": 4.86,
+   "aim": true,
+   "aim_at": "point:-14.00,0.95,-22.00",
+   "label": "after hand 20m"
+  },
+  {
+   "t": 6.4,
+   "aim": true,
+   "aim_at": "point:-14.00,0.60,-22.00",
+   "label": "aim leg 20m"
+  },
+  {
+   "t": 7.6,
+   "aim": true,
+   "aim_at": "point:-14.00,0.60,-22.00",
+   "fire": true,
+   "label": "fire leg 20m"
+  },
+  {
+   "t": 7.66,
+   "aim": true,
+   "aim_at": "point:-14.00,0.60,-22.00",
+   "label": "after leg 20m"
+  },
+  {
+   "t": 9.2,
+   "aim": true,
+   "aim_at": "point:-14.00,1.30,-22.00",
+   "label": "aim chest 20m"
+  },
+  {
+   "t": 10.4,
+   "aim": true,
+   "aim_at": "point:-14.00,1.30,-22.00",
+   "fire": true,
+   "label": "fire chest 20m"
+  },
+  {
+   "t": 10.46,
+   "aim": true,
+   "aim_at": "point:-14.00,1.30,-22.00",
+   "label": "after chest 20m"
+  },
+  {
+   "t": 12.0,
+   "aim": true,
+   "aim_at": "point:-14.00,1.65,-22.00",
+   "label": "aim head 20m"
+  },
+  {
+   "t": 13.2,
+   "aim": true,
+   "aim_at": "point:-14.00,1.65,-22.00",
+   "fire": true,
+   "label": "fire head 20m"
+  },
+  {
+   "t": 13.26,
+   "aim": true,
+   "aim_at": "point:-14.00,1.65,-22.00",
+   "label": "after head 20m"
+  }
+ ]
+}

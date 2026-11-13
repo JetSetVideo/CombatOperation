@@ -2,5 +2,9 @@
 /target-*
 /artifacts/shots/
 /artifacts/missions/**/*.png
+/artifacts/perf/bin/
+/artifacts/campaign/**/*.png
 *.log
 .DS_Store
+__pycache__/
+/artifacts/**/*.png

@@ -171,6 +171,22 @@ impl Archetype {
         (a, sex, p)
     }
 
+    /// `derive` that honours a spawner's casting preset (`NeedsRig.archetype`):
+    /// `Some((a, sex))` -> that preset's silhouette with the spawner's height and
+    /// build kept as given (the spawner already chose a height for that sex);
+    /// `None` -> exactly `derive(..)`. BODY rig and MOTION must both use this.
+    pub fn derive_cast(height: f32, build: f32, cast: Option<(Archetype, Sex)>, seed: u32, is_player: bool) -> (Archetype, Sex, Proportions) {
+        match cast {
+            Some((a, sex)) => {
+                let mut p = a.proportions(sex);
+                p.height = height;
+                p.build = build.clamp(0.0, 1.0);
+                (a, sex, p)
+            }
+            None => Self::derive(height, build, seed, is_player),
+        }
+    }
+
     /// Outfit for this archetype in a given year (mission era).
     pub fn outfit(self, sex: Sex, year: u32, seed: u32) -> OutfitHint {
         let era = Era::from_year(year);
@@ -332,5 +348,16 @@ mod tests {
             seen.insert(a.0);
         }
         assert!(seen.len() >= 4, "{seen:?}");
+    }
+
+    #[test]
+    fn derive_cast_honours_the_preset_and_falls_back_to_derive() {
+        let (a, s, p) = Archetype::derive_cast(1.70, 0.3, Some((Archetype::Sniper, Sex::Female)), 7, false);
+        assert_eq!((a, s), (Archetype::Sniper, Sex::Female));
+        let preset = Archetype::Sniper.proportions(Sex::Female);
+        assert!((p.height - 1.70).abs() < 1e-6 && (p.build - 0.3).abs() < 1e-6);
+        assert_eq!(p.shoulder_width, preset.shoulder_width);
+        assert_eq!(p.leg_ratio, preset.leg_ratio);
+        assert_eq!(Archetype::derive_cast(1.8, 0.5, None, 3, false), Archetype::derive(1.8, 0.5, 3, false));
     }
 }

@@ -1,0 +1,215 @@
+{
+ "duration": 60.0,
+ "shot_every": 1.0,
+ "mission": 0,
+ "keys": [
+  {
+   "t": 0.0,
+   "goto": [
+    7.0,
+    0.0,
+    3.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "run at concrete wall -> [7.0, 0.0, 3.0]",
+   "sprint": true
+  },
+  {
+   "t": 0.6,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "jump": true,
+   "label": "jump into wall"
+  },
+  {
+   "t": 0.8,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "label": "press into wall"
+  },
+  {
+   "t": 1.7000000000000002,
+   "move": [
+    0,
+    1
+   ],
+   "jump": true,
+   "label": "jump into wall again"
+  },
+  {
+   "t": 1.9,
+   "move": [
+    0,
+    1
+   ],
+   "label": "press into wall 2"
+  },
+  {
+   "t": 2.7,
+   "move": [
+    1,
+    0
+   ],
+   "jump": true,
+   "label": "strafe-jump along wall"
+  },
+  {
+   "t": 2.9,
+   "move": [
+    1,
+    0
+   ],
+   "label": "strafe along wall"
+  },
+  {
+   "t": 3.6,
+   "goto": [
+    1.0,
+    0.0,
+    4.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "to house -> [1.0, 0.0, 4.0]",
+   "sprint": true
+  },
+  {
+   "t": 4.2,
+   "goto": [
+    1.5,
+    0.0,
+    -1.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "to house -> [1.5, 0.0, -1.0]",
+   "sprint": true
+  },
+  {
+   "t": 4.8,
+   "goto": [
+    4.5,
+    0.0,
+    -5.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "to house -> [4.5, 0.0, -5.0]",
+   "sprint": true
+  },
+  {
+   "t": 5.4,
+   "goto": [
+    4.5,
+    0.0,
+    -9.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "to house -> [4.5, 0.0, -9.0]",
+   "sprint": true
+  },
+  {
+   "t": 6.0,
+   "goto": [
+    2.0,
+    0.0,
+    -16.5
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "to house -> [2.0, 0.0, -16.5]",
+   "sprint": true
+  },
+  {
+   "t": 6.6,
+   "goto": [
+    -4.0,
+    0.0,
+    -19.5
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "to house -> [-4.0, 0.0, -19.5]",
+   "sprint": true
+  },
+  {
+   "t": 7.2,
+   "goto": [
+    -8.6,
+    0.0,
+    -22.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "to house -> [-8.6, 0.0, -22.0]",
+   "sprint": true
+  },
+  {
+   "t": 7.799999999999998,
+   "interact": true,
+   "label": "open door"
+  },
+  {
+   "t": 8.399999999999999,
+   "crouch": true,
+   "goto": [
+    -12.0,
+    0.0,
+    -21.0
+   ],
+   "wait": true,
+   "wait_max": 8,
+   "label": "crouch into house under roof"
+  },
+  {
+   "t": 8.999999999999998,
+   "goto": [
+    -12.0,
+    0.0,
+    -21.0
+   ],
+   "jump": true,
+   "label": "jump under roof (ceiling 3.2)"
+  },
+  {
+   "t": 9.199999999999998,
+   "goto": [
+    -12.0,
+    0.0,
+    -21.0
+   ],
+   "label": "land under roof"
+  },
+  {
+   "t": 10.199999999999998,
+   "goto": [
+    -13.5,
+    0.0,
+    -24.5
+   ],
+   "jump": true,
+   "label": "jump into inner corner"
+  },
+  {
+   "t": 10.399999999999999,
+   "goto": [
+    -13.5,
+    0.0,
+    -25.5
+   ],
+   "label": "press inner corner"
+  },
+  {
+   "t": 11.799999999999997,
+   "label": "settle"
+  }
+ ]
+}

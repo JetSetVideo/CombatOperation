@@ -3,6 +3,7 @@
 //! open ground, simulated with the real `see` + `Mind::step` at 60 Hz.
 use crate::mind::{Alert, Mind, MindParams, Stimuli};
 use crate::senses::{DIFFRACTION, audible_radius, body_points, default_visibility, footstep_loudness, see, Gait, Stance, TargetView, VisionParams};
+use crate::skill::{skill, Role};
 use crate::{acoustic_transmission, SolidList};
 use co_core::{Aabb, MaterialId, Vec3};
 
@@ -90,6 +91,28 @@ pub fn markdown() -> String {
         let r = audible_radius(l);
         s.push_str(&format!("| {g:?} | {st:?} | {l:.3} | {r:.1} | {:.1} | {:.1} |\n", r * ply, r * conc));
     }
+    s.push_str("\n## Footstep radius by floor (m, open air)\n\nMOTION2 scales each foot plant by the floor material (`co_motion::material_factor`); bots.rs uses the same\nfactor for its fallback. Columns: loudness x factor -> radius.\n\n| gait | stance |");
+    for (n, _) in SURFACES {
+        s.push_str(&format!(" {n} |"));
+    }
+    s.push_str("\n|---|---|");
+    for _ in SURFACES {
+        s.push_str("---|");
+    }
+    s.push('\n');
+    for (g, st) in rows() {
+        s.push_str(&format!("| {g:?} | {st:?} |"));
+        for (_, f) in SURFACES {
+            s.push_str(&format!(" {:.1} |", audible_radius(footstep_loudness(g, st) * f)));
+        }
+        s.push('\n');
+    }
+    s.push_str("\n## Roles (co_ai::skill)\n\n| role | aim (bot_spread skill) | reaction x | sight range m | hearing x | burst x | fires |\n|---|---|---|---|---|---|---|\n");
+    for r in [Role::Guard, Role::Sentry, Role::Sniper, Role::Officer, Role::Heavy, Role::Civilian, Role::Dog] {
+        let k = skill(r);
+        s.push_str(&format!("| {} | {:.2} | {:.2} | {:.0} | {:.2} | {:.2} | {} |\n", r.name(), k.aim, k.reaction_mult, 55.0 * k.sight_mult, k.hearing_mult, k.burst_mult, k.fires));
+    }
+    s.push_str("\nFirst contact: the first burst after (re)acquiring the player (or after 4 s unseen) aims 0.9-1.6 m beside/0.2-0.8 m\nabove the chest with 0.35x spread and is forced off the body (>= 0.6 m); aimed fire targets the chest; only a sniper\nholding the target >= 3 s aims at the head.\n");
     s.push_str(&format!(
         "\nGunshot (loudness 1.0): open {:.0} m, through concrete {:.1} m. Suppressed 9 mm (0.7 x 0.15): open {:.1} m.\n",
         audible_radius(1.0),
@@ -98,6 +121,9 @@ pub fn markdown() -> String {
     ));
     s
 }
+
+/// Floor factors (copied from `co_motion::footstep::material_factor`, MOTION2) for the table.
+pub const SURFACES: [(&str, f32); 7] = [("metal", 1.6), ("glass", 1.35), ("wood", 1.25), ("concrete", 1.0), ("dirt", 0.75), ("sand", 0.55), ("water", 1.8)];
 
 fn wall(m: MaterialId, thick: f32) -> SolidList {
     SolidList(vec![(Aabb::from_center_half(Vec3::new(0.0, 1.5, 0.0), Vec3::new(5.0, 1.5, thick * 0.5)), m)])
@@ -132,6 +158,16 @@ mod tests {
         // Up close in daylight even a sneaker is found; far away at night never.
         assert!(detection_seconds(5.0, 1.0, Gait::Sneak, Stance::Crouch).is_some());
         assert!(detection_seconds(35.0, 0.1, Gait::Sneak, Stance::Crouch).is_none());
+    }
+
+    #[test]
+    fn running_on_metal_is_heard_sneaking_on_sand_is_not() {
+        let metal = SURFACES.iter().find(|s| s.0 == "metal").unwrap().1;
+        let sand = SURFACES.iter().find(|s| s.0 == "sand").unwrap().1;
+        let run_metal = audible_radius(footstep_loudness(Gait::Run, Stance::Stand) * metal);
+        let sneak_sand = audible_radius(footstep_loudness(Gait::Sneak, Stance::Crouch) * sand);
+        assert!(run_metal > 20.0, "run on metal {run_metal:.1} m");
+        assert!(sneak_sand < 0.6, "crouch-sneak on sand {sneak_sand:.2} m");
     }
 
     #[test]

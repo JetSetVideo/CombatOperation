@@ -149,6 +149,107 @@ pub fn streak(pos: Vec3, prev: Vec3, vel: Vec3, cam: Vec3, near: f32) -> Option<
     clip_near(pos - dir * len, pos, cam, near)
 }
 
+/// Particles closer than this to the camera are hidden (no smoke slab in the lens).
+pub const NEAR_CULL_M: f32 = 1.0;
+/// ... and reach full size from this distance on (smoothstep in between).
+pub const NEAR_FULL_M: f32 = 2.0;
+/// Largest on-screen size of an ordinary particle, as world size / distance
+/// (0.08 rad ~ 6 % of the view height at the 68 deg gameplay FOV, ~9 % at ADS 46 deg).
+pub const MAX_ANGULAR: f32 = 0.08;
+/// Onomatopoeia alive at once (the oldest is recycled first).
+pub const WORD_CAP: usize = 6;
+/// Central keep-out zone for words: half extents as a fraction of the screen
+/// (0.10 => the central 20 % x 20 % box around the reticle).
+pub const CENTRE_FRAC: f32 = 0.10;
+/// Smoke grenade cloud lifetime (s) and puff count.
+pub const SMOKE_LIFE_S: f32 = 8.0;
+pub const SMOKE_PUFFS: usize = 18;
+/// Footstep noise needed for a TAP TAP word (run on dirt ~0.30, walk 0.15, sneak 0.04).
+pub const STEP_WORD_MIN: f32 = 0.25;
+/// Supersonic cracks this close to the player read as a near miss (ZIP!/TSING!).
+pub const CRACK_NEAR_M: f32 = 3.5;
+
+/// Scale multiplier for a particle of world `size` seen at `dist` m: 0 inside the
+/// near-cull sphere, smooth fade-in to `NEAR_FULL_M`, and capped so it never covers
+/// more than `max_ang` (size/distance) of the view.
+pub fn near_scale(dist: f32, size: f32, max_ang: f32) -> f32 {
+    if dist < NEAR_CULL_M {
+        return 0.0;
+    }
+    let f = ((dist - NEAR_CULL_M) / (NEAR_FULL_M - NEAR_CULL_M)).clamp(0.0, 1.0);
+    let fade = f * f * (3.0 - 2.0 * f);
+    let cap = if size > 1e-6 { (dist * max_ang / size).min(1.0) } else { 1.0 };
+    fade * cap
+}
+
+/// Ejection port + launch velocity for a casing: from the weapon's right side
+/// ~0.28 m behind the muzzle, thrown right/up/slightly forward and never toward the
+/// camera (any velocity component toward the lens is removed and reversed a little).
+pub fn casing_launch(muzzle: Vec3, dir: Vec3, cam: Vec3, side: f32, up: f32, fwd: f32) -> (Vec3, Vec3) {
+    let dir = dir.normalize_or(Vec3::NEG_Z);
+    let right = dir.cross(Vec3::Y).normalize_or(Vec3::X);
+    let port = muzzle - dir * 0.28 + right * 0.05 + Vec3::Y * 0.03;
+    let mut vel = right * side + Vec3::Y * up + dir * fwd;
+    let to_cam = (cam - port).normalize_or(Vec3::Z);
+    let c = vel.dot(to_cam);
+    if c > -0.3 {
+        vel -= to_cam * (c + 0.3);
+    }
+    (port, vel)
+}
+
+/// Push a word box (centre `p`, half size `half`, logical px) out of the central
+/// keep-out zone of a `scr`-sized screen, along the axis needing the least travel.
+/// Returns the new centre and whether it moved.
+pub fn keep_out_of_centre(p: Vec2, half: Vec2, scr: Vec2) -> (Vec2, bool) {
+    let c = scr * 0.5;
+    let z = scr * CENTRE_FRAC;
+    let d = p - c;
+    let ox = z.x + half.x - d.x.abs();
+    let oy = z.y + half.y - d.y.abs();
+    if ox <= 0.0 || oy <= 0.0 {
+        return (p, false);
+    }
+    let mut out = p;
+    if ox <= oy {
+        let s = if d.x >= 0.0 { 1.0 } else { -1.0 };
+        out.x = c.x + s * (z.x + half.x + 1.0);
+    } else {
+        // Ties and centred words go up (away from the player's body below the reticle).
+        let s = if d.y > 0.0 { 1.0 } else { -1.0 };
+        out.y = c.y + s * (z.y + half.y + 1.0);
+    }
+    (out, true)
+}
+
+/// True if a word box (centre, half size) overlaps the central keep-out zone.
+pub fn in_centre(p: Vec2, half: Vec2, scr: Vec2) -> bool {
+    let d = (p - scr * 0.5).abs();
+    let z = scr * CENTRE_FRAC;
+    d.x < z.x + half.x - 0.5 && d.y < z.y + half.y - 0.5
+}
+
+/// Approximate half size (px) of a Bangers word of `chars` letters at `font` px.
+pub fn word_half(chars: usize, font: f32, scale: f32) -> Vec2 {
+    Vec2::new(0.28 * font * chars.max(1) as f32, 0.6 * font) * scale
+}
+
+/// TAP TAP for a footstep? Loud enough, and never for the player's own sneaking.
+pub fn step_word(loudness: f32, own: bool, sneaking: bool) -> bool {
+    loudness >= STEP_WORD_MIN && !(own && sneaking)
+}
+
+/// Near-miss word for a supersonic crack `dist` m from the player (None = too far).
+pub fn word_for_crack(dist: f32) -> Option<&'static str> {
+    if dist <= 1.5 {
+        Some("ZIP!")
+    } else if dist <= CRACK_NEAR_M {
+        Some("TSING!")
+    } else {
+        None
+    }
+}
+
 // ---------------------------------------------------------------- data
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -174,10 +275,25 @@ pub enum FxInk {
     Smoke,
     Brass,
     Star,
+    /// Shaded underside of a smoke-grenade cloud.
+    SmokeShade,
 }
 
-const INKS: [FxInk; 12] =
-    [FxInk::Ink, FxInk::Flash, FxInk::Core, FxInk::Spark, FxInk::Wood, FxInk::Dust, FxInk::Chip, FxInk::Glass, FxInk::Water, FxInk::Smoke, FxInk::Brass, FxInk::Star];
+const INKS: [FxInk; 13] = [
+    FxInk::Ink,
+    FxInk::Flash,
+    FxInk::Core,
+    FxInk::Spark,
+    FxInk::Wood,
+    FxInk::Dust,
+    FxInk::Chip,
+    FxInk::Glass,
+    FxInk::Water,
+    FxInk::Smoke,
+    FxInk::Brass,
+    FxInk::Star,
+    FxInk::SmokeShade,
+];
 
 fn ink_color(i: FxInk) -> Color {
     match i {
@@ -193,6 +309,7 @@ fn ink_color(i: FxInk) -> Color {
         FxInk::Smoke => Color::srgb(0.86, 0.85, 0.82),
         FxInk::Brass => Color::srgb(0.85, 0.65, 0.22),
         FxInk::Star => Color::srgb(1.0, 0.92, 0.30),
+        FxInk::SmokeShade => Color::srgb(0.70, 0.71, 0.72),
     }
 }
 
@@ -219,6 +336,10 @@ pub struct Particle {
     pub bounce: f32,
     /// Pushed toward the camera by this many metres (draw order for outlines).
     pub lift: f32,
+    /// Max on-screen size (size/distance), see `near_scale`. Smoke clouds are uncapped.
+    pub max_ang: f32,
+    /// Long soft smoke-grenade puff (slow bloom envelope, never stolen by the pool).
+    pub cloud: bool,
 }
 
 impl Default for Particle {
@@ -241,6 +362,8 @@ impl Default for Particle {
             floor: f32::NAN,
             bounce: 0.0,
             lift: 0.0,
+            max_ang: MAX_ANGULAR,
+            cloud: false,
         }
     }
 }
@@ -287,6 +410,16 @@ pub struct FxState {
     pub view_seen: f32,
     pub cpu_ms: f32,
     pub spawned_total: u64,
+    /// Per-frame counters (telemetry): particles hidden / shrunk by the near rule.
+    pub near_hidden: u32,
+    pub near_capped: u32,
+    pub words_pushed: u32,
+    pub words_in_centre: u32,
+    pub words_recycled: u64,
+    pub smoke_clouds: u32,
+    pub muzzle_grip: u64,
+    pub cracks: u64,
+    pub steps_words: u64,
 }
 
 impl FxState {
@@ -296,14 +429,11 @@ impl FxState {
             return;
         }
         let n = self.particles.len();
-        let mut slot = self.p_cursor % n;
-        for k in 0..n {
-            let i = (self.p_cursor + k) % n;
-            if !self.particles[i].active {
-                slot = i;
-                break;
-            }
-        }
+        // Free slot first, else steal the next short-lived one (smoke clouds stay).
+        let free = (0..n).map(|k| (self.p_cursor + k) % n).find(|&i| !self.particles[i].active);
+        let slot = free
+            .or_else(|| (0..n).map(|k| (self.p_cursor + k) % n).find(|&i| !self.particles[i].cloud))
+            .unwrap_or(self.p_cursor % n);
         self.particles[slot] = Particle { active: true, age: 0.0, ..p };
         self.p_cursor = (slot + 1) % n;
         self.spawned_total += 1;
@@ -314,14 +444,23 @@ impl FxState {
     }
 
     /// Place a word; returns its slot.
+    /// At most `WORD_CAP` words live at once: past the cap the oldest one is recycled.
     pub fn say(&mut self, w: Word) -> usize {
         let n = self.words.len().max(1);
+        let live = self.words.iter().filter(|w| w.active).count();
         let mut slot = self.w_cursor % n;
-        for k in 0..n {
-            let i = (self.w_cursor + k) % n;
-            if self.words.get(i).is_some_and(|w| !w.active) {
+        if live >= WORD_CAP.min(n) {
+            if let Some((i, _)) = self.words.iter().enumerate().filter(|(_, w)| w.active).max_by(|a, b| a.1.age.total_cmp(&b.1.age)) {
                 slot = i;
-                break;
+                self.words_recycled += 1;
+            }
+        } else {
+            for k in 0..n {
+                let i = (self.w_cursor + k) % n;
+                if self.words.get(i).is_some_and(|w| !w.active) {
+                    slot = i;
+                    break;
+                }
             }
         }
         if let Some(s) = self.words.get_mut(slot) {
@@ -555,6 +694,40 @@ fn ink_star(st: &mut FxState, pos: Vec3, size: f32, life: f32, fill: FxInk) {
     st.emit(Particle { ink: FxInk::Core, size: size * 0.42, lift: 0.04, ..p });
 }
 
+/// Smoke-grenade cloud: `SMOKE_PUFFS` big billboarded puffs heaped into a mound
+/// (big ones in the middle and high, shaded grey ones low and outside) that bloom in
+/// ~0.5 s, drift outward, and thin out over `SMOKE_LIFE_S`. Opaque unlit discs, so
+/// they really occlude; RENDER's depth-edge ink draws the curly cumulus outline (no
+/// second rim of our own: that read as donuts).
+pub fn smoke_cloud(st: &mut FxState, rng: &mut Rng, pos: Vec3, floor: f32) {
+    // The canister lands and smokes from the ground under it (COMBAT's fuse often pops mid-air).
+    let base = Vec3::new(pos.x, if floor.is_finite() { floor } else { pos.y }, pos.z);
+    for k in 0..SMOKE_PUFFS {
+        let a = k as f32 * 2.399 + rng.range(-0.3, 0.3); // golden-angle spread, no clumps
+        let r = 2.2 * ((k as f32 + 0.5) / SMOKE_PUFFS as f32).sqrt() * rng.range(0.8, 1.05);
+        let out = Vec3::new(a.cos(), 0.0, a.sin());
+        let mound = 1.0 - r / 2.4;
+        let h = 0.5 + 1.5 * mound + rng.range(0.0, 0.35);
+        let p = Particle {
+            shape: FxShape::Disc,
+            ink: if h < 1.0 { FxInk::SmokeShade } else { FxInk::Smoke },
+            pos: base + out * r + Vec3::Y * h,
+            vel: out * rng.range(0.12, 0.35) + Vec3::Y * 0.03,
+            drag: 0.35,
+            life: SMOKE_LIFE_S * rng.range(0.85, 1.05),
+            size: 1.5 + 1.1 * mound + rng.range(0.0, 0.3),
+            grow: 1.3,
+            roll: rng.range(0.0, 6.3),
+            spin: rng.range(-0.08, 0.08),
+            max_ang: 100.0,
+            cloud: true,
+            ..default()
+        };
+        st.emit(p);
+    }
+    st.smoke_clouds += 1;
+}
+
 #[allow(clippy::too_many_arguments)]
 fn fx_events(
     time: Res<Time>,
@@ -565,11 +738,36 @@ fn fx_events(
     view: Res<ProjectileView>,
     palette: Res<Palette>,
     cam: Query<&GlobalTransform, With<MainCamera>>,
+    grips: Query<(&Actor, &WeaponGrip)>,
+    actors: Query<&Actor>,
+    player: Query<(&Actor, &Kinematics, &AimState, &GlobalTransform), With<Player>>,
+    mut smoke_at: Local<Option<Option<f32>>>,
+    mut frame: Local<(Vec<Vec3>, Vec<Vec3>)>,
 ) {
     let t0 = Instant::now();
     let st = &mut *st;
     let rng = &mut rng.0;
     st.cpu_ms = 0.0;
+    let pl = player.single().ok();
+    let pid = pl.map(|p| p.0.id);
+    let sneaking = pl.is_some_and(|p| p.1.gait == Gait::Sneak);
+    let me = pl.map(|p| p.3.translation()).unwrap_or(Vec3::ZERO);
+    // (smoke candidates, positions of bullet/destruction events) for this frame.
+    let (cands, hits) = &mut *frame;
+    cands.clear();
+    hits.clear();
+    // QA hook: `CO_FXHUD_TEST_SMOKE=<s>` drops a smoke cloud on the aim point at app time s.
+    let when = *smoke_at.get_or_insert_with(|| std::env::var("CO_FXHUD_TEST_SMOKE").ok().and_then(|v| v.parse::<f32>().ok()));
+    if let (Some(at), Some(p)) = (when, pl) {
+        if time.elapsed_secs() >= at {
+            *smoke_at = Some(None);
+            let eye = me + Vec3::Y * 1.5;
+            let to = p.2.target_point - eye;
+            let at = eye + to.normalize_or(Vec3::NEG_Z) * to.length().clamp(6.0, 14.0);
+            let floor = solids.ground_height(at.x, at.z, at.y + 1.0);
+            smoke_cloud(st, rng, Vec3::new(at.x, floor, at.z), floor);
+        }
+    }
     st.clock += time.delta_secs();
     let now = st.clock;
     if !view.list.is_empty() {
@@ -587,7 +785,15 @@ fn fx_events(
                 let props = caliber.props();
                 let dir = dir.normalize_or(Vec3::NEG_Z);
                 let right = dir.cross(Vec3::Y).normalize_or(Vec3::X);
-                let muzzle = *origin + dir * 0.12;
+                // Real muzzle from GEAR's weapon model when it is held near the shot origin.
+                let grip = grips.iter().find(|(a, g)| a.id == *shooter && g.held && g.muzzle_world != Vec3::ZERO && g.muzzle_world.distance(*origin) < 1.5);
+                let muzzle = match grip {
+                    Some((_, g)) => {
+                        st.muzzle_grip += 1;
+                        g.muzzle_world + dir * 0.04
+                    }
+                    None => *origin + dir * 0.12,
+                };
                 if *suppressed {
                     ink_star(st, muzzle, 0.09, 0.05, FxInk::Smoke);
                     smoke_puff(st, rng, muzzle, dir * 0.8, 0.06, 0.6);
@@ -596,12 +802,12 @@ fn fx_events(
                     smoke_puff(st, rng, muzzle, dir * 1.2, 0.09, 0.9);
                 }
                 if *caliber != Caliber::Bolt {
-                    let back = *origin - dir * 0.35;
-                    let floor = solids.ground_height(back.x, back.z, back.y);
+                    // Short flick (~1 m to the side), not a stream across the whole frame.
+                    let (port, vel) = casing_launch(muzzle, dir, cam_pos, rng.range(1.0, 1.6), rng.range(1.1, 1.7), rng.range(0.1, 0.4));
+                    let floor = solids.ground_height(port.x, port.z, port.y);
                     st.emit(Particle {
-                        shape: FxShape::Casing, ink: FxInk::Brass, pos: back,
-                        vel: right * rng.range(1.6, 2.6) + Vec3::Y * rng.range(1.4, 2.2) - dir * 0.3, grav: 1.0, drag: 0.2,
-                        life: 1.6, size: 1.0, roll: rng.range(0.0, 6.3), spin: rng.range(14.0, 22.0), floor, bounce: 0.35, ..default()
+                        shape: FxShape::Casing, ink: FxInk::Brass, pos: port, vel, grav: 1.0, drag: 0.6,
+                        life: 1.1, size: 0.1, roll: rng.range(0.0, 6.3), spin: rng.range(14.0, 22.0), floor, bounce: 0.35, ..default()
                     });
                 }
                 // Word: one per burst; an automatic burst becomes BRRRAP!
@@ -609,7 +815,7 @@ fn fx_events(
                 let prev = st.last_shot.iter().position(|(s, _, _)| *s == sid);
                 let burst = prev.is_some_and(|i| now - st.last_shot[i].1 < 0.35);
                 // The player's own shots: lift the word off the reticle and shrink it.
-                let own = origin.distance(cam_pos) < 4.0;
+                let own = Some(*shooter) == pid || origin.distance(cam_pos) < 4.0;
                 let at = if own { *origin + Vec3::Y * 0.55 + right * 0.8 } else { *origin + Vec3::Y * 0.35 + right * 0.25 };
                 let shrink = if own { 0.6 } else { 1.0 };
                 let text = word_for_shot(*caliber, *suppressed, burst);
@@ -646,6 +852,7 @@ fn fx_events(
                 }
             }
             GameEvent::Impact { pos, normal, material, energy_j, .. } => {
+                hits.push(*pos);
                 if matches!(material, MaterialId::Flesh | MaterialId::Bone | MaterialId::Air) {
                     continue;
                 }
@@ -658,12 +865,15 @@ fn fx_events(
                 }
             }
             GameEvent::Penetration { entry, exit, material, energy_left_j, .. } => {
+                hits.push(*entry);
+                hits.push(*exit);
                 let kind = impact_kind(*material);
                 let n = (*exit - *entry).normalize_or(Vec3::Y);
                 let floor = solids.ground_height(exit.x, exit.z, exit.y + 0.1);
                 spawn_impact(st, rng, *exit, n, kind, impact_count(kind, *energy_left_j) / 2 + 1, floor);
             }
             GameEvent::Ricochet { pos, new_dir, .. } => {
+                hits.push(*pos);
                 spawn_impact(st, rng, *pos, *new_dir, ImpactKind::Sparks, 4, f32::NAN);
                 if !st.recent_word_near("PIOUU", *pos, 2.0, 0.3) {
                     st.say(Word { text: "PIOUU", pos: *pos + Vec3::Y * 0.2, life: 0.5, base: 24.0, color: paper, shadow: ink, tilt: 0.25, shooter: u32::MAX, ..default() });
@@ -684,15 +894,33 @@ fn fx_events(
                 }
             }
             GameEvent::Noise { pos, loudness, kind, source } => match kind {
-                NoiseKind::Footstep if *loudness > 0.45 => {
+                NoiseKind::Footstep if step_word(*loudness, Some(*source) == pid, sneaking) => {
                     let i = st.last_step.iter().position(|(s, _)| *s == source.0);
-                    if i.is_none_or(|i| now - st.last_step[i].1 > 0.5) {
+                    if i.is_none_or(|i| now - st.last_step[i].1 > 0.5) && pos.distance(cam_pos) < 40.0 {
                         match i {
                             Some(i) => st.last_step[i].1 = now,
                             None => st.last_step.push((source.0, now)),
                         }
-                        st.say(Word { text: "TAP TAP", pos: *pos + Vec3::Y * 0.15, life: 0.5, base: 20.0, color: ink, shadow: paper, tilt: 0.1, shooter: u32::MAX, ..default() });
+                        st.steps_words += 1;
+                        let base = 16.0 + 10.0 * loudness.min(1.0);
+                        st.say(Word { text: "TAP TAP", pos: *pos + Vec3::Y * 0.15, life: 0.5, base, color: ink, shadow: paper, tilt: 0.1, shooter: u32::MAX, ..default() });
                     }
+                }
+                NoiseKind::Crack if Some(*source) != pid => {
+                    // Near miss on the player: small word beside the player, never on the reticle.
+                    let d = pos.distance(me + Vec3::Y * 1.4);
+                    if let Some(text) = word_for_crack(d) {
+                        if pl.is_some() && !st.recent_word_near(text, me, 3.0, 0.3) {
+                            st.cracks += 1;
+                            let side = Vec3::new(pos.x - me.x, 0.0, pos.z - me.z).normalize_or(Vec3::X);
+                            st.say(Word { text, pos: me + Vec3::Y * 1.75 + side * 0.7, life: 0.45, base: 22.0, color: paper, shadow: ink, tilt: rng.range(-0.25, 0.25), shooter: u32::MAX, ..default() });
+                        }
+                    }
+                }
+                // COMBAT's smoke grenade has no visual: a 0.3 Impact noise from an actor with
+                // no bullet event at the same spot this frame (resolved after the loop).
+                NoiseKind::Impact if (*loudness - 0.3).abs() < 0.005 && actors.iter().any(|a| a.id == *source) => {
+                    cands.push(*pos);
                 }
                 NoiseKind::Landing if *loudness > 0.4 => {
                     for _ in 0..3 {
@@ -716,6 +944,7 @@ fn fx_events(
                 _ => {}
             },
             GameEvent::Destroyed { pos, material, .. } => {
+                hits.push(*pos);
                 let kind = impact_kind(*material);
                 let floor = solids.ground_height(pos.x, pos.z, pos.y + 0.1);
                 spawn_impact(st, rng, *pos, Vec3::Y, kind, 8, floor);
@@ -727,6 +956,12 @@ fn fx_events(
                 st.emit(Particle { shape: FxShape::Star, ink: FxInk::Core, pos: *pos, life: 0.08, size: 0.6 * intensity.clamp(0.2, 3.0), ..default() });
             }
             _ => {}
+        }
+    }
+    for c in cands.iter() {
+        if !hits.iter().any(|h| h.distance(*c) < 0.6) {
+            let floor = solids.ground_height(c.x, c.z, c.y + 0.5);
+            smoke_cloud(st, rng, *c, floor);
         }
     }
     st.cpu_ms += t0.elapsed().as_secs_f32() * 1000.0;
@@ -747,6 +982,8 @@ fn fx_particles(
     let dt = time.delta_secs().min(0.05);
     let (cam_rot, cam_pos) = cam.single().map(|g| (g.compute_transform().rotation, g.translation())).unwrap_or((Quat::IDENTITY, Vec3::ZERO));
     let st = &mut *st;
+    st.near_hidden = 0;
+    st.near_capped = 0;
     for (slot, mut tf, mut vis, mut mesh, mut mat) in &mut slots {
         let Some(p) = st.particles.get_mut(slot.0) else { continue };
         if !p.active {
@@ -781,18 +1018,33 @@ fn fx_particles(
         if mat.0.id() != want_mat.id() {
             mat.0 = want_mat.clone();
         }
+        // Near-camera rule: hidden inside 1 m, fades in to 2 m, angular size capped.
+        let dist = p.pos.distance(cam_pos);
+        let world = if p.shape == FxShape::Casing { p.size } else { p.size * (1.0 + (p.grow - 1.0) * t) * p.stretch.max(1.0) };
+        let near = near_scale(dist, world, p.max_ang);
+        if near <= 0.0 {
+            st.near_hidden += 1;
+            if *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+            }
+            continue;
+        }
+        if near < 0.999 {
+            st.near_capped += 1;
+        }
         if p.shape == FxShape::Casing {
             tf.translation = p.pos;
             tf.rotation = Quat::from_euler(EulerRot::XYZ, p.roll, p.roll * 0.7, 1.2);
-            // Comic exaggeration: casings read at 2x size.
-            tf.scale = Vec3::splat(2.0 * envelope(t, 0.0, 0.85));
+            // Slight comic exaggeration: casings read at 1.1x size.
+            tf.scale = Vec3::splat(1.1 * envelope(t, 0.0, 0.8) * near);
         } else {
             let to_cam = (cam_pos - p.pos).normalize_or(Vec3::Y);
             let env = match p.shape {
+                _ if p.cloud => envelope(t, 0.06, 0.7),
                 FxShape::Star => envelope(t, 0.0, 0.45),
                 _ => envelope(t, 0.08, 0.65),
             };
-            let s = p.size * (1.0 + (p.grow - 1.0) * t) * env;
+            let s = p.size * (1.0 + (p.grow - 1.0) * t) * env * near;
             tf.translation = p.pos + to_cam * p.lift;
             tf.rotation = cam_rot * Quat::from_rotation_z(p.roll);
             tf.scale = Vec3::new(s, s * p.stretch, s);
@@ -891,11 +1143,17 @@ fn fx_words(
     cam: Query<(&Camera, &GlobalTransform), With<MainCamera>>,
     mut words: WordQ,
     mut tel: ResMut<Telemetry>,
+    virt: Res<Time<Virtual>>,
 ) {
     let t0 = Instant::now();
     let dt = time.delta_secs().min(0.05);
+    // Pause menu (CAMPAIGN stops Time<Virtual>): words would freeze on screen, hide them.
+    let paused = virt.is_paused();
     let cam = cam.single().ok();
+    let scr = cam.and_then(|(c, _)| c.logical_viewport_size()).unwrap_or(Vec2::new(1600.0, 900.0));
     let st = &mut *st;
+    st.words_pushed = 0;
+    st.words_in_centre = 0;
     let mut shown = 0;
     for (slot, mut node, mut text, mut font, mut color, mut shadow, mut vis, mut tf) in &mut words {
         let Some(w) = st.words.get_mut(slot.0) else { continue };
@@ -905,7 +1163,7 @@ fn fx_words(
                 w.active = false;
             }
         }
-        let screen = match (w.active, cam) {
+        let screen = match (w.active && !paused, cam) {
             (true, Some((c, g))) => {
                 let p = w.pos + Vec3::Y * 0.35 * w.age;
                 let in_front = (p - g.translation()).dot(g.forward().as_vec3()) > 0.3;
@@ -930,9 +1188,19 @@ fn fx_words(
         let a = envelope(w.age / w.life, 0.0, 0.65);
         color.0 = w.color.with_alpha(a);
         shadow.color = w.shadow.with_alpha(a);
+        // Layout rule: the central 20 % (reticle area) stays free of words.
+        let pop = pop_scale(w.age);
+        let half = word_half(w.text.len(), font.font_size, pop.max(1.0));
+        let (s, moved) = keep_out_of_centre(s, half, scr);
+        if moved {
+            st.words_pushed += 1;
+        }
+        if in_centre(s, half, scr) {
+            st.words_in_centre += 1;
+        }
         node.left = Val::Px(s.x - 250.0);
         node.top = Val::Px(s.y - font.font_size * 0.6);
-        tf.scale = Vec3::splat(pop_scale(w.age));
+        tf.scale = Vec3::splat(pop);
         tf.rotation = Quat::from_rotation_z(w.tilt);
         if *vis != Visibility::Visible {
             *vis = Visibility::Visible;
@@ -944,6 +1212,16 @@ fn fx_words(
     tel.set("fx_words_active", shown as f64);
     tel.set("fx_tracers_fake", st.fakes.iter().filter(|f| f.active).count() as f64);
     tel.set("fx_spawned_total", st.spawned_total as f64);
+    tel.set("fx_near_hidden", st.near_hidden as f64);
+    tel.set("fx_near_capped", st.near_capped as f64);
+    tel.set("fx_words_pushed", st.words_pushed as f64);
+    tel.set("fx_words_in_centre", st.words_in_centre as f64);
+    tel.set("fx_words_recycled", st.words_recycled as f64);
+    tel.set("fx_smoke_clouds", st.smoke_clouds as f64);
+    tel.set("fx_smoke_puffs", st.particles.iter().filter(|p| p.active && p.cloud).count() as f64);
+    tel.set("fx_muzzle_grip", st.muzzle_grip as f64);
+    tel.set("fx_crack_words", st.cracks as f64);
+    tel.set("fx_step_words", st.steps_words as f64);
 }
 
 #[cfg(test)]
@@ -1025,6 +1303,103 @@ mod tests {
         assert_ne!(a, b);
         assert!(st.recent_word_near("TOK", Vec3::ZERO, 1.0, 0.5));
         assert!(!st.recent_word_near("KLANG", Vec3::ZERO, 1.0, 0.5));
+    }
+
+    #[test]
+    fn particles_near_camera_are_culled_and_capped() {
+        // Inside 1 m: hidden. 1.5 m: half-faded. Far: full size.
+        assert_eq!(near_scale(0.5, 0.1, MAX_ANGULAR), 0.0);
+        assert_eq!(near_scale(0.99, 0.1, MAX_ANGULAR), 0.0);
+        assert!((near_scale(1.5, 0.01, MAX_ANGULAR) - 0.5).abs() < 1e-5);
+        assert_eq!(near_scale(30.0, 0.3, MAX_ANGULAR), 1.0);
+        // A grown 0.29 m smoke puff at 1.8 m is capped to 0.12 rad of view.
+        let k = near_scale(1.8, 0.29, MAX_ANGULAR);
+        assert!(0.29 * k / 1.8 <= MAX_ANGULAR + 1e-5, "{k}");
+        // Every particle, any distance: screen size never exceeds the cap.
+        for i in 0..200 {
+            let d = 0.2 + i as f32 * 0.1;
+            for size in [0.02, 0.1, 0.3, 0.9] {
+                assert!(size * near_scale(d, size, MAX_ANGULAR) / d <= MAX_ANGULAR + 1e-5);
+            }
+        }
+        // Smoke-grenade puffs are not capped (they must occlude) but still near-culled.
+        assert_eq!(near_scale(6.0, 2.4, 100.0), 1.0);
+        assert_eq!(near_scale(0.8, 2.4, 100.0), 0.0);
+    }
+
+    #[test]
+    fn casings_never_fly_into_the_lens() {
+        // Camera over the right shoulder, 2.4 m behind the muzzle.
+        let cam = Vec3::new(0.6, 1.8, 2.4);
+        let muzzle = Vec3::new(0.25, 1.42, -0.55);
+        for (side, up, fwd) in [(1.6, 1.2, 0.1), (2.6, 2.0, 0.4), (2.0, 1.5, 0.0)] {
+            let (port, vel) = casing_launch(muzzle, Vec3::NEG_Z, cam, side, up, fwd);
+            assert!(vel.dot((cam - port).normalize()) <= -0.29, "{vel}");
+            assert!(port.z < muzzle.z + 0.3 && port.distance(cam) > 2.0, "{port}");
+            assert!(vel.x > 0.0 && vel.y > 0.0, "ejects right/up {vel}");
+        }
+    }
+
+    #[test]
+    fn no_word_inside_the_central_zone() {
+        let scr = Vec2::new(1600.0, 900.0);
+        let mut moved = 0;
+        for gx in 0..33 {
+            for gy in 0..19 {
+                let p = Vec2::new(gx as f32 * 50.0, gy as f32 * 50.0);
+                for (chars, font) in [(3, 30.0), (7, 34.0), (6, 84.0), (7, 20.0)] {
+                    let half = word_half(chars, font, 1.25);
+                    let (q, m) = keep_out_of_centre(p, half, scr);
+                    assert!(!in_centre(q, half, scr), "{p} -> {q}");
+                    moved += m as u32;
+                    if !m {
+                        assert_eq!(p, q);
+                    }
+                }
+            }
+        }
+        assert!(moved > 0);
+        // A word dead on the reticle goes up, not down onto the player.
+        let (q, _) = keep_out_of_centre(scr * 0.5, word_half(3, 30.0, 1.0), scr);
+        assert!(q.y < 450.0 - 90.0 && q.x == 800.0, "{q}");
+    }
+
+    #[test]
+    fn simultaneous_words_are_capped() {
+        let mut st = FxState { words: vec![Word::default(); MAX_WORDS], ..default() };
+        for k in 0..40 {
+            st.say(Word { text: "PAF", life: 5.0, ..default() });
+            for w in st.words.iter_mut().filter(|w| w.active) {
+                w.age += 0.01 * (k + 1) as f32;
+            }
+        }
+        assert_eq!(st.words.iter().filter(|w| w.active).count(), WORD_CAP);
+        assert!(st.words_recycled >= 34);
+    }
+
+    #[test]
+    fn footsteps_cracks_and_smoke() {
+        assert!(step_word(0.30, false, false), "a running bot is heard");
+        assert!(!step_word(0.15, false, false), "walking is too soft for a word");
+        assert!(!step_word(0.9, true, true), "never the player's own sneaking");
+        assert!(step_word(0.42, true, false), "the player's own sprint");
+        assert_eq!(word_for_crack(0.8), Some("ZIP!"));
+        assert_eq!(word_for_crack(2.5), Some("TSING!"));
+        assert_eq!(word_for_crack(9.0), None);
+        let mut st = FxState { particles: vec![Particle::default(); 64], ..default() };
+        let mut rng = Rng::new(3);
+        smoke_cloud(&mut st, &mut rng, Vec3::new(0.0, 0.0, -10.0), 0.0);
+        let puffs: Vec<_> = st.particles.iter().filter(|p| p.active && p.cloud).collect();
+        assert_eq!(puffs.len(), SMOKE_PUFFS);
+        assert!(puffs.iter().all(|p| p.life >= 6.5 && p.size >= 1.5 && p.pos.y >= 0.4));
+        // A mound: the centre puffs are bigger and higher than the rim ones.
+        let (c, o) = (puffs[0], puffs[SMOKE_PUFFS - 1]);
+        assert!(c.size > o.size && c.pos.y > o.pos.y, "{} {}", c.pos, o.pos);
+        // Sustained fire cannot steal the cloud from the pool.
+        for _ in 0..500 {
+            st.emit(Particle { life: 1.0, ..default() });
+        }
+        assert_eq!(st.particles.iter().filter(|p| p.active && p.cloud).count(), SMOKE_PUFFS);
     }
 
     #[test]

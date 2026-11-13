@@ -1,0 +1,212 @@
+{
+ "duration": 121.0,
+ "shot_every": 3.0,
+ "mission": 0,
+ "night": true,
+ "keys": [
+  {
+   "t": 0.0,
+   "goto": [
+    0.5,
+    0.0,
+    4.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "sneak in -> [0.5, 0.0, 4.0]",
+   "sneak": true
+  },
+  {
+   "t": 0.6,
+   "goto": [
+    1.5,
+    0.0,
+    -1.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "sneak in -> [1.5, 0.0, -1.0]",
+   "sneak": true
+  },
+  {
+   "t": 1.2,
+   "goto": [
+    4.5,
+    0.0,
+    -5.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "sneak in -> [4.5, 0.0, -5.0]",
+   "sneak": true
+  },
+  {
+   "t": 1.8,
+   "goto": [
+    4.5,
+    0.0,
+    -9.0
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "sneak in -> [4.5, 0.0, -9.0]",
+   "sneak": true
+  },
+  {
+   "t": 2.4,
+   "goto": [
+    2.0,
+    0.0,
+    -16.5
+   ],
+   "wait": true,
+   "wait_max": 90,
+   "label": "sneak in -> [2.0, 0.0, -16.5]",
+   "sneak": true
+  },
+  {
+   "t": 3.0,
+   "goto": [
+    -6.5,
+    0.0,
+    -22.0
+   ],
+   "wait": true,
+   "wait_max": 15,
+   "sneak": true,
+   "label": "sneak ring +90 deg"
+  },
+  {
+   "t": 3.5,
+   "sneak": true,
+   "aim_at": "point:-14.0,1.6,-22.0",
+   "label": "watch bot1 from +90 deg"
+  },
+  {
+   "t": 6.5,
+   "goto": [
+    -8.7,
+    0.0,
+    -16.7
+   ],
+   "wait": true,
+   "wait_max": 15,
+   "sneak": true,
+   "label": "sneak ring +45 deg"
+  },
+  {
+   "t": 7.0,
+   "sneak": true,
+   "aim_at": "point:-14.0,1.6,-22.0",
+   "label": "watch bot1 from +45 deg"
+  },
+  {
+   "t": 10.0,
+   "goto": [
+    -14.0,
+    0.0,
+    -14.5
+   ],
+   "wait": true,
+   "wait_max": 15,
+   "sneak": true,
+   "label": "sneak ring +0 deg"
+  },
+  {
+   "t": 10.5,
+   "sneak": true,
+   "aim_at": "point:-14.0,1.6,-22.0",
+   "label": "watch bot1 from +0 deg"
+  },
+  {
+   "t": 13.5,
+   "goto": [
+    -19.3,
+    0.0,
+    -16.7
+   ],
+   "wait": true,
+   "wait_max": 15,
+   "sneak": true,
+   "label": "sneak ring -45 deg"
+  },
+  {
+   "t": 14.0,
+   "sneak": true,
+   "aim_at": "point:-14.0,1.6,-22.0",
+   "label": "watch bot1 from -45 deg"
+  },
+  {
+   "t": 17.0,
+   "goto": [
+    -21.5,
+    0.0,
+    -22.0
+   ],
+   "wait": true,
+   "wait_max": 15,
+   "sneak": true,
+   "label": "sneak ring -90 deg"
+  },
+  {
+   "t": 17.5,
+   "sneak": true,
+   "aim_at": "point:-14.0,1.6,-22.0",
+   "label": "watch bot1 from -90 deg"
+  },
+  {
+   "t": 20.5,
+   "goto": [
+    -19.3,
+    0.0,
+    -27.3
+   ],
+   "wait": true,
+   "wait_max": 15,
+   "sneak": true,
+   "label": "sneak ring -135 deg"
+  },
+  {
+   "t": 21.0,
+   "sneak": true,
+   "aim_at": "point:-14.0,1.6,-22.0",
+   "label": "watch bot1 from -135 deg"
+  },
+  {
+   "t": 24.0,
+   "goto": [
+    -14.0,
+    0.0,
+    -29.5
+   ],
+   "wait": true,
+   "wait_max": 15,
+   "sneak": true,
+   "label": "sneak ring +180 deg"
+  },
+  {
+   "t": 24.5,
+   "sneak": true,
+   "aim_at": "point:-14.0,1.6,-22.0",
+   "label": "watch bot1 from +180 deg"
+  },
+  {
+   "t": 27.5,
+   "goto": [
+    -8.7,
+    0.0,
+    -27.3
+   ],
+   "wait": true,
+   "wait_max": 15,
+   "sneak": true,
+   "label": "sneak ring +135 deg"
+  },
+  {
+   "t": 28.0,
+   "sneak": true,
+   "aim_at": "point:-14.0,1.6,-22.0",
+   "label": "watch bot1 from +135 deg"
+  }
+ ]
+}

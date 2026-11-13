@@ -1,6 +1,6 @@
 //! Command line. `combat_operation [--mission N] [--scenario NAME --shots DIR]
 //! [--duration S] [--shot-every S] [--layout qwerty|azerty] [--vsync] [--seed N]
-//! [--width W --height H] [--night]`
+//! [--width W --height H] [--night] [--host PORT | --join IP:PORT] [--netsim LAT_MS,LOSS_PCT]`
 use bevy::prelude::Resource;
 
 #[derive(Resource, Clone, Debug)]
@@ -24,6 +24,12 @@ pub struct Args {
     pub no_hud: bool,
     /// Extra stress: N extra bots / props for the slowest-case perf scenario.
     pub stress: u32,
+    /// NET: run an authoritative server on this UDP port (local player = client 0).
+    pub host: Option<u16>,
+    /// NET: connect to a host as a remote player ("127.0.0.1:7777").
+    pub join: Option<String>,
+    /// NET: simulated (one-way latency ms per direction, loss %) on this process' link.
+    pub netsim: Option<(f32, f32)>,
 }
 
 impl Default for Args {
@@ -43,6 +49,9 @@ impl Default for Args {
             night: false,
             no_hud: false,
             stress: 0,
+            host: None,
+            join: None,
+            netsim: None,
         }
     }
 }
@@ -74,6 +83,12 @@ impl Args {
                 "--night" => a.night = true,
                 "--no-hud" => a.no_hud = true,
                 "--stress" => a.stress = next(&mut i).parse().unwrap_or(0),
+                "--host" => a.host = next(&mut i).parse().ok(),
+                "--join" => a.join = Some(next(&mut i)),
+                "--netsim" => {
+                    let v: Vec<f32> = next(&mut i).split(',').filter_map(|x| x.trim().parse().ok()).collect();
+                    a.netsim = Some((v.first().copied().unwrap_or(0.0), v.get(1).copied().unwrap_or(0.0)));
+                }
                 other => eprintln!("unknown arg {other}"),
             }
             i += 1;

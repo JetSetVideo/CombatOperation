@@ -1,0 +1,96 @@
+{
+ "duration": 10.5,
+ "shot_every": 0.75,
+ "mission": 0,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "idle"
+  },
+  {
+   "t": 0.8,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "label": "sprint"
+  },
+  {
+   "t": 1.8,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "fire": true,
+   "label": "fire while sprinting"
+  },
+  {
+   "t": 3.3,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "fire": true,
+   "aim": true,
+   "label": "ADS+fire while sprinting"
+  },
+  {
+   "t": 4.8,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "jump": true,
+   "fire": true,
+   "label": "jump+fire while sprinting"
+  },
+  {
+   "t": 5.0,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "fire": true,
+   "label": "airborne fire"
+  },
+  {
+   "t": 6.0,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "reload": true,
+   "label": "reload while sprinting"
+  },
+  {
+   "t": 7.0,
+   "prone": true,
+   "label": "go prone"
+  },
+  {
+   "t": 7.3,
+   "fire": true,
+   "label": "fire prone"
+  },
+  {
+   "t": 8.5,
+   "prone": true,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "label": "sprint from prone"
+  },
+  {
+   "t": 9.5,
+   "label": "settle"
+  }
+ ]
+}

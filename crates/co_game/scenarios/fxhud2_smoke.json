@@ -1,0 +1,15 @@
+{
+  "duration": 13,
+  "mission": 6,
+  "shot_every": 100,
+  "shots_at": [2.0, 3.5, 5.0, 7.0, 9.5, 12.0],
+  "keys": [
+    {"t": 0.0, "label": "idle; QA hook CO_FXHUD_TEST_SMOKE drops a cloud on the aim point"},
+    {"t": 0.5, "slot": 4, "label": "select the throwable (smoke grenade, mission 6 loadout, index 4)"},
+    {"t": 1.5, "aim_at": "nearest_bot_chest", "aim": true, "label": "aim at the nearest bot"},
+    {"t": 2.2, "aim_at": "nearest_bot_chest", "aim": true, "fire": true, "slot": 4, "label": "throw"},
+    {"t": 2.6, "aim_at": "nearest_bot_chest", "aim": true, "label": "watch the cloud bloom (occludes the bot)"},
+    {"t": 8.0, "move": [0, 1], "label": "walk toward the cloud"},
+    {"t": 10.5, "move": [0, 0], "label": "settle (cloud thins ~8 s)"}
+  ]
+}

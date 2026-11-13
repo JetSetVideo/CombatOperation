@@ -1,0 +1,146 @@
+{
+ "duration": 100,
+ "shot_every": 2.0,
+ "mission": 0,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "briefing auto-close"
+  },
+  {
+   "t": 2.4,
+   "goto": [
+    -1.5,
+    0,
+    3.4
+   ],
+   "sprint": true,
+   "label": "run to the wall gap",
+   "wait": true,
+   "wait_max": 90
+  },
+  {
+   "t": 3.4,
+   "goto": [
+    -11.0,
+    0,
+    2.75
+   ],
+   "label": "WALL-WALK west, wall on the right shoulder",
+   "wait": true,
+   "wait_max": 90
+  },
+  {
+   "t": 4.4,
+   "aim_at": "point:-8,1.5,-12",
+   "crouch": true,
+   "label": "COVER crouch facing the wall"
+  },
+  {
+   "t": 7.4,
+   "aim_at": "point:-8,1.5,-12",
+   "label": "COVER release"
+  },
+  {
+   "t": 8.4,
+   "aim_at": "point:-8,1.5,-12",
+   "crouch": true,
+   "label": "stand up (toggle)"
+  },
+  {
+   "t": 8.9,
+   "aim_at": "point:-8,1.5,-12",
+   "label": "settle (neutral key before a wait key: harness key-clock jitter)"
+  },
+  {
+   "t": 9.4,
+   "goto": [
+    2.7,
+    0,
+    2.9
+   ],
+   "sprint": true,
+   "label": "run to the right edge of the gap",
+   "wait": true,
+   "wait_max": 90
+  },
+  {
+   "t": 10.4,
+   "aim_at": "point:2.7,1.5,-30",
+   "label": "ASSIST aim north past the tall wall end"
+  },
+  {
+   "t": 13.4,
+   "aim_at": "point:2.7,1.5,-30",
+   "aim": true,
+   "label": "ASSIST-ADS past the wall end"
+  },
+  {
+   "t": 15.9,
+   "goto": [
+    -6.0,
+    0,
+    -12.0
+   ],
+   "sprint": true,
+   "label": "run toward the brick house",
+   "wait": true,
+   "wait_max": 90
+  },
+  {
+   "t": 16.9,
+   "goto": [
+    -8.6,
+    0,
+    -22.0
+   ],
+   "label": "DOOR approach (east wall)",
+   "wait": true,
+   "wait_max": 90
+  },
+  {
+   "t": 17.9,
+   "goto": [
+    -15.0,
+    0,
+    -22.0
+   ],
+   "label": "DOOR through into the house",
+   "wait": true,
+   "wait_max": 25
+  },
+  {
+   "t": 18.9,
+   "aim_at": "point:-9,1.4,-22",
+   "label": "ROOM face the door, west wall behind"
+  },
+  {
+   "t": 21.9,
+   "aim_at": "point:-14,1.2,-18.5",
+   "label": "ROOM face north, south wall behind"
+  },
+  {
+   "t": 24.9,
+   "aim_at": "point:-9,1.4,-22",
+   "prone": true,
+   "label": "PRONE facing the door"
+  },
+  {
+   "t": 27.9,
+   "aim_at": "point:-9,1.4,-22",
+   "lean": 1.0,
+   "label": "PRONE lean right"
+  },
+  {
+   "t": 30.4,
+   "aim_at": "point:-9,1.4,-22",
+   "lean": -1.0,
+   "label": "PRONE lean left"
+  },
+  {
+   "t": 32.8,
+   "aim_at": "point:-9,1.4,-22",
+   "label": "done (idle until duration)"
+  }
+ ]
+}

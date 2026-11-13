@@ -1,0 +1,9 @@
+{
+  "duration": 12, "shot_every": 0, "mission": 4,
+  "shots_at": [0.3, 3.0, 6.0, 9.0, 11.5],
+  "keys": [
+    {"t": 0, "label": "briefing up: sim paused (mission_sim_paused 1, mission_elapsed 0)"},
+    {"t": 2.2, "move": [0, 1], "label": "running: sim clock advances"},
+    {"t": 5.0, "move": [0, 1], "label": "pause menu (CO_CAMPAIGN_TEST_PAUSE=3): frozen, mission_elapsed constant"}
+  ]
+}

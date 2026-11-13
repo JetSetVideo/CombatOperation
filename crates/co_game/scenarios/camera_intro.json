@@ -1,0 +1,20 @@
+{
+ "duration": 10,
+ "shot_every": 0,
+ "shots_at": [
+  1.0,
+  2.6,
+  3.4,
+  4.6,
+  5.4,
+  6.8,
+  7.4,
+  8.4
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "label": "intro fly-over (needs CO_CAMERA_INTRO=1): briefing closes at 2 s, then 3 shots x 2 s"
+  }
+ ]
+}

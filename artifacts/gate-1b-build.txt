@@ -1,0 +1,4 @@
+   1 warning: `co_game` (bin "combat_operation") generated 2 warnings
+   1 warning: field `armour_m` is never read
+   1 warning: fields `caliber` and `energy_j` are never read
+   1 warning: the following packages contain code that will be rejected by a future version of Rust: block v0.1.6

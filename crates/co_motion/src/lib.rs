@@ -5,6 +5,7 @@
 //! character-local (co_body convention: origin between the feet, facing -Z, +Y up).
 //! `state.foot_contact` / `state.balance` (0..1) feed reticle stability through `Kinematics`.
 //! On death: `Ragdoll::from_world(&world_joints, velocity)` + `impulse(at, dv)` + `step(dt, ground)`.
+pub mod footstep;
 pub mod gait;
 pub mod hit;
 pub mod ik;
@@ -12,10 +13,11 @@ pub mod locomotion;
 pub mod ragdoll;
 pub mod skeleton;
 
-pub use gait::{load_of, Gait, GaitMode, MotionParams, Stance};
+pub use footstep::{landing_loudness, material_factor, material_name, step_loudness, Footfall, FootfallKind};
+pub use gait::{load_of, Gait, GaitMode, LoadMults, MotionParams, Stance};
 pub use hit::HitReactions;
 pub use ik::two_bone;
-pub use locomotion::{ang_diff, basis, foot_points, step, to_world, FootState, MotionInput, MotionState};
+pub use locomotion::{ang_diff, basis, foot_points, step, to_world, FootState, GripInput, MotionExtra, MotionInput, MotionState};
 pub use ragdoll::Ragdoll;
 pub use skeleton::{Skeleton, BONES};
 

@@ -1,0 +1,72 @@
+{
+ "mission": 8,
+ "duration": 240,
+ "shot_every": 15,
+ "keys": [
+  {
+   "t": 0.0,
+   "goto": [
+    8.3,
+    0.0,
+    17.8
+   ],
+   "wait": true,
+   "wait_max": 150,
+   "label": "cross the plaza (route from co_ai nav)"
+  },
+  {
+   "t": 0.5,
+   "goto": [
+    7.3,
+    0.0,
+    1.3
+   ],
+   "wait": true,
+   "wait_max": 150,
+   "label": "to the tower door"
+  },
+  {
+   "t": 1.0,
+   "aim": true,
+   "fire": true,
+   "aim_at": "point:8,1.5,-20",
+   "label": "fire into the lobby: the tower wakes up"
+  },
+  {
+   "t": 3.0,
+   "aim": true,
+   "aim_at": "point:8,1.5,-20",
+   "cam": {
+    "pos": [
+     0.0,
+     78.0,
+     6.0
+    ],
+    "look_at": [
+     0.0,
+     0.0,
+     -18.0
+    ],
+    "fov": 70
+   },
+   "label": "top-down over the tower: stair routes drawn on top"
+  },
+  {
+   "t": 150.0,
+   "cam": {
+    "pos": [
+     -42.0,
+     30.0,
+     12.0
+    ],
+    "look_at": [
+     -14.0,
+     6.0,
+     -14.0
+    ],
+    "fov": 60
+   },
+   "label": "west side: bots descending the stairwell"
+  }
+ ]
+}

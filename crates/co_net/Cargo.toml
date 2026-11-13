@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 co_core.workspace = true
+co_ballistics.workspace = true
 glam.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -69,6 +69,18 @@ pub struct MotionParams {
     pub absorb: f32,
 }
 
+/// Loadout multipliers published by COMBAT in `LoadoutView.{speed,accel,jump,stride}_mult`
+/// (co_combat::movement_modifiers). 0 = "not filled" = keep co_motion's own load law.
+/// Wave 1b switch: when set they REPLACE co_motion's private speed/accel/jump/stride factors;
+/// `load` (pelvis spring tension, landing absorb, footstep loudness) still comes from mass/bulk.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LoadMults {
+    pub speed: f32,
+    pub accel: f32,
+    pub jump: f32,
+    pub stride: f32,
+}
+
 pub fn load_of(mass: f32, bulk: f32) -> f32 {
     ((mass.max(0.0) / 50.0).min(1.0) * 0.75 + bulk.clamp(0.0, 1.0) * 0.25).clamp(0.0, 1.0)
 }
@@ -103,6 +115,30 @@ impl MotionParams {
             damping: 0.42 + 0.12 * load,
             absorb: 0.6 * (1.0 + 0.8 * load),
         }
+    }
+
+    /// Apply COMBAT's published multipliers (fields <= 0 are ignored = own law kept).
+    pub fn with_mults(mut self, m: LoadMults) -> Self {
+        if m.speed > 0.0 {
+            let k = m.speed / self.speed_mult.max(1e-3);
+            self.top_sneak *= k;
+            self.top_walk *= k;
+            self.top_run *= k;
+            self.top_sprint *= k;
+            self.top_crouch *= k;
+            self.top_crawl *= k;
+            self.speed_mult = m.speed;
+        }
+        if m.accel > 0.0 {
+            self.accel = 14.0 * m.accel;
+        }
+        if m.jump > 0.0 {
+            self.jump_speed = 4.6 * m.jump;
+        }
+        if m.stride > 0.0 {
+            self.stride_mult = m.stride;
+        }
+        self
     }
 
     pub fn top_speed(&self, gait: Gait, stance: Stance) -> f32 {

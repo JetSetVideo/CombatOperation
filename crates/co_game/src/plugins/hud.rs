@@ -32,7 +32,7 @@ impl Plugin for HudPlugin {
             .add_systems(PostStartup, warm_panel_camera)
             .add_systems(
                 Update,
-                (hud_events, reticle, weapon_card, health_stealth, radar, detection_marks, objectives, panels, hud_telemetry)
+                (hud_events, reticle, weapon_card, health_stealth, radar, detection_marks, objectives, alarm_banner, panels, hud_telemetry)
                     .chain()
                     .in_set(CoSet::Hud),
             );
@@ -51,6 +51,23 @@ pub const RADAR_M: f32 = 45.0;
 /// Holster share of a switch before the weapon name changes (armory average);
 /// only used until the name flips, then the real split is known.
 pub const HOLSTER_SHARE: f32 = 0.45;
+/// Reticle: minimum tick radius / tick length (logical px) so it reads at any spread.
+pub const RETICLE_MIN_R: f32 = 14.0;
+pub const RETICLE_MIN_LEN: f32 = 14.0;
+/// On-screen headshot panel card (ratio of the 384x256 render target).
+pub const PANEL_UI_W: f32 = 260.0;
+pub const PANEL_UI_H: f32 = 174.0;
+/// Edge margin and gap between HUD blocks (logical px).
+pub const EDGE: f32 = 20.0;
+pub const GAP: f32 = 16.0;
+/// Central keep-out zone half extents (fraction of the screen): the reticle area.
+pub const CENTRE_FRAC: f32 = 0.10;
+/// ALARM! banner life (s), height (px) and pop overshoot.
+pub const ALARM_LIFE: f32 = 2.6;
+pub const ALARM_H: f32 = 130.0;
+pub const ALARM_POP: f32 = 1.15;
+/// Footstep loudness that draws a radar ring (walk 0.15 yes, sneak 0.04 no).
+pub const STEP_RING_MIN: f32 = 0.1;
 
 // ---------------------------------------------------------------- pure rules
 
@@ -87,6 +104,79 @@ pub fn switch_phase(from_name: &str, cur_name: &str, switching: f32, total: f32)
     } else {
         (SwitchPhase::Draw, p)
     }
+}
+
+/// Reticle geometry (radius, tick length, tick thickness) in logical px: radius from
+/// the spread cone with a floor, ticks longer/thicker as stability `s` drops and as
+/// the spread grows, never shorter than `RETICLE_MIN_LEN`.
+pub fn reticle_geom(spread_deg: f32, fov_rad: f32, view_h: f32, kick_px: f32, s: f32) -> (f32, f32, f32) {
+    let r = reticle_radius(spread_deg, fov_rad, view_h, kick_px).max(RETICLE_MIN_R + kick_px);
+    let s = s.clamp(0.0, 1.0);
+    let len = (RETICLE_MIN_LEN + (1.0 - s) * 8.0 + ((r - RETICLE_MIN_R) * 0.12).clamp(0.0, 6.0)).max(RETICLE_MIN_LEN);
+    let th = 4.0 + (1.0 - s) * 1.5;
+    (r, len, th)
+}
+
+/// Switch display from COMBAT's `LoadoutView.switch_phase/switch_progress` (+ the
+/// `WeaponSwitched.seconds` total): (phase, overall fill 0..1, holster/draw split 0..1).
+/// None = COMBAT has not filled the phase yet (caller falls back to the name rule).
+pub fn switch_view(phase: u8, phase_p: f32, switching: f32, total: f32) -> Option<(SwitchPhase, f32, Option<f32>)> {
+    let p = phase_p.clamp(0.0, 1.0);
+    match phase {
+        0 if switching <= 0.0 => Some((SwitchPhase::Ready, 1.0, None)),
+        0 => None,
+        1 => {
+            if total <= 0.0 {
+                return Some((SwitchPhase::Holster, 0.5 * p, None));
+            }
+            let elapsed = (total - switching).max(0.0);
+            let split = (p > 0.05).then(|| (elapsed / p / total).clamp(0.05, 0.95));
+            Some((SwitchPhase::Holster, (elapsed / total).clamp(0.0, 1.0), split))
+        }
+        _ => {
+            if total <= 0.0 {
+                return Some((SwitchPhase::Draw, 0.5 + 0.5 * p, None));
+            }
+            let draw_s = switching / (1.0 - p).max(1e-3);
+            let split = (p < 0.95).then(|| (1.0 - draw_s / total).clamp(0.05, 0.95));
+            Some((SwitchPhase::Draw, (1.0 - switching / total).clamp(0.0, 1.0), split))
+        }
+    }
+}
+
+/// Screen rect (left, top, w, h) of headshot panel `slot` on a `scr` screen: slot 0
+/// under the radar on the right edge, slots 1-2 along the top edge left of the radar.
+/// Never in the reticle zone, never over the radar / objective card / weapon card.
+pub fn panel_rect(slot: usize, scr: Vec2) -> (f32, f32, f32, f32) {
+    let radar = 2.0 * RADAR_PX + 10.0;
+    match slot {
+        0 => (scr.x - EDGE - PANEL_UI_W, EDGE + radar + GAP, PANEL_UI_W, PANEL_UI_H),
+        k => (scr.x - EDGE - radar - k as f32 * (GAP + PANEL_UI_W), EDGE, PANEL_UI_W, PANEL_UI_H),
+    }
+}
+
+/// ALARM! banner top (px): under the top panel row, but always clear of the
+/// reticle zone even at its pop overshoot (on short screens it rides over the panels).
+pub fn alarm_top(scr_h: f32) -> f32 {
+    let zone_top = scr_h * (0.5 - CENTRE_FRAC);
+    let below_panels = EDGE + PANEL_UI_H + GAP - 12.0;
+    below_panels.min(zone_top - 8.0 - ALARM_H * 0.5 * (1.0 + ALARM_POP)).max(EDGE)
+}
+
+/// Rect overlap (left, top, w, h).
+pub fn rects_overlap(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> bool {
+    a.0 < b.0 + b.2 && b.0 < a.0 + a.2 && a.1 < b.1 + b.3 && b.1 < a.1 + a.3
+}
+
+/// The reticle keep-out zone as a rect.
+pub fn centre_zone(scr: Vec2) -> (f32, f32, f32, f32) {
+    let z = scr * CENTRE_FRAC;
+    (scr.x * 0.5 - z.x, scr.y * 0.5 - z.y, 2.0 * z.x, 2.0 * z.y)
+}
+
+/// Radar ring for a footstep? Walk and louder; never the player's own sneaking.
+pub fn step_ring(loudness: f32, own: bool, sneaking: bool) -> bool {
+    loudness >= STEP_RING_MIN && !(own && sneaking)
 }
 
 /// Ink-splatter vignette opacity from health fraction and pain.
@@ -314,6 +404,7 @@ pub struct HudUi {
     pub obj_title: Entity,
     pub obj_text: Entity,
     pub status: Entity,
+    pub alarm: Entity,
 }
 
 #[derive(Clone, Debug)]
@@ -343,14 +434,24 @@ pub struct HudState {
     pub sw_from: String,
     /// Progress at which the draw phase began (0 = not yet seen).
     pub sw_split: f32,
-    /// (world pos, max radius m, age, life)
-    pub noise: Vec<(Vec3, f32, f32, f32)>,
+    /// (world pos, max radius m, age, life, footstep?)
+    pub noise: Vec<(Vec3, f32, f32, f32, bool)>,
     pub obj_pos: Vec<(u32, Vec3)>,
     pub obj_mission: Option<u32>,
     pub stability: f32,
     pub radar_bots: u32,
     pub marks_shown: u32,
+    pub reticle_r: f32,
+    /// 1 = switch bar from LoadoutView.switch_phase, 2 = name-flip fallback.
+    pub sw_source: u8,
     pub cpu_ms: f32,
+    /// `CO_HUD_DEBUG=1`: show the debug status line (hidden in captures otherwise).
+    pub debug: bool,
+    /// ALARM! banner age (None = hidden) and the last seen `MissionStatus.alarm_raised`.
+    pub alarm_age: Option<f32>,
+    pub alarm_seen: bool,
+    pub alarms: u32,
+    pub step_rings: u32,
 }
 
 /// Top-level HUD containers (hidden while MISSIONS' briefing/debrief is up).
@@ -427,21 +528,45 @@ fn spawn_hud(
         .id();
 
     // Reticle.
+    // Every reticle stroke = colour fill + ink border + paper halo (reads on any colour).
+    let halo = paper.with_alpha(0.92);
     let mut ticks = [Entity::PLACEHOLDER; 4];
     for t in &mut ticks {
         *t = commands
-            .spawn((abs_node(0.0, 0.0, 12.0, 3.0), BackgroundColor(ink), Outline::new(Val::Px(1.0), Val::ZERO, paper), GlobalZIndex(10)))
+            .spawn((
+                Node { border: UiRect::all(Val::Px(1.5)), ..abs_node(0.0, 0.0, 14.0, 4.0) },
+                BackgroundColor(ink),
+                BorderColor(ink),
+                Outline::new(Val::Px(2.5), Val::ZERO, halo),
+                GlobalZIndex(10),
+            ))
             .id();
     }
-    let dot = commands.spawn((abs_node(0.0, 0.0, 4.0, 4.0), BackgroundColor(ink), BorderRadius::MAX, Outline::new(Val::Px(1.0), Val::ZERO, paper), GlobalZIndex(10))).id();
+    let dot = commands
+        .spawn((
+            Node { border: UiRect::all(Val::Px(1.5)), ..abs_node(0.0, 0.0, 6.0, 6.0) },
+            BackgroundColor(ink),
+            BorderColor(ink),
+            BorderRadius::MAX,
+            Outline::new(Val::Px(2.0), Val::ZERO, halo),
+            GlobalZIndex(10),
+        ))
+        .id();
     let ads_ring = commands
-        .spawn((Node { border: UiRect::all(Val::Px(2.0)), ..abs_node(0.0, 0.0, 40.0, 40.0) }, BorderColor(ink), BorderRadius::MAX, GlobalZIndex(10), Visibility::Hidden))
+        .spawn((
+            Node { border: UiRect::all(Val::Px(3.0)), ..abs_node(0.0, 0.0, 40.0, 40.0) },
+            BorderColor(ink),
+            BorderRadius::MAX,
+            Outline::new(Val::Px(2.0), Val::ZERO, halo),
+            GlobalZIndex(10),
+            Visibility::Hidden,
+        ))
         .id();
     let mut hit_strokes = [Entity::PLACEHOLDER; 4];
     for h in &mut hit_strokes {
         *h = commands.spawn((abs_node(0.0, 0.0, 14.0, 3.5), BackgroundColor(paper), Outline::new(Val::Px(1.5), Val::ZERO, ink), GlobalZIndex(11), Visibility::Hidden)).id();
     }
-    let hit_star = commands.spawn((abs_node(0.0, 0.0, 46.0, 46.0), ImageNode::new(star), GlobalZIndex(11), Visibility::Hidden)).id();
+    let hit_star = commands.spawn((abs_node(0.0, 0.0, 46.0, 46.0), ImageNode::new(star.clone()), GlobalZIndex(11), Visibility::Hidden)).id();
     let hit_label = commands
         .spawn((
             Node { position_type: PositionType::Absolute, width: Val::Px(240.0), ..default() },
@@ -669,6 +794,7 @@ fn spawn_hud(
     // Definite width: wrapped text gets a correct measured height (else the last lines are culled).
     let obj_text = commands.spawn((Text::new(""), tfont(&comic, 16.0), TextColor(ink), Node { width: Val::Px(358.0), ..default() }, ChildOf(ocard))).id();
 
+    st.debug = std::env::var("CO_HUD_DEBUG").is_ok_and(|v| v == "1");
     let status = commands
         .spawn((
             Text::new(""),
@@ -676,13 +802,33 @@ fn spawn_hud(
             TextColor(ink),
             Node { position_type: PositionType::Absolute, left: Val::Px(360.0), bottom: Val::Px(6.0), ..default() },
             GlobalZIndex(8),
+            if st.debug { Visibility::Inherited } else { Visibility::Hidden },
         ))
         .id();
+
+    // ALARM! comic burst (top centre, below the panel row, outside the reticle zone).
+    let alarm = commands
+        .spawn((
+            abs_node(0.0, 0.0, 380.0, ALARM_H),
+            ImageNode { image: star.clone(), color: Color::WHITE, ..default() },
+            GlobalZIndex(19),
+            Visibility::Hidden,
+        ))
+        .id();
+    commands.spawn((
+            Node { position_type: PositionType::Absolute, left: Val::Px(0.0), top: Val::Px(24.0), width: Val::Px(380.0), ..default() },
+            Text::new("ALARM!"),
+            tfont(&bang, 68.0),
+            TextColor(palette.accents[0]),
+            TextShadow { offset: Vec2::splat(5.0), color: ink },
+            TextLayout::new_with_justify(JustifyText::Center),
+            ChildOf(alarm),
+        ));
 
     st.ui = Some(HudUi {
         ticks, dot, ads_ring, hit_strokes, hit_star, hit_label, vignette, hp_fill, hp_lost, hp_cap_tick, hp_text, seen_fill, noise_fill,
         alert_fill, posture, wpn_name, wpn_ammo, sw_fill, sw_split, sw_text, radar_north, bot_arrows, cones, rings, obj_marks, end_zone,
-        marks, obj_title, obj_text, status,
+        marks, obj_title, obj_text, status, alarm,
     });
 }
 
@@ -814,8 +960,10 @@ mod sys {
         mut st: ResMut<HudState>,
         player: Query<(&Actor, &LoadoutView, &GlobalTransform), With<Player>>,
         bots: Query<(&Actor, &GlobalTransform, &Health), With<Bot>>,
+        gait: Query<&Kinematics, With<Player>>,
         args: Res<crate::cli::Args>,
         mut force: Local<Option<Option<f32>>>,
+        mut alarm_at: Local<Option<Option<f32>>>,
     ) {
         let t0 = Instant::now();
         let dt = time.delta_secs().min(0.05);
@@ -838,8 +986,22 @@ mod sys {
                 }
             }
         }
+        // QA hook: `CO_FXHUD_TEST_ALARM=<seconds>` pops the ALARM! banner (no sim change).
+        let alarm_when = *alarm_at.get_or_insert_with(|| std::env::var("CO_FXHUD_TEST_ALARM").ok().and_then(|v| v.parse::<f32>().ok()));
+        if alarm_when.is_some_and(|at| time.elapsed_secs() >= at) {
+            *alarm_at = Some(None);
+            st.alarm_age = Some(0.0);
+            st.alarms += 1;
+        }
+        let sneaking = gait.single().is_ok_and(|k| k.gait == Gait::Sneak);
         for e in ev.read() {
             match &e.0 {
+                GameEvent::AlarmRaised { .. } => {
+                    if st.alarm_age.is_none_or(|a| a > 1.0) {
+                        st.alarm_age = Some(0.0);
+                        st.alarms += 1;
+                    }
+                }
                 GameEvent::ShotFired { shooter, .. } if Some(*shooter) == pid => {
                     st.kick = (st.kick + 9.0).min(28.0);
                 }
@@ -856,9 +1018,16 @@ mod sys {
                         }
                     }
                 }
-                GameEvent::Noise { pos, loudness, .. } if *loudness > 0.05 => {
+                GameEvent::Noise { pos, loudness, kind, source } if *loudness > 0.05 => {
+                    let step = *kind == co_core::events::NoiseKind::Footstep;
+                    if step && !step_ring(*loudness, Some(*source) == pid, sneaking) {
+                        continue;
+                    }
                     if !st.noise.iter().any(|n| n.2 < 0.2 && n.0.distance(*pos) < 1.0) {
-                        let ring = (*pos, (loudness * 25.0).clamp(3.0, 30.0), 0.0, 0.9);
+                        if step {
+                            st.step_rings += 1;
+                        }
+                        let ring = if step { (*pos, (loudness * 25.0).clamp(2.0, 12.0), 0.0, 0.6, true) } else { (*pos, (loudness * 25.0).clamp(3.0, 30.0), 0.0, 0.9, false) };
                         if st.noise.len() < N_RINGS {
                             st.noise.push(ring);
                         } else if let Some(old) = st.noise.iter_mut().max_by(|a, b| a.2.total_cmp(&b.2)) {
@@ -883,6 +1052,13 @@ mod sys {
             n.2 += dt;
         }
         st.noise.retain(|n| n.2 < n.3);
+        if let Some(a) = st.alarm_age.as_mut() {
+            // Unclamped: the banner lasts ALARM_LIFE seconds even when frames are slow.
+            *a += time.delta_secs();
+        }
+        if st.alarm_age.is_some_and(|a| a >= ALARM_LIFE) {
+            st.alarm_age = None;
+        }
         st.cpu_ms += t0.elapsed().as_secs_f32() * 1000.0;
     }
 
@@ -908,13 +1084,12 @@ mod sys {
         };
         let (w, h) = (win.width(), win.height());
         let px_per_deg = (h * 0.5) / (fov * 0.5).tan() * std::f32::consts::PI / 180.0;
-        let r = reticle_radius(aim.spread_deg, fov, h, st.kick);
         let c = Vec2::new(w * 0.5, h * 0.5) + Vec2::new(aim.sway_deg.x, -aim.sway_deg.y) * px_per_deg - Vec2::Y * st.kick * 0.25;
         let s = stability(aim.spread_deg, k.balance, aim.sway_deg.length());
         st.stability = s;
+        let (r, len, th) = reticle_geom(aim.spread_deg, fov, h, st.kick, s);
+        st.reticle_r = r;
         let col = if s > 0.66 { palette.ink } else if s > 0.33 { palette.accents[1] } else { palette.accents[0] };
-        let len = 10.0 + (1.0 - s) * 10.0;
-        let th = 3.0 + (1.0 - s) * 1.5;
         let dirs = [Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y];
         for (i, d) in dirs.iter().enumerate() {
             let e = u.ticks[i];
@@ -925,12 +1100,12 @@ mod sys {
             set_bg(&mut bg, e, col);
         }
         show(&mut ui, u.dot, s > 0.55);
-        place(&mut ui, u.dot, c.x - 2.0, c.y - 2.0);
+        place(&mut ui, u.dot, c.x - 3.0, c.y - 3.0);
         set_bg(&mut bg, u.dot, col);
         let ads = aim.ads > 0.5;
         show(&mut ui, u.ads_ring, ads);
         if ads {
-            let d = 2.0 * r + 10.0;
+            let d = 2.0 * r + 12.0;
             size(&mut ui, u.ads_ring, Val::Px(d), Val::Px(d));
             place(&mut ui, u.ads_ring, c.x - d * 0.5, c.y - d * 0.5);
             if let Ok(mut b) = borders.get_mut(u.ads_ring) {
@@ -1011,11 +1186,21 @@ mod sys {
         buf.clear();
         let _ = write!(buf, "{} / {}", lo.ammo_in_mag, lo.ammo_reserve);
         set_text(&mut txt, u.wpn_ammo, &buf);
-        let (phase, p) = switch_phase(&st.sw_from, &lo.weapon_name, lo.switching, st.sw_total);
-        if phase == SwitchPhase::Draw && st.sw_split <= 0.0 {
-            st.sw_split = p.max(0.01);
-        }
-        let split = if st.sw_split > 0.0 { st.sw_split } else { HOLSTER_SHARE };
+        // COMBAT's phase fields first; the old name-flip rule only while they are unfilled.
+        let (phase, p, split) = match switch_view(lo.switch_phase, lo.switch_progress, lo.switching, st.sw_total) {
+            Some((ph, p, sp)) => {
+                st.sw_source = 1;
+                (ph, p, sp.unwrap_or(HOLSTER_SHARE))
+            }
+            None => {
+                st.sw_source = 2;
+                let (phase, p) = switch_phase(&st.sw_from, &lo.weapon_name, lo.switching, st.sw_total);
+                if phase == SwitchPhase::Draw && st.sw_split <= 0.0 {
+                    st.sw_split = p.max(0.01);
+                }
+                (phase, p, if st.sw_split > 0.0 { st.sw_split } else { HOLSTER_SHARE })
+            }
+        };
         size(&mut ui, u.sw_fill, Val::Percent(p * 100.0), Val::Percent(100.0));
         show(&mut ui, u.sw_split, phase != SwitchPhase::Ready);
         if let Ok((mut n, _, _)) = ui.get_mut(u.sw_split) {
@@ -1139,7 +1324,7 @@ mod sys {
         st.radar_bots = n_bots;
         for (i, &e) in u.rings.iter().enumerate() {
             match st.noise.get(i) {
-                Some(&(pos, maxr, age, life)) => {
+                Some(&(pos, maxr, age, life, step)) => {
                     let rr = (maxr * (age / life).sqrt() * scale).max(2.0);
                     let v = radar_xy(pos - me, yaw);
                     let on = v.length() - rr < RADAR_PX;
@@ -1147,7 +1332,9 @@ mod sys {
                     size(&mut ui, e, Val::Px(2.0 * rr), Val::Px(2.0 * rr));
                     place(&mut ui, e, c.x + v.x - rr, c.y + v.y - rr);
                     if let Ok(mut b) = borders.get_mut(e) {
-                        b.0 = palette.ink.with_alpha(1.0 - age / life);
+                        // Footsteps in blue, everything else in ink.
+                        let base = if step { palette.accents[2] } else { palette.ink };
+                        b.0 = base.with_alpha(1.0 - age / life);
                     }
                 }
                 None => show(&mut ui, e, false),
@@ -1215,8 +1402,13 @@ mod sys {
             set_text(&mut txt, e, if bang { "!" } else { "?" });
             let fs = (28.0 + aw.level.clamp(0.0, 1.0) * 24.0 / 4.0).round() * 4.0;
             let fs = fs.clamp(28.0, 56.0);
+            let scr = camera.logical_viewport_size().unwrap_or(Vec2::new(1600.0, 900.0));
+            let zone = centre_zone(scr);
+            // Inside the reticle zone the mark is ghosted so it never hides the target.
+            let ghost = rects_overlap((sp.x - 15.0, sp.y - fs, 30.0, fs), zone);
             if let Ok((mut c, mut f)) = col.get_mut(e) {
                 let want = if bang { palette.accents[0] } else { palette.accents[1] };
+                let want = if ghost { want.with_alpha(0.35) } else { want };
                 if c.0 != want {
                     c.0 = want;
                 }
@@ -1241,11 +1433,17 @@ mod sys {
         mut txt: Query<&mut Text>,
         mut buf: Local<String>,
         mut roots: Query<&mut Visibility, With<HudRoot>>,
+        virt: Res<Time<Virtual>>,
+        tel: Res<Telemetry>,
     ) {
         let t0 = Instant::now();
         let st = &mut *st;
         let Some(u) = &st.ui else { return };
-        let want = if mission.briefing_open || mission.finished { Visibility::Hidden } else { Visibility::Inherited };
+        // Hidden under the briefing/debrief and while CAMPAIGN's pause menu stops Time<Virtual>.
+        // ... and during CAMERA's cinematic shots (camera_mode 2 = intro fly-over, 3 = death orbit) until
+        // the shared `CameraFx.cinematic` flag lands (requests-CAMERA R1).
+        let cine = tel.counters.get("camera_mode").is_some_and(|m| *m == 2.0 || *m == 3.0);
+        let want = if mission.briefing_open || mission.finished || virt.is_paused() || cine { Visibility::Hidden } else { Visibility::Inherited };
         for mut v in &mut roots {
             if *v != want {
                 *v = want;
@@ -1267,6 +1465,40 @@ mod sys {
         }
         let _ = write!(buf, "{} Reach the end zone", if mission.in_end_zone { "[X]" } else { "[  ]" });
         set_text(&mut txt, u.obj_text, &buf);
+        st.cpu_ms += t0.elapsed().as_secs_f32() * 1000.0;
+    }
+
+    /// ALARM! comic burst: on `GameEvent::AlarmRaised` (hud_events) or the rising edge
+    /// of `MissionStatus.alarm_raised`; pops, shakes, holds, shrinks away.
+    pub fn alarm_banner(mut st: ResMut<HudState>, mission: Res<MissionStatus>, windows: Query<&Window>, mut ui: UiQ) {
+        let t0 = Instant::now();
+        let st = &mut *st;
+        if mission.alarm_raised && !st.alarm_seen && st.alarm_age.is_none() {
+            st.alarm_age = Some(0.0);
+            st.alarms += 1;
+        }
+        st.alarm_seen = mission.alarm_raised;
+        let Some(u) = &st.ui else { return };
+        let Ok(win) = windows.single() else { return };
+        match st.alarm_age {
+            None => show(&mut ui, u.alarm, false),
+            Some(a) => {
+                show(&mut ui, u.alarm, true);
+                let shake = if a < 0.5 { (a * 60.0).sin() * 6.0 * (1.0 - a / 0.5) } else { 0.0 };
+                // Below the top panel row, above the reticle zone.
+                place(&mut ui, u.alarm, win.width() * 0.5 - 190.0 + shake, alarm_top(win.height()));
+                let sc = if a < 0.12 {
+                    0.4 + (ALARM_POP - 0.4) * a / 0.12
+                } else if a < 0.25 {
+                    ALARM_POP - (ALARM_POP - 1.0) * (a - 0.12) / 0.13
+                } else if a > ALARM_LIFE - 0.3 {
+                    ((ALARM_LIFE - a) / 0.3).max(0.05)
+                } else {
+                    1.0
+                };
+                turn(&mut ui, u.alarm, -0.05, sc);
+            }
+        }
         st.cpu_ms += t0.elapsed().as_secs_f32() * 1000.0;
     }
 
@@ -1316,6 +1548,7 @@ mod sys {
         mut pui: Query<(Entity, &mut PanelUi, &mut Node, &mut Transform), Without<PanelCam>>,
         mut warm: Query<(Entity, &mut PanelWarm)>,
         solids: Res<WorldSolids>,
+        windows: Query<&Window>,
     ) {
         for (e, mut w) in &mut warm {
             w.0 = w.0.saturating_sub(1);
@@ -1327,6 +1560,7 @@ mod sys {
         let dt = time.delta_secs().min(0.05);
         let st = &mut *st;
         let Some((_, bang)) = st.fonts.clone() else { return };
+        let scr = windows.single().map(|w| Vec2::new(w.width(), w.height())).unwrap_or(Vec2::new(1600.0, 900.0));
         // Launch due requests.
         let mut i = 0;
         while i < st.panel_queue.len() {
@@ -1352,15 +1586,16 @@ mod sys {
                 ))
                 .id();
             let tilt = [-0.035, 0.028, -0.02][slot];
+            let (pl, pt, pw, ph) = panel_rect(slot, scr);
             let root = commands
                 .spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(400.0 + slot as f32 * 310.0),
-                        top: Val::Px(24.0),
-                        width: Val::Px(300.0),
-                        height: Val::Px(200.0),
-                        border: UiRect::all(Val::Px(6.0)),
+                        left: Val::Px(pl),
+                        top: Val::Px(pt),
+                        width: Val::Px(pw),
+                        height: Val::Px(ph),
+                        border: UiRect::all(Val::Px(5.0)),
                         ..default()
                     },
                     BorderColor(palette.ink),
@@ -1372,11 +1607,11 @@ mod sys {
                 ))
                 .id();
             commands.spawn((Node { width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() }, ImageNode::new(img), ChildOf(root)));
-            let (l, b, rot) = [(10.0, 4.0, -0.12), (150.0, 100.0, 0.10), (12.0, 110.0, -0.06)][view];
+            let (l, b, rot) = [(8.0, 2.0, -0.12), (128.0, 88.0, 0.10), (10.0, 96.0, -0.06)][view];
             commands.spawn((
                 Node { position_type: PositionType::Absolute, left: Val::Px(l), top: Val::Px(b), ..default() },
                 Text::new(PANEL_WORDS[req.word % PANEL_WORDS.len()]),
-                TextFont { font: bang.clone(), font_size: 54.0, ..default() },
+                TextFont { font: bang.clone(), font_size: 46.0, ..default() },
                 TextColor(palette.accents[1]),
                 TextShadow { offset: Vec2::splat(4.0), color: palette.ink },
                 Transform::from_rotation(Quat::from_rotation_z(rot)),
@@ -1400,7 +1635,14 @@ mod sys {
             let sc = if a < 0.12 { 0.6 + 0.45 * a / 0.12 } else if a < 0.2 { 1.05 - 0.05 * (a - 0.12) / 0.08 } else if a > PANEL_LIFE - 0.25 { 1.0 - 0.3 * (a - (PANEL_LIFE - 0.25)) / 0.25 } else { 1.0 };
             tf.scale = Vec3::splat(sc.max(0.1));
             if a > PANEL_LIFE - 0.25 {
-                node.top = Val::Px(24.0 - (a - (PANEL_LIFE - 0.25)) * 320.0);
+                // Slide out toward the nearest edge: right column -> right, top row -> up.
+                let (pl, pt, _, _) = panel_rect(p.slot, scr);
+                let k = (a - (PANEL_LIFE - 0.25)) * 1100.0;
+                if p.slot == 0 {
+                    node.left = Val::Px(pl + k);
+                } else {
+                    node.top = Val::Px(pt - k);
+                }
             }
             if a >= PANEL_LIFE {
                 commands.entity(e).despawn();
@@ -1425,7 +1667,7 @@ mod sys {
         mut buf: Local<String>,
     ) {
         let t0 = Instant::now();
-        if let (Some(u), Ok((k, aim, sx))) = (&st.ui, player.single()) {
+        if let (true, Some(u), Ok((k, aim, sx))) = (st.debug, &st.ui, player.single()) {
             buf.clear();
             let fps = 1.0 / time.delta_secs().max(1e-4);
             let _ = write!(
@@ -1445,6 +1687,13 @@ mod sys {
         tel.set("hud_marks", st.marks_shown as f64);
         tel.set("hud_hits", st.hits as f64);
         tel.set("hud_noise_rings", st.noise.len() as f64);
+        tel.set("hud_step_rings", st.step_rings as f64);
+        tel.set("hud_reticle_r", st.reticle_r as f64);
+        tel.set("hud_switch_source", st.sw_source as f64);
+        tel.set("hud_alarms", st.alarms as f64);
+        tel.set("hud_alarm_shown", st.alarm_age.is_some() as u8 as f64);
+        tel.set("hud_alarm_age", st.alarm_age.unwrap_or(-1.0) as f64);
+        tel.set("hud_debug_line", st.debug as u8 as f64);
     }
 }
 
@@ -1531,6 +1780,67 @@ mod tests {
         assert_eq!(panels_to_queue(1, 2), 0);
         assert!(PANEL_W <= 384 && PANEL_H <= 256);
         assert_eq!(part_caption(BodyPart::Head), "HEAD");
+    }
+
+    #[test]
+    fn reticle_has_a_minimum_and_grows_with_spread() {
+        let fov = 68f32.to_radians();
+        // ADS rifle (0.3 deg): the cone is ~3.5 px, the reticle keeps its 14 px floor.
+        let (r, len, th) = reticle_geom(0.3, fov, 900.0, 0.0, 1.0);
+        assert_eq!(r, RETICLE_MIN_R);
+        assert!(len >= RETICLE_MIN_LEN && th >= 4.0);
+        let (r2, len2, _) = reticle_geom(4.0, fov, 900.0, 0.0, 0.3);
+        assert!(r2 > 3.0 * r && len2 > len, "{r2} {len2}");
+        // Kick pushes the ticks out from the floor too.
+        assert_eq!(reticle_geom(0.3, fov, 900.0, 9.0, 1.0).0, RETICLE_MIN_R + 9.0);
+    }
+
+    #[test]
+    fn switch_bar_reads_combat_phase_fields() {
+        // 0.6 s holster + 0.9 s draw = 1.5 s.
+        assert_eq!(switch_view(0, 0.0, 0.0, 1.5), Some((SwitchPhase::Ready, 1.0, None)));
+        assert_eq!(switch_view(0, 0.0, 0.7, 1.5), None, "unfilled -> name fallback");
+        let (ph, p, split) = switch_view(1, 0.5, 1.2, 1.5).unwrap();
+        assert_eq!(ph, SwitchPhase::Holster);
+        assert!((p - 0.2).abs() < 1e-5 && (split.unwrap() - 0.4).abs() < 1e-4, "{p} {split:?}");
+        let (ph, p, split) = switch_view(2, 1.0 / 3.0, 0.6, 1.5).unwrap();
+        assert_eq!(ph, SwitchPhase::Draw);
+        assert!((p - 0.6).abs() < 1e-5 && (split.unwrap() - 0.4).abs() < 1e-3, "{p} {split:?}");
+        // No WeaponSwitched seen: halves.
+        assert_eq!(switch_view(2, 0.5, 0.3, 0.0).unwrap().1, 0.75);
+    }
+
+    #[test]
+    fn panels_sit_on_the_top_right_edges_away_from_the_reticle() {
+        for scr in [Vec2::new(1280.0, 720.0), Vec2::new(1600.0, 900.0), Vec2::new(1920.0, 1080.0)] {
+            let zone = centre_zone(scr);
+            let radar = (scr.x - EDGE - 2.0 * RADAR_PX - 10.0, EDGE, 2.0 * RADAR_PX + 10.0, 2.0 * RADAR_PX + 10.0);
+            let objectives = (EDGE, EDGE, 380.0, 200.0);
+            let weapon_card = (scr.x - 22.0 - 320.0, scr.y - 22.0 - 160.0, 320.0, 160.0);
+            let rects: Vec<_> = (0..MAX_PANELS).map(|k| panel_rect(k, scr)).collect();
+            for (i, r) in rects.iter().enumerate() {
+                // 5 % pop-in overshoot still clear of the reticle zone.
+                let grown = (r.0 - r.2 * 0.03, r.1 - r.3 * 0.03, r.2 * 1.06, r.3 * 1.06);
+                assert!(!rects_overlap(grown, zone), "{scr} panel {i} in the centre");
+                assert!(!rects_overlap(*r, radar) && !rects_overlap(*r, objectives) && !rects_overlap(*r, weapon_card), "{scr} panel {i}");
+                assert!(r.0 >= 0.0 && r.1 >= 0.0 && r.0 + r.2 <= scr.x && r.1 + r.3 <= scr.y);
+                for (j, o) in rects.iter().enumerate() {
+                    assert!(i == j || !rects_overlap(*r, *o));
+                }
+            }
+            // The ALARM! banner (scaled about its centre) stays above the reticle zone.
+            let top = alarm_top(scr.y);
+            assert!(top + ALARM_H * 0.5 * (1.0 + ALARM_POP) < zone.1, "{scr} {top}");
+            assert!(top >= EDGE);
+        }
+    }
+
+    #[test]
+    fn footstep_rings_skip_own_sneaking() {
+        assert!(step_ring(0.15, false, false));
+        assert!(!step_ring(0.04, false, false));
+        assert!(!step_ring(0.3, true, true));
+        assert!(step_ring(0.3, true, false));
     }
 
     #[test]

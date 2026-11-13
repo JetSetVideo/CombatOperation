@@ -1,0 +1,74 @@
+{
+ "mission": 7,
+ "duration": 8.5,
+ "shot_every": 1000,
+ "shots_at": [
+  3.0,
+  3.6,
+  5.0,
+  5.6,
+  7.0,
+  7.8
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "briefing"
+  },
+  {
+   "t": 1.9,
+   "label": "officer front (trenchcoat panels, tie ribbon)",
+   "cam": {
+    "pos": [
+     -3.2,
+     1.35,
+     -41.6
+    ],
+    "look_at": [
+     -4.0,
+     1.0,
+     -44.0
+    ],
+    "fov": 36
+   }
+  },
+  {
+   "t": 4.0,
+   "label": "officer back three-quarter (coat-tail ribbons)",
+   "cam": {
+    "pos": [
+     -5.8,
+     1.25,
+     -45.9
+    ],
+    "look_at": [
+     -4.0,
+     0.8,
+     -44.0
+    ],
+    "fov": 36
+   }
+  },
+  {
+   "t": 6.0,
+   "label": "officer side",
+   "cam": {
+    "pos": [
+     -1.4,
+     1.1,
+     -44.3
+    ],
+    "look_at": [
+     -4.0,
+     0.8,
+     -44.0
+    ],
+    "fov": 34
+   }
+  },
+  {
+   "t": 8.0,
+   "label": "end"
+  }
+ ]
+}

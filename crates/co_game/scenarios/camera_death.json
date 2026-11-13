@@ -1,0 +1,59 @@
+{
+ "duration": 90,
+ "shot_every": 2.0,
+ "mission": 0,
+ "night": false,
+ "keys": [
+  {
+   "t": 0,
+   "label": "briefing auto-close"
+  },
+  {
+   "t": 2.4,
+   "goto": [
+    0.5,
+    0,
+    4.0
+   ],
+   "sprint": true,
+   "label": "run to the wall gap",
+   "wait": true,
+   "wait_max": 60
+  },
+  {
+   "t": 3.4,
+   "goto": [
+    0.5,
+    0,
+    -1.5
+   ],
+   "sprint": true,
+   "label": "through the gap",
+   "wait": true,
+   "wait_max": 60
+  },
+  {
+   "t": 4.4,
+   "goto": [
+    5.0,
+    0,
+    -9.0
+   ],
+   "sprint": true,
+   "label": "run at the patrol (east of the fence)",
+   "wait": true,
+   "wait_max": 60
+  },
+  {
+   "t": 5.4,
+   "aim_at": "nearest_bot_chest",
+   "fire": true,
+   "label": "fire: alert every bot"
+  },
+  {
+   "t": 6.4,
+   "aim_at": "point:5,1.5,-40",
+   "label": "DEATH stand in the open until killed (death orbit cam)"
+  }
+ ]
+}

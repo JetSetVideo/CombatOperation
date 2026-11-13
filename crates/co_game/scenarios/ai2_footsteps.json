@@ -1,0 +1,81 @@
+{
+ "mission": 9,
+ "night": true,
+ "duration": 200,
+ "shot_every": 10,
+ "keys": [
+  {
+   "t": 0.0,
+   "goto": [
+    14.3,
+    0.0,
+    30.8
+   ],
+   "wait": true,
+   "wait_max": 120,
+   "label": "walk (concrete) to the east side"
+  },
+  {
+   "t": 0.5,
+   "goto": [
+    3.3,
+    0.0,
+    30.8
+   ],
+   "wait": true,
+   "wait_max": 75,
+   "label": "walk to the entrance"
+  },
+  {
+   "t": 1.0,
+   "goto": [
+    3.3,
+    0.0,
+    28.8
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "sneak": true,
+   "label": "sneak in"
+  },
+  {
+   "t": 1.5,
+   "goto": [
+    11.3,
+    0.0,
+    2.8
+   ],
+   "wait": true,
+   "wait_max": 120,
+   "sneak": true,
+   "label": "sneak to the foot of escalator A (concrete, quiet)"
+  },
+  {
+   "t": 2.0,
+   "move": [
+    0,
+    0
+   ],
+   "label": "pause at the foot"
+  },
+  {
+   "t": 6.0,
+   "goto": [
+    11.3,
+    5.0,
+    -6.5
+   ],
+   "wait": true,
+   "wait_max": 60,
+   "label": "RUN up the metal escalator (SheetMetal x1.6)"
+  },
+  {
+   "t": 6.5,
+   "move": [
+    0,
+    0
+   ],
+   "label": "stop on the landing: who heard it?"
+  }
+ ]
+}
