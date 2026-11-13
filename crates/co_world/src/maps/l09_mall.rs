@@ -29,7 +29,7 @@ fn glass_rail(k: &mut Kit, along_x: bool, fixed: f32, from: f32, to: f32, y: f32
 }
 
 pub fn build() -> Kit {
-    let mut k = Kit::new(9, "Golden Harbour Centre", 60.0, 70.0, 30.0);
+    let mut k = Kit::new(9, "Golden Harbour Plaza", 60.0, 70.0, 30.0);
     k.ground(Concrete, srgb(0.36, 0.36, 0.38));
     let (x0, z0, x1, z1) = (-40.0, -50.0, 40.0, 30.0);
     let (vx0, vz0, vx1, vz1) = (-12.0, -25.0, 12.0, 5.0); // atrium void

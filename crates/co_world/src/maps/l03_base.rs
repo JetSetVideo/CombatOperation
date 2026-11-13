@@ -1,4 +1,4 @@
-//! Mission 3 — 1963, Crab Key (Jamaica): island secret base, spring day, clear.
+//! Mission 3 — 1963, Kingfisher Cay (Jamaica): island secret base, spring day, clear.
 //! South: beach (start) and a mangrove swamp crossed by boardwalks. Compound
 //! wall with a gate, a breach and an east wicket. Inside: two-floor control
 //! bunker, 12 m transmitter platform (ladder), hangar, fuel tanks, prisoner hut.
@@ -13,7 +13,7 @@ const PALM: [f32; 3] = [0.30, 0.55, 0.25];
 const LAMP: [f32; 3] = [1.0, 0.92, 0.75];
 
 pub fn build() -> Kit {
-    let mut k = Kit::new(3, "Crab Key", 90.0, 90.0, 40.0);
+    let mut k = Kit::new(3, "Kingfisher Cay", 90.0, 90.0, 40.0);
     k.ground(Sand, srgb(0.90, 0.82, 0.58));
 
     // --- mangrove swamp + boardwalks (top 0.5 over water at 0.35)

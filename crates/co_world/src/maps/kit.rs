@@ -172,6 +172,7 @@ impl Kit {
                 ground: MaterialId::Dirt,
                 ground_color: srgb(0.62, 0.58, 0.42),
                 solids: Vec::new(),
+                props: Vec::new(),
                 interactives: Vec::new(),
                 lights: Vec::new(),
                 player_spawn: Vec3::ZERO,
@@ -225,6 +226,37 @@ impl Kit {
     }
     pub fn tint(&mut self, i: usize, col: [f32; 3]) {
         self.l.solids[i].color = Some(srgb(col[0], col[1], col[2]));
+    }
+    /// Decorative prop (no collision). `col` in sRGB, `rot` = (yaw, pitch, roll) radians.
+    pub fn prop(&mut self, shape: PropShape, center: Vec3, size: Vec3, rot: Vec3, col: [f32; 3], m: MaterialId, tag: &str) -> usize {
+        self.l.props.push(PropDef { shape, center, size, rot, color: srgb(col[0], col[1], col[2]), emissive: 0.0, material: m, tag: tag.into() });
+        self.l.props.len() - 1
+    }
+    /// Glowing prop (neon, lit window, lantern): unlit, `glow` ~1..6.
+    pub fn glow(&mut self, shape: PropShape, center: Vec3, size: Vec3, rot: Vec3, col: [f32; 3], glow: f32, tag: &str) -> usize {
+        let i = self.prop(shape, center, size, rot, col, MaterialId::Glass, tag);
+        self.l.props[i].emissive = glow;
+        i
+    }
+    /// Palm: leaning trunk (cylinder) + 6 drooping frond ellipsoids. Decoration only.
+    pub fn palm(&mut self, x: f32, z: f32, h: f32, lean_yaw: f32) {
+        let (sy, cy) = lean_yaw.sin_cos();
+        let lean = v(sy, 0.0, cy) * (h * 0.15);
+        self.prop(PropShape::Cylinder, v(x, 0.0, z) + v(0.0, h * 0.5, 0.0) + lean * 0.5, v(0.35, h, 0.35), v(lean_yaw, 0.15, 0.0), [0.48, 0.36, 0.24], MaterialId::Wood, "palm trunk");
+        let top = v(x, h, z) + lean;
+        for k in 0..6 {
+            let a = k as f32 * std::f32::consts::TAU / 6.0;
+            let d = v(a.sin(), 0.0, a.cos());
+            self.prop(PropShape::Sphere, top + d * 1.1 - v(0.0, 0.25, 0.0), v(0.5, 0.18, 2.4), v(a, 0.35, 0.0), [0.30, 0.55, 0.22], MaterialId::Wood, "palm frond");
+        }
+    }
+    /// Conifer: trunk + three stacked cones (Alpine / Berlin park). Decoration only.
+    pub fn pine(&mut self, x: f32, z: f32, h: f32) {
+        self.prop(PropShape::Cylinder, v(x, h * 0.15, z), v(0.3, h * 0.3, 0.3), Vec3::ZERO, [0.35, 0.25, 0.18], MaterialId::Wood, "pine trunk");
+        for (i, f) in [(0, 0.55f32), (1, 0.42), (2, 0.28)] {
+            let y = h * (0.35 + 0.22 * i as f32);
+            self.prop(PropShape::Cone, v(x, y, z), v(h * f, h * 0.38, h * f), Vec3::ZERO, [0.16, 0.32, 0.24], MaterialId::Wood, "pine crown");
+        }
     }
     /// Horizontal slab whose TOP is at `top` (walkable surface).
     pub fn slab(&mut self, x0: f32, z0: f32, x1: f32, z1: f32, top: f32, thick: f32, m: MaterialId, tag: &str) -> usize {

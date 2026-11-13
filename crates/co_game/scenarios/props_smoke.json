@@ -1,0 +1,8 @@
+{
+  "duration": 4,
+  "shot_every": 0,
+  "shots_at": [3.0],
+  "keys": [
+    {"t": 0.0, "cam": {"pos": [0.0, 4.0, 30.0], "look_at": [0.0, 3.0, 16.0], "fov": 60}, "label": "props smoke test: palm + pine near spawn"}
+  ]
+}

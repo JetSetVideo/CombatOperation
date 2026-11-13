@@ -14,7 +14,7 @@ const NEON_CYAN: [f32; 3] = [0.20, 0.95, 1.0];
 const OFFICE: [f32; 3] = [0.95, 0.95, 1.0];
 
 pub fn build() -> Kit {
-    let mut k = Kit::new(8, "Nakagawa Plaza", 50.0, 60.0, 40.0);
+    let mut k = Kit::new(8, "Halcyon Tower", 50.0, 60.0, 40.0);
     k.ground(Concrete, srgb(0.40, 0.40, 0.44));
 
     // --- tower: 5 floors + roof

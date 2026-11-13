@@ -192,6 +192,48 @@ fn build_level(
         }
     }
 
+    // --- props: decorative set dressing (no collider). One unit mesh per shape, scaled per prop.
+    {
+        use co_world::PropShape;
+        let mut shape_mesh: HashMap<u8, Handle<Mesh>> = HashMap::new();
+        let mut prop_mats: HashMap<([u32; 3], u32, u8), Handle<StandardMaterial>> = HashMap::new();
+        for p in &def.props {
+            let mesh = shape_mesh
+                .entry(p.shape as u8)
+                .or_insert_with(|| match p.shape {
+                    PropShape::Box => meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
+                    PropShape::Cylinder => meshes.add(Cylinder::new(0.5, 1.0)),
+                    PropShape::Cone => meshes.add(Cone { radius: 0.5, height: 1.0 }),
+                    PropShape::Sphere => meshes.add(Sphere::new(0.5).mesh().ico(2).unwrap()),
+                    PropShape::Capsule => meshes.add(Capsule3d::new(0.25, 0.5)),
+                    PropShape::Wedge => meshes.add(Extrusion::new(Triangle2d::new(Vec2::new(-0.5, -0.5), Vec2::new(0.5, -0.5), Vec2::new(-0.5, 0.5)), 1.0)),
+                    PropShape::Torus => meshes.add(Torus { minor_radius: 0.1, major_radius: 0.4 }),
+                })
+                .clone();
+            let key = ([p.color[0].to_bits(), p.color[1].to_bits(), p.color[2].to_bits()], p.emissive.to_bits(), p.material as u8);
+            let mat = prop_mats
+                .entry(key)
+                .or_insert_with(|| {
+                    let col = Color::linear_rgb(p.color[0], p.color[1], p.color[2]);
+                    let mut m = pbr(p.material, col);
+                    if p.emissive > 0.0 {
+                        m.unlit = true;
+                        m.emissive = LinearRgba::rgb(p.color[0] * p.emissive, p.color[1] * p.emissive, p.color[2] * p.emissive);
+                    }
+                    mats.add(m)
+                })
+                .clone();
+            let rot = Quat::from_euler(EulerRot::YXZ, p.rot.x, p.rot.y, p.rot.z);
+            commands.spawn((
+                Mesh3d(mesh),
+                MeshMaterial3d(mat),
+                Transform { translation: p.center, rotation: rot, scale: p.size.max(Vec3::splat(0.001)) },
+                Name::new(format!("Prop {:?} {}", p.shape, p.tag)),
+            ));
+        }
+        telemetry.set("world_props", def.props.len() as f64);
+    }
+
     // --- interactives: InteractiveC + mesh (glass panes / car bodies already render as solids)
     let mut kind_mats: HashMap<u8, Handle<StandardMaterial>> = HashMap::new();
     for i in &def.interactives {

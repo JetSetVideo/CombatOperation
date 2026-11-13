@@ -892,7 +892,7 @@ fn camera_probe(
 const INTRO_SHOTS: [(&str, &str, &str, f32); 10] = [
     ("SPLASH - the valley, the castle above", "TIER - along the cable line", "WORM - boots in the snow", 35.0),
     ("SPLASH - the villa on the cape at dusk", "TIER - the roof ridge", "WORM - the cat burglar", 50.0),
-    ("SPLASH - Crab Key, the volcano behind", "TIER - the mangrove edge", "WORM - through the roots", 28.0),
+    ("SPLASH - Kingfisher Cay, the volcano behind", "TIER - the mangrove edge", "WORM - through the roots", 28.0),
     ("SPLASH - Port Hercule at night", "TIER - the pontoon", "WORM - low over the water", 40.0),
     ("SPLASH - fog over the rail yard", "TIER - the wall of wagons", "WORM - under the sodium lamps", 40.0),
     ("SPLASH - cranes over the docks", "TIER - between the containers", "WORM - bumper height", 40.0),

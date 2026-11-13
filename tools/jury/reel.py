@@ -118,7 +118,9 @@ def main():
         for name, scen, extra, env, keep in FEATURES:
             out = os.path.join(ROOT, "artifacts", "shots", f"jury{a.round}", f"f_{name}")
             lines, _ = run(scen, out, extra, env)
-            have = [l for l in lines if os.path.exists(os.path.join(out, l.get("png", "")))]
+            # Skip frames taken while the briefing is still up (it auto-closes ~2 s in): jury V1 got
+            # identical "thermal_1" / "night_1" dossier frames because of it.
+            have = [l for l in lines if os.path.exists(os.path.join(out, l.get("png", ""))) and l.get("t", 0) >= 2.5]
             if not have:
                 index.append(f"- {name}: NO FRAMES\n")
                 continue

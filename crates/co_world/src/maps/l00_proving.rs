@@ -50,6 +50,9 @@ pub fn build() -> Kit {
     k.solid(v(-2.0, 0.4, -14.0), v(3.0, 0.8, 1.0), Water, "trough");
 
     k.spawn(v(0.0, 0.0, 22.0), 0.0, v(4.0, 1.0, 4.0));
+    // Set-dressing smoke test for the PropDef contract (decoration only, no collider).
+    k.palm(-7.0, 18.0, 6.0, 0.6);
+    k.pine(7.5, 17.0, 7.0);
     k.end(v(0.0, 0.0, -62.0), v(4.0, 1.0, 4.0));
     k.bot(v(0.0, 0.0, -12.0), PI, "guard", 1, &[v(0.0, 0.0, -12.0), v(6.0, 0.0, -12.0)]);
     k.bot(v(-14.0, 0.0, -22.0), PI, "guard", 1, &[]);

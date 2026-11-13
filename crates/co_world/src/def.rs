@@ -129,6 +129,41 @@ pub struct ObjectiveDef {
     pub score: u32,
 }
 
+/// Shape of a decorative prop. Unit shapes scaled by `PropDef::size` (so a Sphere with a
+/// non-uniform size is an ellipsoid, a Cylinder can be an oval column, etc.).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PropShape {
+    Box,
+    Cylinder,
+    Cone,
+    Sphere,
+    Capsule,
+    /// Right-angle ramp: full height at -X, zero at +X, extruded along Z (roofs, ramps, gables).
+    Wedge,
+    /// Ring in the XZ plane (lifebuoys, wheels, arches when rotated).
+    Torus,
+}
+
+/// Decoration only: NOT in ballistics / LOS / collision. Pair it with a `SolidDef` when it
+/// must block (a box approximation). Rendered by WORLD (`plugins/world.rs`), cel-shaded and
+/// inked like everything else.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PropDef {
+    pub shape: PropShape,
+    pub center: Vec3,
+    /// Size of the unrotated shape (x, y, z), metres.
+    pub size: Vec3,
+    /// Euler angles in radians, applied as yaw (Y), then pitch (X), then roll (Z).
+    pub rot: Vec3,
+    /// Linear RGB flat colour.
+    pub color: [f32; 3],
+    /// 0 = lit normally; > 0 = glows (neon, lit windows, lanterns), unlit.
+    pub emissive: f32,
+    /// What it is made of (thermal look, future destruction).
+    pub material: MaterialId,
+    pub tag: String,
+}
+
 /// Everything the client needs to build and run a level.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LevelDef {
@@ -140,6 +175,9 @@ pub struct LevelDef {
     pub ground: MaterialId,
     pub ground_color: [f32; 3],
     pub solids: Vec<SolidDef>,
+    /// Decorative, non-colliding set dressing (see `PropDef`).
+    #[serde(default)]
+    pub props: Vec<PropDef>,
     pub interactives: Vec<InteractiveDef>,
     pub lights: Vec<LightDef>,
     pub player_spawn: Vec3,
@@ -195,11 +233,11 @@ pub struct MissionDef {
 pub const CANON: [(u32, u32, &str, &str, &str, Season, TimeOfDay, Weather, &str); 10] = [
     (1, 1954, "castle", "Werfen", "Austria", Season::Winter, TimeOfDay::Night, Weather::Snow, "Where Eagles Dare; The Great Escape"),
     (2, 1959, "villa", "Cap Ferrat", "France", Season::Summer, TimeOfDay::Dusk, Weather::Clear, "To Catch a Thief; North by Northwest"),
-    (3, 1963, "secret base", "Crab Key", "Jamaica", Season::Spring, TimeOfDay::Day, Weather::Clear, "Dr. No; You Only Live Twice"),
+    (3, 1963, "secret base", "Kingfisher Cay", "Jamaica", Season::Spring, TimeOfDay::Day, Weather::Clear, "Dr. No; You Only Live Twice"),
     (4, 1968, "yacht", "Monaco", "Monaco", Season::Summer, TimeOfDay::Night, Weather::Clear, "Thunderball; The Thomas Crown Affair"),
     (5, 1972, "rail yard", "Berlin", "East Germany", Season::Autumn, TimeOfDay::Night, Weather::Fog, "The Spy Who Came in from the Cold; Funeral in Berlin"),
     (6, 1977, "docks", "Marseille", "France", Season::Autumn, TimeOfDay::Day, Weather::Overcast, "The French Connection; Ronin"),
-    (7, 1985, "jungle compound", "Val Verde", "Central America", Season::Summer, TimeOfDay::Dawn, Weather::Rain, "Commando; Predator"),
+    (7, 1985, "jungle compound", "Costa Sombra", "Central America", Season::Summer, TimeOfDay::Dawn, Weather::Rain, "Commando; Predator"),
     (8, 1988, "skyscraper", "Los Angeles", "USA", Season::Winter, TimeOfDay::Night, Weather::Clear, "Die Hard; Heat"),
     (9, 1997, "commercial center", "Hong Kong", "Hong Kong", Season::Summer, TimeOfDay::Dusk, Weather::Rain, "Police Story; Hard Boiled; Face/Off"),
     (10, 2010, "medina rooftops", "Tangier", "Morocco", Season::Spring, TimeOfDay::Day, Weather::Clear, "The Bourne Ultimatum; Inception"),

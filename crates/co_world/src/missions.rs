@@ -122,7 +122,7 @@ const STORIES_A: [Story; 5] = [
     // ---------------------------------------------------------------- 3 · 1963
     Story {
         codename: "OBSIDIAN",
-        title: "The Beam over Crab Key",
+        title: "The Beam over Kingfisher Cay",
         agent: "Nathaniel Crane",
         matricule: "CO-1963-11-J",
         loadout: &["p9", "p22s", "smg9s", "sg12p", "frag"],
@@ -131,7 +131,7 @@ const STORIES_A: [Story; 5] = [
             "CARIBBEAN, APRIL 1963. Jamaica has been independent for eight months; the missile crisis of last October \
              still makes every radar operator in the region jumpy. Test rockets launched from the Florida coast have been \
              losing their telemetry over the sea, one after another, always at the same bearing.",
-            "The bearing crosses CRAB KEY, a guano island bought by THE OBSIDIAN FOUNDATION, a mining concern with \
+            "The bearing crosses KINGFISHER CAY, a guano island bought by THE OBSIDIAN FOUNDATION, a mining concern with \
              spotless paperwork and no visible mine. Fishermen speak of a dragon that breathes fire on the swamp at night. \
              Our analysts speak of a beam transmitter hidden under the volcano cone.",
             "Land on the north beach at sunrise, follow the mangrove path, and put the transmitter out of business with \
@@ -243,7 +243,7 @@ const STORIES_B: [Story; 5] = [
         loadout: &["p45", "ar556", "sg12p", "am50", "frag"],
         par_time_s: 330.0,
         briefing: [
-            "REPUBLIC OF VAL VERDE, JUNE 1985. The rainy season has started early. In the hills above the river, a deposed \
+            "REPUBLIC OF COSTA SOMBRA, JUNE 1985. The rainy season has started early. In the hills above the river, a deposed \
              colonel named TEODORO CRUZ LAZO and his mercenaries of the FRENTE SOMBRA have dug into an old coffee \
              plantation, waiting for enough money and enough rifles to take back a capital that does not want him.",
             "Four days ago they took DR. ELENA RUIZ, the engineer who runs the hydro dam downstream, to force the \
@@ -597,6 +597,7 @@ mod tests {
             ground: MaterialId::Concrete,
             ground_color: [0.5; 3],
             solids: vec![],
+            props: vec![],
             interactives: vec![],
             lights: vec![],
             player_spawn: Vec3::ZERO,

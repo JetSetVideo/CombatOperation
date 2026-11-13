@@ -14,7 +14,7 @@ const CYPRESS: [f32; 3] = [0.15, 0.32, 0.20];
 const LANTERN: [f32; 3] = [1.0, 0.80, 0.50];
 
 pub fn build() -> Kit {
-    let mut k = Kit::new(2, "Villa Bellevue", 70.0, 80.0, 30.0);
+    let mut k = Kit::new(2, "Villa Les Mouettes", 70.0, 80.0, 30.0);
     k.ground(Dirt, srgb(0.78, 0.72, 0.58));
     let (a, b) = (1.5, 3.0); // terrace heights
 

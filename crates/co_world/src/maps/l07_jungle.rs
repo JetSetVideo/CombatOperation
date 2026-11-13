@@ -1,4 +1,4 @@
-//! Mission 7 — 1985, Val Verde: jungle compound, dawn, rain.
+//! Mission 7 — 1985, Costa Sombra: jungle compound, dawn, rain.
 //! South jungle (start). A river gorge between two 4 m ridges: the rope bridge
 //! (stairs up, 15 m span) or the stepping-stone ford in the east ridge gap
 //! (1 m jumps). North: the compound — command hut (2 floors), stilt hut with
@@ -27,7 +27,7 @@ fn watchtower(k: &mut Kit, x: f32, z: f32) -> f32 {
 }
 
 pub fn build() -> Kit {
-    let mut k = Kit::new(7, "Val Verde Compound", 90.0, 90.0, 30.0);
+    let mut k = Kit::new(7, "Costa Sombra Compound", 90.0, 90.0, 30.0);
     k.ground(Dirt, srgb(MUD[0], MUD[1], MUD[2]));
     let r = 4.0; // ridge height
 
