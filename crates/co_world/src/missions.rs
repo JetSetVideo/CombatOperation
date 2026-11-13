@@ -297,7 +297,8 @@ const STORIES_B: [Story; 5] = [
         title: "Rain on the Glass Atrium",
         agent: "Kit Lau Wing-kei",
         matricule: "CO-1997-06-H",
-        loadout: &["p9", "p45", "smg9c", "sg12p", "flash"],
+        // Jury V2 (historian): a seconded 1997 RHKP officer carries a revolver, not a .45 service pistol.
+        loadout: &["p9", "r357s", "smg9c", "sg12p", "flash"],
         par_time_s: 270.0,
         briefing: [
             "KOWLOON, JUNE 30, 1997. Tomorrow at midnight the flag changes over Hong Kong. Typhoon rain lashes the harbour, \

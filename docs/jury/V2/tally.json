@@ -1,0 +1,972 @@
+{
+ "votes": {
+  "J11": "FAIL",
+  "J12": "PASS",
+  "J13": "FAIL",
+  "J14": "FAIL",
+  "J15": "FAIL",
+  "J16": "FAIL",
+  "J17": "FAIL",
+  "J18": "FAIL",
+  "J19": "FAIL",
+  "J20": "FAIL"
+ },
+ "overall": {
+  "art": {
+   "J11": 3,
+   "J12": 4,
+   "J13": 4,
+   "J14": 4,
+   "J15": 3,
+   "J16": 4,
+   "J17": 4,
+   "J18": 3,
+   "J19": 3,
+   "J20": 4
+  },
+  "readability": {
+   "J11": 3,
+   "J12": 3,
+   "J13": 3,
+   "J14": 3,
+   "J15": 3,
+   "J16": 3,
+   "J17": 3,
+   "J18": 3,
+   "J19": 3,
+   "J20": 4
+  },
+  "craft": {
+   "J11": 3,
+   "J12": 3,
+   "J13": 3,
+   "J14": 3,
+   "J15": 3,
+   "J16": 3,
+   "J17": 3,
+   "J18": 2,
+   "J19": 3,
+   "J20": 3
+  },
+  "atmosphere": {
+   "J11": 4,
+   "J12": 3,
+   "J13": 4,
+   "J14": 4,
+   "J15": 3,
+   "J16": 3,
+   "J17": 4,
+   "J18": 3,
+   "J19": 3,
+   "J20": 4
+  },
+  "gameplay-feel": {
+   "J11": 3,
+   "J12": 3,
+   "J13": 3,
+   "J14": 3,
+   "J15": 3,
+   "J16": 3,
+   "J17": 3,
+   "J18": 3,
+   "J19": 3,
+   "J20": 3
+  }
+ },
+ "levels": {
+  "M0": {
+   "J11": [
+    4,
+    4,
+    3,
+    3,
+    4
+   ],
+   "J12": [
+    3,
+    4,
+    3,
+    2,
+    3
+   ],
+   "J13": [
+    3,
+    4,
+    3,
+    3,
+    3
+   ],
+   "J14": [
+    4,
+    4,
+    3,
+    3,
+    3
+   ],
+   "J15": [
+    3,
+    4,
+    3,
+    3,
+    3
+   ],
+   "J16": [
+    3,
+    3,
+    3,
+    2,
+    3
+   ],
+   "J17": [
+    4,
+    4,
+    3,
+    3,
+    4
+   ],
+   "J18": [
+    3,
+    3,
+    2,
+    3,
+    3
+   ],
+   "J19": [
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "J20": [
+    4,
+    4,
+    3,
+    3,
+    3
+   ]
+  },
+  "M1": {
+   "J11": [
+    3,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J12": [
+    4,
+    4,
+    3,
+    4,
+    3
+   ],
+   "J13": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J14": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J15": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J16": [
+    4,
+    2,
+    3,
+    4,
+    3
+   ],
+   "J17": [
+    4,
+    3,
+    3,
+    4,
+    4
+   ],
+   "J18": [
+    3,
+    2,
+    3,
+    4,
+    3
+   ],
+   "J19": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J20": [
+    4,
+    4,
+    3,
+    4,
+    3
+   ]
+  },
+  "M2": {
+   "J11": [
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "J12": [
+    4,
+    4,
+    3,
+    4,
+    3
+   ],
+   "J13": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J14": [
+    4,
+    4,
+    3,
+    4,
+    3
+   ],
+   "J15": [
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "J16": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J17": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J18": [
+    3,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J19": [
+    3,
+    3,
+    2,
+    3,
+    3
+   ],
+   "J20": [
+    3,
+    3,
+    3,
+    3,
+    3
+   ]
+  },
+  "M3": {
+   "J11": [
+    4,
+    4,
+    3,
+    4,
+    3
+   ],
+   "J12": [
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "J13": [
+    3,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J14": [
+    3,
+    3,
+    3,
+    3,
+    2
+   ],
+   "J15": [
+    3,
+    4,
+    3,
+    3,
+    3
+   ],
+   "J16": [
+    3,
+    3,
+    3,
+    3,
+    2
+   ],
+   "J17": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J18": [
+    3,
+    3,
+    3,
+    3,
+    2
+   ],
+   "J19": [
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "J20": [
+    4,
+    4,
+    3,
+    3,
+    2
+   ]
+  },
+  "M4": {
+   "J11": [
+    3,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J12": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J13": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J14": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J15": [
+    3,
+    2,
+    2,
+    3,
+    3
+   ],
+   "J16": [
+    4,
+    2,
+    2,
+    4,
+    3
+   ],
+   "J17": [
+    4,
+    4,
+    3,
+    4,
+    3
+   ],
+   "J18": [
+    3,
+    2,
+    2,
+    4,
+    3
+   ],
+   "J19": [
+    3,
+    2,
+    3,
+    3,
+    3
+   ],
+   "J20": [
+    4,
+    3,
+    3,
+    4,
+    2
+   ]
+  },
+  "M5": {
+   "J11": [
+    3,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J12": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J13": [
+    4,
+    4,
+    3,
+    4,
+    3
+   ],
+   "J14": [
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "J15": [
+    3,
+    2,
+    3,
+    3,
+    3
+   ],
+   "J16": [
+    4,
+    2,
+    3,
+    4,
+    3
+   ],
+   "J17": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J18": [
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "J19": [
+    3,
+    2,
+    3,
+    3,
+    3
+   ],
+   "J20": [
+    3,
+    3,
+    3,
+    4,
+    3
+   ]
+  },
+  "M6": {
+   "J11": [
+    3,
+    4,
+    3,
+    4,
+    3
+   ],
+   "J12": [
+    3,
+    4,
+    3,
+    2,
+    2
+   ],
+   "J13": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J14": [
+    3,
+    4,
+    3,
+    4,
+    3
+   ],
+   "J15": [
+    3,
+    4,
+    3,
+    3,
+    3
+   ],
+   "J16": [
+    3,
+    3,
+    3,
+    2,
+    3
+   ],
+   "J17": [
+    4,
+    4,
+    3,
+    4,
+    3
+   ],
+   "J18": [
+    3,
+    3,
+    2,
+    3,
+    3
+   ],
+   "J19": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J20": [
+    4,
+    4,
+    3,
+    4,
+    2
+   ]
+  },
+  "M7": {
+   "J11": [
+    3,
+    2,
+    3,
+    4,
+    3
+   ],
+   "J12": [
+    4,
+    3,
+    3,
+    4,
+    4
+   ],
+   "J13": [
+    4,
+    3,
+    3,
+    4,
+    4
+   ],
+   "J14": [
+    4,
+    3,
+    2,
+    4,
+    4
+   ],
+   "J15": [
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "J16": [
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "J17": [
+    4,
+    3,
+    3,
+    4,
+    4
+   ],
+   "J18": [
+    3,
+    3,
+    2,
+    4,
+    3
+   ],
+   "J19": [
+    3,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J20": [
+    3,
+    3,
+    2,
+    3,
+    3
+   ]
+  },
+  "M8": {
+   "J11": [
+    3,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J12": [
+    3,
+    4,
+    3,
+    3,
+    3
+   ],
+   "J13": [
+    4,
+    3,
+    3,
+    4,
+    4
+   ],
+   "J14": [
+    3,
+    3,
+    2,
+    3,
+    3
+   ],
+   "J15": [
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "J16": [
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "J17": [
+    4,
+    4,
+    3,
+    4,
+    3
+   ],
+   "J18": [
+    3,
+    2,
+    2,
+    4,
+    3
+   ],
+   "J19": [
+    3,
+    2,
+    2,
+    2,
+    3
+   ],
+   "J20": [
+    4,
+    4,
+    3,
+    4,
+    3
+   ]
+  },
+  "M9": {
+   "J11": [
+    3,
+    2,
+    3,
+    4,
+    3
+   ],
+   "J12": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J13": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J14": [
+    3,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J15": [
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "J16": [
+    4,
+    2,
+    3,
+    4,
+    3
+   ],
+   "J17": [
+    3,
+    2,
+    3,
+    4,
+    3
+   ],
+   "J18": [
+    3,
+    3,
+    3,
+    3,
+    2
+   ],
+   "J19": [
+    3,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J20": [
+    3,
+    3,
+    3,
+    4,
+    2
+   ]
+  },
+  "M10": {
+   "J11": [
+    3,
+    4,
+    3,
+    3,
+    3
+   ],
+   "J12": [
+    4,
+    4,
+    3,
+    4,
+    4
+   ],
+   "J13": [
+    4,
+    3,
+    3,
+    4,
+    4
+   ],
+   "J14": [
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "J15": [
+    3,
+    4,
+    3,
+    4,
+    3
+   ],
+   "J16": [
+    3,
+    2,
+    3,
+    3,
+    2
+   ],
+   "J17": [
+    4,
+    4,
+    3,
+    4,
+    3
+   ],
+   "J18": [
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "J19": [
+    4,
+    3,
+    3,
+    4,
+    3
+   ],
+   "J20": [
+    4,
+    4,
+    3,
+    4,
+    3
+   ]
+  }
+ },
+ "fixes": {
+  "J11": [
+   "1. full/M9_J9.png & full/M7_J9.png lower half (region [800,1000,2400,1800]): raise the floor of the dark tone to a dark mid-grey and draw ground hatching/dots 2\u20133\u00d7 coarser and lighter than the surface, so the probe's \u2265 90% near-black cells drop below ~40% and the hatching that is already there becomes visible at 1080p.",
+   "2. All gameplay frames, every outline (seen on full/M0_J4.png [1000,1000,1500,1500]): change the uniform shader line to a variable-weight line: thick on silhouette/occlusion edges, thin on creases, tapered ends, thinner with depth (M2_J9 showed no depth thinning), and anti-alias it to remove the stair-steps.",
+   "3. Night levels M1/M4/M5/M8/M9 characters (full/M8_J4.png [1000,500,2200,1800]): keep the rim, but add a black outer contour around it and 2\u20133 interior lines (collar, belt, sleeve fold, knee) so figures are drawn, not cut-outs; make the rim continuous on the silhouette.",
+   "4. Screentone scale (full/M0_J4.png legs; all sheets): tie dot/hatch period to screen size (\u2248 6\u201310 px at 1080p) instead of world size, so tone reads on whole frames and not only on 500-px crops.",
+   "5. Foliage in M7 (full/M7_J9.png [900,400,2300,1500]) and M3: replace blob shading with inked leaf-cluster contours (scalloped silhouette + a few interior strokes, Moebius/Vance shorthand) and spotted blacks under the canopy.",
+   "6. Architecture far planes in M6/M10 (sheets M6 J8\u2013J9, M10 J4\u2013J9): add the contour + screentone treatment already used in features/mission_intro_m6_2.png to the in-game building planes; large white walls need at least edge lines and a tone band at the base.",
+   "7. features/night_2.png lamp pool: replace the soft gradient disc with a hard-edged light shape (flat lit colour inside, dot tone at the edge band), comic-style.",
+   "8. features/thermal_2.png: keep the ink pass in thermal mode \u2014 white contours on cold geometry and black contour around hot bodies \u2014 so the vision mode stays in the drawn world."
+  ],
+  "J12": [
+   "1. full/M1_J3.png [1000,1000,2200,1700] (and the dot screens in M5, M8, M10): make the halftone follow tone. Larger or denser dots in shade, none in light, and a different screen angle per plane, so dots shape form instead of acting as a flat overlay. Add a flat ink contact shadow under the feet.",
+   "2. full/M6_J5.png (whole frame; dominant #989088, saturation 0.17): give La Joliette a signature colour and a clear hour. If it is the 02:00 night the briefing may state, use sodium-orange pools on blue-black docks. If it is day, use hot ochre stone and a hard Mediterranean blue sky. Then rework intro m6_2 so it stops duplicating m6_1.",
+   "3. All gameplay skies (e.g. full/M3_J3.png and full/M6_J5.png top band y 260\u2013324, luma sd 1.6\u20132.0): add a subtle paper-fibre grain and a 2\u20133-band sky (BD flat gradation), and vary ink weight: heavy on silhouette and occlusion edges, thin on interior lines.",
+   "4. full/M8_J3.png [800,0,2600,1000]: pull the violet (#7838e8, saturation 0.64) down toward deep indigo. Add warm fluorescent or desk-lamp practicals and a window plane with city lights, so it reads as \"1988 office tower at night\" rather than abstract neon.",
+   "5. HUD corners (top-left objective r\u00e9citatif, e.g. full/M2_J3.png [0,0,1100,600], and the bottom bars): they cover ~10 % of every frame at luma > 200. Fade or shrink the r\u00e9citatif to its title after a few seconds, and print the bottom bars on a cream/paper tone instead of pure white so they stop competing with the lamp pools.",
+   "6. full/M4_J6.png [0,900,3200,1800]: cap the lamp-pool value at a warm cream (~luma 200, not paper white), and add a halftone falloff ring at its edge so it reads as painted light and not an unpainted gap.",
+   "7. full/M9_J5.png and M9_J6 (42\u201346 % of pixels under luma 30): tint the aplats noirs toward deep blue/teal for a coloured BD night, and rim-light the enemies in cyan or neon so they separate from the blacks.",
+   "8. full/M3_J3.png (38\u201360 % of pixels over luma 200, cream #e0d0a8 = 37 %): add one saturated turquoise/violet shadow band on sand and structures and deepen the sea band, so the island planes separate. For M5 (full/M5_J3.png [700,250,2700,1250]), light the street lamp and add one cool counter-hue (signal green or moon-blue rim)."
+  ],
+  "J13": [
+   "1. features/headshot_panels_2.png top strip [800,0,2400,640] and M7_J7 [900,0,2300,560]: break the equal-thumbnail grid. Make panel 1 a tall narrow close-up and panel 2 the wide impact panel, tilt one panel 2\u20134\u00b0, and let the SFX word break the border into the gutter. Run the panel content through the full ink/hatching pass so it reads as drawn, not as a camera feed.",
+   "2. features/headshot_panels_3.png and M0_J8 (HEADSHOT! with no strip): hold the strip at least ~1.5 s with a slide-in and fade, and trigger it on every \"HEADSHOT!\" pop. Currently the strip band is 0.0 % cream in both frames.",
+   "3. M6_J6 / M7_J7 in-world SFX: map onomatopoeia per weapon class (revolver \"BLAM!\", rifle \"TAC-TAC-TAC\", SMG \"BRRT\", silenced .22 \"PFFT\", impacts \"TCHAK\"). \"FUMP\" should be reserved for launchers and smoke. Draw every word with the black outline and fill, never a bare grey like \"KRAK?\".",
+   "4. M0_J8 bottom-centre banner [900,1400,2300,1800]: raise \"ALARM RAISED!\" ~60 px so its lower ink border is visible (red currently runs to row 1799). Also drop the duplicate \"ALARM RAISED!\" line from the top-left caption, or replace it with a one-line instruction.",
+   "5. M1/M2/M4/M5/M9 J6\u2013J8 (sustained fire, no words): make sure at least one impact or muzzle word is lettered per burst. For example, M2_J7 shows hp 100\u219254 with no \"!\" impact lettering on the player. Add a small red \"A\u00cfE!\"/\"UNH!\" or a hit starburst at the screen edge facing the damage direction.",
+   "6. features/settings_screen_3.png: the capture shows the VIDEO tab, not MOUSE & PAD. Fix the RB tab switch or the capture timing so the MOUSE AIM MULTIPLIER 0.70\u21920.80 row can be verified. Also give the focused row label (not only its value) the yellow fill.",
+   "7. M8_J3 caption [0,0,1200,700] and M10 J2\u2013J5 caption over white walls: cap the r\u00e9citatif at 3 lines (current objective plus a \"+2 BONUS\" tag) and move the full list to the pause dossier. Thicken the caption's drop shadow on bright backgrounds.",
+   "8. M9_J6 weapon card [2300,1300,3200,1800] and M5_J5 status card [0,1300,1000,1800]: add an inked weapon silhouette to the weapon card and a stance pictogram (stand/crouch) to the status card. Also add N/E/S/W letters on the radar ring at M4_J5 [2500,0,3200,650] so it matches the dossier map's labelling."
+  ],
+  "J14": [
+   "1. full/M2_J3.png [1067,450,2133,1650], full/M4_J4.png [600,600,1800,1800], full/M6_J4.png [200,700,1700,1800]: drop the default slung long gun from heroes whose loadout is a sidearm. Show only the equipped weapon, with the others in era-appropriate holsters or a bag, so the 1959 dress, 1968 catsuit and 1977 cop keep clean role silhouettes.",
+   "2. full/M0_J4.png [1067,700,2133,1800] and full/M8_J5.png (centre-left, lower half): \"weapons in the hands\" fails while walking and sneaking. Add low-ready/patrol carry poses so the active weapon stays in both hands in Run and Sneak/Crouch gaits.",
+   "3. full/M7_J6.png [200,250,1600,1150]: the aimed rifle stock passes through the cheek/helmet/backpack. Fix the shoulder-mount socket and the head offset for crouch-aim (stock butt in the shoulder pocket, cheek weld on the comb), and remove the second rifle from the back.",
+   "4. Hands, all heroes (M4_J4, M6_J4, M2_J3, M7_J6 close-ups): replace mitten blocks with modelled thumb plus 2\u20133 finger groups, posed per weapon class (pistol cup grip, rifle grip/handguard, revolver). Hands are the most-seen detail in an over-the-shoulder shooter.",
+   "5. features/headshot_panels_3.png [1000,0,3200,900]: the headshot inset shows a faceless grey helmet. Give enemy heads modelled faces (brow, nose, jaw, ink eyes) and make it an XIII-style strip of 2\u20133 bordered panels.",
+   "6. features/body_lineup_2.png: the bot is not in frame. Recapture the line-up with the camera on the bot so enemy proportions, faces and role silhouettes can be judged. Also differentiate enemies by role/era (guard caps, coats, helmets) rather than uniform dark silhouettes (M4/M5/M8 sheets).",
+   "7. Weapon models vs labels: in full/M7_J6.png the \"5.56 assault rifle\" reads AK-pattern with a wood stock (possible misread), and the M3 silenced .22 shows no legible suppressor. Make each weapon's silhouette match its label and era (an M16-family rifle for 5.56 in 1985, a long suppressor tube for the .22), and keep the hands_weapons_2 AK from overshooting the knee.",
+   "8. full/M8_J5.png floor contact and props: add foot/knee IK plus contact shadows for crouch on dark floors. Dress sets with mid-scale props: desks, chairs and monitors for the M8 office; stalls, awnings and doors with trim/bevels for the M10 medina; mooring props for the M3/M4 docks. Check that M3 benches/crates sit on the ground (possible float)."
+  ],
+  "J15": [
+   "1. full/M10_J4.png [1000,300,2200,1100] and full/M8_J6.png [900,400,2500,1300]: ink lines and shadow edges are stair-stepped \u2014 add SMAA/FXAA after the outline pass (or MSAA + analytic-coverage outlines) and vary line weight by depth, so the line work reads as brushed ink.",
+   "2. full/M9_J6.png and M9_J9.png band [800,1300,2400,1800]: 40-69 % of pixels luma < 12, a flat black untextured block in crouch/aim \u2014 fix camera near-clip/occluder fade when crouched, or give that mesh tone + halftone.",
+   "3. full/M4_J6.png [600,1000,2600,1800] (clip 44 %) and full/M5_J6.png (clip 24 %): clamp muzzle-flash/lamp light intensity and tone-map the lit tone band so lit ground stays below ~235 and keeps halftone/ink inside pools.",
+   "4. full/M9_J2..J9 (luma 62-74) and full/M7_J2..J9 (luma 75-87, up to 54 % dark): raise ambient/sky fill and exposure for these day/dawn missions; target mid-key \u2248 100-120 like M6/M10.",
+   "5. features/headshot_panels_3.png [1000,300,3200,1300]: render the XIII 2-3-panel inset strip (framed head close-ups, gutters, written noise) on headshot, not just a single \"HEADSHOT!\" burst; hold it long enough for capture.",
+   "6. full/M8_J6.png, M5_J8..J9, M4_J8..J9: give enemies a distinct outline/rim hue (e.g. warm red rim) and a lifted interior tone at night so they don't crush to the same black silhouette as the player.",
+   "7. full/M2_J* and full/M6_J* character feet/props: shadows detach and lack contact \u2014 add a cel-thresholded contact shadow/AO under feet and props, raise shadow-cascade resolution with filtering before the cel step.",
+   "8. full/M6_J8.png [1000,400,2400,1200] and full/M0_J7.png: muzzle fire casts no light \u2014 add a 1-2 frame small point light with a hard cel step plus a consistent inked muzzle star on every shot; add distance fog/haze bands to M3/M6/M10 skylines for depth. Then re-measure M2-M10 frame time cleanly (no screenshot writes)."
+  ],
+  "J16": [
+   "1. features/grip_front_2.png centre [1200,500,2000,1300]: in ADS, widen the shoulder offset (or slide the character to the left third and shift the pivot). The reticle must sit on clear down-range space, never on the player's sleeve. Apply the same rule to pistol ADS (grip_front_3).",
+   "2. full/M4_J9.png left third: add a minimum camera-to-character distance plus a collision pull-in that dithers or fades the character inside about 0.6 m. Never let the body fill more than about 15 % of frame width during a pan.",
+   "3. full/M9_J7.png and full/M1_J6\u2013J7.png centre: when the alarm is raised or the player is aiming, bias the camera yaw and offset so the nearest visible enemy and the player share the frame (an OTS two-shot). Give enemies a thicker ink outline or a rim tone on night palettes so they read at distance.",
+   "4. features/mission_intro_m6_1\u20132.png: replace shot 2 (a duplicate of shot 1, 18 % delta) with a dockside push along containers or cranes. Swap the flat grey sky for hard low-sun or sodium contrast plus film grain to sell the 1970s *French Connection* grit.",
+   "5. features/mission_intro_m1_2\u20133.png: give each shot its own caption. Make shot 2 the cable car crossing the valley (the *Where Eagles Dare* icon). End shot 3 on the player in the exact J2 over-the-shoulder framing so the cut into gameplay is seamless.",
+   "6. full/M0_J4.png whole frame (sprint): add a FOV kick of about +6\u20138\u00b0, lower the camera slightly with a small roll toward the turn, and add inked speed lines at the frame edges. Show the SMG in the hands (low-ready), not slung.",
+   "7. features/headshot_panels_3.png top-right quadrant: render the XIII inset strip (2\u20133 bordered panels with gutters: enemy head close-up, impact, an onomatopoeia like \"BLAM\"). Keep it clear of the reticle. Right now only a \"HEADSHOT!\" starburst is on screen.",
+   "8. Level looks: sheets/M10.png J2\u2013J9 need at least one rooftop or vertical chase frame (Bourne). sheets/M8.png should trade purple neon for fluorescent office white plus Christmas accents (Die Hard). sheets/M3.png and sheets/M6.png need a directional key light with long shadows instead of flat noon/overcast fill. full/M1_J3.png feet need a contact shadow and snow footprints."
+  ],
+  "J17": [
+   "1. features/headshot_panels_3.png, whole frame (expected strip near [800,200,2400,1300]): make the headshot open 2\u20133 bordered inset panels (head close-up + lettered noise), keep them clear of the reticle, and re-capture so the hook demonstrably fires.",
+   "2. full/M8_J6.png and full/M2_J7.png, screen edges [0,0,3200,1800] border band: add damage-taken feedback \u2014 ink-hatched red edge vignette plus a directional tick toward the shooter, and a brief pulse on the HEALTH bar at [0,1150,1400,1800].",
+   "3. full/M9_J6.png region [1000,400,2200,1400] (and M1/M5 distant enemies): give enemies a light rim or paper-white inner fill and a minimum luminance gap from the background so a silhouette never shows as black on dark.",
+   "4. full/M6_J8.png region [1100,450,2100,1350]: separate hit from miss \u2014 use \"BLAM!\" and blood only on confirmed body hits, use a dust puff with a different word on misses, and add a hit-confirm reticle flash (the ticks closing in).",
+   "5. features/settings_screen_3.png tabs [0,0,3200,700]: make RB advance exactly one tab (CONTROLS\u2192MOUSE & PAD), land focus on the first value as specified, and re-capture showing MOUSE AIM MULTIPLIER 0.80 plus the invert-Y / deadzone / aim-assist / vibration rows.",
+   "6. features/settings_screen_2.png bottom-left status line and RELOAD row: show a modal \"PRESS A KEY / BUTTON \u2014 ESC to cancel\" while capturing, warn before stealing a key (\"F is used by INTERACT \u2014 swap?\") instead of leaving INTERACT unbound, and toast \"PAD CONNECTED\" on hot-plug.",
+   "7. full/M4_J5.png world view (centre band [0,400,3200,1300]): add a small inked in-world objective diamond with a distance readout that matches the radar rim diamond at [2200,0,3200,800], so players don't have to look down at the radar to navigate.",
+   "8. features/body_lineup_2.png whole frame: fix the capture camera so it frames the bot front-on at full height with the feet visible, then re-shoot, because this is the only evidence for \"bodies adapt to silhouette, feet on the ground\"."
+  ],
+  "J18": [
+   "1. full/M0_J4.png centre [1000,400,2200,1700]: during walk/run keep the active weapon in both hands at low ready (muzzle ~30\u201345\u00b0 down, stock in the shoulder) instead of slung on the back; only holster on an explicit holster action.",
+   "2. full/M7_J7.png player [900,600,2300,1800]: crouched rifle fire \u2014 put the support hand IK on the handguard, the stock in the shoulder pocket, and push the stock out of the vest (shoulder-pocket socket offset).",
+   "3. features/grip_front_1.png: rename or fix \"low-ready\" \u2014 rotate the rifle so the muzzle points down, stock tucked in the shoulder; remove the pink hitbox debug boxes from release captures.",
+   "4. full/M6_J6.png [800,500,2400,1800]: revolver \u2014 two-hand isosceles like grip_front_3 when aiming, and no casing ejection on fire (revolvers keep brass until reload).",
+   "5. Capture script, every level `_J*`: add the missing J4 sprint frame (forward lean ~15\u201320\u00b0, weapon tucked across the chest, high knee drive) and J9 look-up; currently no sprint pose can be reviewed.",
+   "6. Main-view hit reactions (full/M6_J6.png enemy, M2/M9 sheets): add a directional flinch/stagger on body hits and a ragdoll/scripted fall in-world, not only in the inset strip (features/headshot_panels_2.png shows the fall only in the panels).",
+   "7. full/M8_J5.png [900,700,2300,1800]: hold the compact SMG two-handed (support hand on the mag well/foregrip), add a contact shadow under the boots on interior floors, and keep the player inside the frame during the crouched sneak.",
+   "8. features/hands_weapons_3.png and features/body_lineup_2.png: re-shoot after the draw finishes (no \"DRAWING\u2026\") and frame the bot in body_lineup_2 so shotgun grip and enemy body mechanics can be reviewed."
+  ],
+  "J19": [
+   "1. M2_J4 [900,300,2300,1700] (and every level's back-slung long gun): drop the universal slung rifle and show only the active loadout weapon. A 1959 Riviera guest should conceal a 7.65 pocket pistol in a clutch or thigh holster.",
+   "2. M2_J4 same region: re-costume Celeste in a late-50s silhouette (fitted bodice, full or pencil knee-length skirt, court shoes, gloves). The current hem reads as a tunic.",
+   "3. M5 sheet J3\u2013J9 (rail yard): add diegetic DDR dressing: \"Deutsche Reichsbahn\" lettering on wagons, a DR-style signal box sign \"Rangierbahnhof Ost\", VoPo/Trapo greatcoats and caps on guards, and a Trabant or IFA W50 at the gate.",
+   "4. M8_J3 [900,400,2300,1700]: swap the thin wall screen for beige CRT terminals on desks, and add potted palms, tinsel and a party table to match \"DECEMBER 24, 1988\".",
+   "5. All levels, wall/prop textures (e.g. M6_J3 background fence, M10_J4 alley walls): add 2\u20133 legible in-world signs per level in the local language and period typeface (\"Port Autonome de Marseille\", Arabic/French shop signs in Tangier, \"Hohenwerfen\" plaque). Today only one possible sign exists (\"\u91d1\u6e2f\", M9).",
+   "6. M4 sheet (Port Hercule): replace the cyan/pink neon look with 1968 Monaco cues: a Riva-style mahogany speedboat, a mid-century motor yacht with a named transom \"CALYPSO NERA\", and period lamp standards on the quay.",
+   "7. M9 loadout/HUD (frames J3\u2013J9): for a seconded 1997 RHKP officer, make the sidearm \".38 service revolver\", or explain in the dossier why it is a .45. Verify the long gun in the hands matches INDEX (\".45 service pistol\").",
+   "8. M1 HUD caption vs dossier: align the names. Either label the HUD \"SCHLOSS KRAEHENFELS \u2014 1954\" or name Hohenwerfen in the dossier. Also show the promised cable car and motorcycle (absent in M1_J3 [1400,0,3200,1000])."
+  ],
+  "J20": [
+   "1. full/M7_J6.png left third [0,500,1400,1800]: when aiming/firing (spread <1.5\u00b0), raise the long gun to the shoulder with the support hand on the handguard (the grip_front_2 ADS pose exists, so use it in third-person combat). Keep low-ready only for spread >4\u00b0.",
+   "2. full/M10_J3\u2013J7 (whole alley): \"Rooftops of the White City\" needs at least one stair/ladder to a roof line and one side passage off the straight alley, so the player gets a flank and a height advantage (multiple routes, broken sightline).",
+   "3. full/M8_J5 [0,200,3200,1800]: fill the office floor with waist-high desks/cubicle walls and a mezzanine or stair, so a crouched player can actually be in cover. Today the player crouches in the open with one rail and 2 pillars.",
+   "4. Scripted-run fire accuracy, M3/M4/M6/M9 J6\u2013J8 (0 hits on 32/21/25/17 shots): check bot exposure vs. spread/aim assist so a deliberate crouched aimed shot connects at mid range. Tune enemy half-cover (M1_J6) so the head/upper torso stays hittable.",
+   "5. features/hands_weapons_2.png [900,500,2300,1700]: fix the slung-weapon socket so the back gun does not intersect the left arm/torso. Remove the red/white debug gizmos from captures.",
+   "6. full/M10_J7 and M2/M4 pistol frames: switch pistol firing to a two-hand isosceles/Weaver stance for 1960s+ agents, and drop the slung rifle on covert/civilian missions (M2 cat-burglar, M4 Monaco) so the loadout matches the era and role.",
+   "7. features/smoke_2.png cloud base [800,900,2600,1400]: let the smoke spread low along the ground and drift slowly, and keep the bright puff outline. Add a smoke beat to at least one scripted level run (none of the 99 J-frames show tactical smoke).",
+   "8. features/body_lineup_2.png + mission_intro_m6_1..3.png: re-aim the line-up capture so bot1 is in frame. Add one intro shot over the playable area that shows the objective, the main lane and one alternative route/height, so the fly-over briefs the map and not only the landmark."
+  ]
+ }
+}

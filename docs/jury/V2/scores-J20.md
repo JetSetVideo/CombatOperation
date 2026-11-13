@@ -1,0 +1,55 @@
+# Juror J20 — Special-forces specialist + map specialist (weapon handling, tactical credibility, level design, smoke)
+
+## Close-ups (≥ 6)
+full/M7_J6.png region [0,500,1400,1800] and [1000,500,2400,1700]: soldier fires the rifle with the stock NOT at the shoulder, held low and apparently one-handed (support hand not seen on the handguard); boots on the ground; standing in the open, not behind cover; yellow muzzle flash and ejected brass visible; round white reticle with centre dot and 4 ticks — INDEX: Idle/Crouch, 5.56 assault rifle, spread 0.42°, 11 shots / 0 hits. The tightest spread in the whole run comes with a hip-fire pose. Possible misread on "one-handed", but two crops agree.
+full/M1_J6.png region [1000,400,2400,1300]: enemy is a small black silhouette, readable against blue snow, lower body hidden behind a low block (credible use of half-cover by the AI); the cream reticle reads clearly, but no spread change is visible in one still — INDEX: spread 1.30°, 8 shots / 0 hits.
+full/M4_J6.png region [0,200,3200,1700]: the target is at the same level as the player, partly behind a pillar; a second silhouette by a pink-lit doorway with "TAP TAP" lettering; player crouched behind a low bin, with a crate nearby. Flat quay: no stairs, boats or catwalks give a second firing line. Elliptical lamp pools make the silhouettes readable — INDEX: 7.65 pocket pistol, spread 0.85°, 11 shots / 0 hits.
+full/M10_J7.png region [0,200,3200,1700]: pistol fired one-handed with the arm extended (not a 2010 operator stance); rifle slung on the back; brass on the ground; "HEADSHOT!" and "PIOUU" lettering (possible misread of the second word); 3 inset panels on red with white gutters; enemy at the end of the alley/doorway; player exposed in a straight alley with no side exit visible — INDEX: 10 shots, 1 body hit, bots 11→10.
+full/M8_J5.png region [0,200,3200,1800]: open purple office floor; one low rail ahead and 2 glowing pillars; one central doorway at the back gives a single long sightline; no desks, mezzanine, vents or other interactive decor in view; player crouched in the OPEN, not behind the rail; red "ALARM RAISED!" banner — INDEX: Sneak/Crouch, 3 shots fired at t=8.8 s.
+features/hands_weapons_2.png region [900,500,2300,1700]: the AK-pattern rifle reads correctly (curved magazine, gas tube, wooden furniture); firing hand on the pistol grip with the trigger finger indexed along the receiver (good discipline); support hand gripping the handguard. The slung long gun on the back appears to clip into the left arm/torso. Red/white marker gizmos float near the arm and receiver (debug overlay, possible misread) — INDEX: 7.62x39, spread 4.20°.
+features/smoke_2.png region [800,300,2600,1400]: the smoke cloud is container-sized and made of stacked inked puffs with a thick black outline, lit from the upper left, and mostly opaque: the enemy is hidden. Its base is a rounded blob that does not spread along the ground. Pixel probe on box [1300,500,2100,1100]: luma std drops from 0.142 (smoke_1) to 0.094 (smoke_2), mean from 0.583 to 0.644, so it really does occlude.
+features/mission_intro_m6_1.png region [0,0,3200,600]: yellow caption box in comic lettering: "MARSEILLE. AUTUMN 1977. NOTRE-DAME-DE-LA-GARDE WATCHES OVER THE DOCKS." The year matches INDEX (the downscaled read of "1937" was a misread). The fly-over frames show the basilica hill but none of the dock layout (routes, cover, heights).
+features/body_lineup_2.png region [800,200,2400,1700]: no enemy figure in frame, only the hatched red/olive backdrop and a cut-off red fragment at the right edge. "bot1 front close" did not capture its subject (2 reads agree).
+Pixel probe (all levels): red alarm-banner share in box [900,1350,2300,1700] is 0.142 on J5 (the "crouched sneak" frame) in M3, M4, M6, M8 and M9. INDEX shows 3–6 shots already fired by t=8.8 s in those runs, so the script fires during the sneak beat and the stealth beat is never shown clean.
+
+## Per level
+M0: art 4 · readability 4 · craft 3 · atmosphere 3 · gameplay-feel 3 — flat range of low walls/crates with no height and one lane. Headshot panels and "PAF!" land well. SMG carried low/one-handed. 24 shots / 2 hits.
+M1: art 4 · readability 4 · craft 3 · atmosphere 4 · gameplay-feel 3 — strong night/snow ink. Enemy uses half-cover credibly, and the castle backdrop promises height. Period-correct stamped-steel SMG. Only 1 hit in 32 shots.
+M2: art 3 · readability 3 · craft 3 · atmosphere 3 · gameplay-feel 3 — rooftop/terrace with a vault gives the run's best verticality. A 1959 cat-burglar carrying a slung rifle next to a 7.65 pocket pistol is off-genre. hp 100→54 shows real threat.
+M3: art 4 · readability 4 · craft 3 · atmosphere 3 · gameplay-feel 2 — bright beach (scene luma 0.70), good palms/planters as cover. The silenced .22 fits a 1963 spy. 32 shots / 0 hits, and the alarm is up by the sneak frame.
+M4: art 4 · readability 3 · craft 3 · atmosphere 4 · gameplay-feel 2 — light pools and silhouettes read well at night (scene luma 0.31), but the quay is flat with no second firing line. 21 shots / 0 hits.
+M5: art 3 · readability 3 · craft 3 · atmosphere 4 · gameplay-feel 3 — wagons/containers make natural cover lanes along the tracks, but the yard reads as one long corridor. The signal box is the only height. 16 shots / 1 hit.
+M6: art 4 · readability 4 · craft 3 · atmosphere 4 · gameplay-feel 2 — container quay with gaps and a crane suits a 1977 Marseille dock, and the .357 revolver fits the era/film. Flat ground. 25 shots / 0 hits.
+M7: art 3 · readability 3 · craft 2 · atmosphere 3 · gameplay-feel 3 — rifle fired un-shouldered at 0.42° spread (pose vs. accuracy mismatch). Dark jungle midground (scene luma 0.195). No towers, and enemies are seen mostly in insets.
+M8: art 4 · readability 4 · craft 3 · atmosphere 4 · gameplay-feel 3 — Die-Hard tower mood and an era-correct compact SMG. The floor is mostly empty, with 2 pillars and a rail, and the player crouches in the open. hp 63 shows return fire.
+M9: art 3 · readability 3 · craft 3 · atmosphere 4 · gameplay-feel 2 — rain, neon and "金港" signage sell 1997 HK (possible misread on the glyphs). The raised platform gives height, but scene luma 0.18 is the darkest of the 11 levels. 17 shots / 0 hits.
+M10: art 4 · readability 4 · craft 3 · atmosphere 4 · gameplay-feel 3 — the medina palette and lettering are excellent. "Rooftops of the White City" is played in one straight ground alley with no rooftop, stair or side route visible. One-handed pistol.
+
+## Features
+features/smoke_1.png + smoke_2.png: 4 — opaque, inked, container-sized cloud that truly hides the enemy (std 0.142→0.094). Needs ground spread and drift. HUD count reads 0/2 → 1/1 (possible misread).
+features/hands_weapons_1..4.png: 3 — the pistol and AK are in the hands with an indexed trigger finger, and the shotgun hand is near the pump. Slung-gun clipping and debug gizmos are visible. The flash grenade is not readable in hand ("DRAWING...").
+features/grip_front_1..3.png: 4 — low-ready, shouldered ADS and two-hand cup grip all look credible. The cup grip is dated for 1985+, so a thumbs-forward grip would be better.
+features/headshot_panels_1..3.png: 4 — muzzle star, "PAF!/THUD/HEADSHOT" inset strip, bordered panels: this is the XIII brief delivered.
+features/thermal_1..2.png: 4 — hot yellow/orange figures pop against a cold purple field.
+features/night_1..2.png + flash_night_1..3.png: 4 — the lamp pool reads, and white outlines keep player and enemy legible in the dark.
+features/mission_intro_m1_1..3.png, mission_intro_m6_1..3.png: 3 — good comic caption lettering and the correct year, but the fly-over shows a postcard landmark and nothing about the map (routes, objective, height).
+features/body_lineup_1..2.png: 1 — body_lineup_2 does not contain the bot it is supposed to show.
+features/settings_screen_1..3.png: not inspected (outside my lens); no score.
+
+## Overall
+art: 4 — consistent ink outlines, flat tones, hatching and comic lettering on every level. Night levels hold up through outline contrast.
+readability: 4 — HUD, objectives, minimap and alarm banner are always legible. M7/M9 midgrounds are dark (scene luma 0.18–0.20), and the reticle is small at 1600 px.
+craft: 3 — weapons are era-correct and in the hands. Firing poses don't match the accuracy model (M7 hip-fire at 0.42°, one-hand pistol in 2010), slung weapons clip, and the line-up capture is empty.
+atmosphere: 4 — 11 distinct places/eras (1954→2010) with a clear film flavour, rain/snow/neon, and correct comic captions.
+gameplay-feel: 3 — impact feedback (brass, muzzle star, insets, banners) is strong. But in 5 of 11 runs the shooter lands 0 hits on 17–32 shots, aim stance rarely changes, and maps show one lane with little cover to move between.
+VOTE: FAIL — it looks like the comic-book shooter, but as a tactical shooter it is not yet credible: rifles are not shouldered when firing, and most maps are flat single lanes without heights, flanks or interactive cover.
+
+## Top 8 fixes, most impact first (each must name a file/region and say what to change)
+1. full/M7_J6.png left third [0,500,1400,1800]: when aiming/firing (spread <1.5°), raise the long gun to the shoulder with the support hand on the handguard (the grip_front_2 ADS pose exists, so use it in third-person combat). Keep low-ready only for spread >4°.
+2. full/M10_J3–J7 (whole alley): "Rooftops of the White City" needs at least one stair/ladder to a roof line and one side passage off the straight alley, so the player gets a flank and a height advantage (multiple routes, broken sightline).
+3. full/M8_J5 [0,200,3200,1800]: fill the office floor with waist-high desks/cubicle walls and a mezzanine or stair, so a crouched player can actually be in cover. Today the player crouches in the open with one rail and 2 pillars.
+4. Scripted-run fire accuracy, M3/M4/M6/M9 J6–J8 (0 hits on 32/21/25/17 shots): check bot exposure vs. spread/aim assist so a deliberate crouched aimed shot connects at mid range. Tune enemy half-cover (M1_J6) so the head/upper torso stays hittable.
+5. features/hands_weapons_2.png [900,500,2300,1700]: fix the slung-weapon socket so the back gun does not intersect the left arm/torso. Remove the red/white debug gizmos from captures.
+6. full/M10_J7 and M2/M4 pistol frames: switch pistol firing to a two-hand isosceles/Weaver stance for 1960s+ agents, and drop the slung rifle on covert/civilian missions (M2 cat-burglar, M4 Monaco) so the loadout matches the era and role.
+7. features/smoke_2.png cloud base [800,900,2600,1400]: let the smoke spread low along the ground and drift slowly, and keep the bright puff outline. Add a smoke beat to at least one scripted level run (none of the 99 J-frames show tactical smoke).
+8. features/body_lineup_2.png + mission_intro_m6_1..3.png: re-aim the line-up capture so bot1 is in frame. Add one intro shot over the playable area that shows the objective, the main lane and one alternative route/height, so the fly-over briefs the map and not only the landmark.

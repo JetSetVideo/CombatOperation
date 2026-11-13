@@ -10,6 +10,9 @@ import argparse, json, os, shutil, subprocess, sys, time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 BIN = os.path.join(ROOT, "target", "debug", "combat_operation")
+# Raw run folders live OUTSIDE the iCloud-synced Desktop: writing hundreds of 3200x1800 PNGs into a synced/indexed
+# folder inflated frame times 2-3x at gate 2. Only the selected frames are copied into docs/jury/<round>/inputs.
+SHOTS = os.path.expanduser("~/.hermes/cache/scratch/co_jury_runs")
 
 # (feature name, scenario, extra args, env, max frames kept)
 FEATURES = [
@@ -20,10 +23,13 @@ FEATURES = [
     ("headshot_panels", "fxhud3_panels", [], {"CO_AI_PASSIVE": "1"}, 3),
     ("hands_weapons", "gear_weapons", [], {}, 4),
     ("grip_front", "motion2_grip", [], {}, 3),
-    ("body_lineup", "body_lineup", ["--no-hud"], {}, 2),
+    ("body_lineup", "body_lineup", ["--no-hud"], {"CO_AI_NO_POSTS": "1"}, 2),
     ("settings_screen", "input_settings", [], {"CO_INPUT_TEST": "open_settings,azerty"}, 3),
     ("mission_intro_m1", "camera_intro", ["--mission", "1"], {"CO_CAMERA_INTRO": "1"}, 3),
     ("mission_intro_m6", "camera_intro", ["--mission", "6"], {"CO_CAMERA_INTRO": "1"}, 3),
+    # One establishing frame per remaining level, so the jury sees each set's landmark (V2: M8 office,
+    # M10 rooftops, M4 yacht never appeared in the over-the-shoulder J-frames).
+    *[(f"landmark_m{m}", "camera_intro", ["--mission", str(m)], {"CO_CAMERA_INTRO": "1"}, 1) for m in (0, 2, 3, 4, 5, 7, 8, 9, 10)],
     ("smoke", "fxhud2_smoke", [], {}, 2),
 ]
 
@@ -97,7 +103,7 @@ def main():
     index.append("Frames J1..J9 per level: J1 briefing · J2 idle over-shoulder · J3 walk · J4 sprint · J5 crouched sneak · "
                  "J6 aim+return fire · J7 sustained fire · J8 pan · J9 look up.\n")
     for m in range(lo, hi + 1):
-        out = os.path.join(ROOT, "artifacts", "shots", f"jury{a.round}", f"m{m}")
+        out = os.path.join(SHOTS, f"jury{a.round}", f"m{m}")
         lines, summ = run("jury_reel", out, ["--mission", str(m)], {})
         index.append(f"\n## M{m}  (run summary: {json.dumps((summ or {}).get('frame_time', {}))[:200]})\n")
         smalls = []
@@ -118,11 +124,12 @@ def main():
     if not a.skip_features:
         index.append("\n## Features\n")
         for name, scen, extra, env, keep in FEATURES:
-            out = os.path.join(ROOT, "artifacts", "shots", f"jury{a.round}", f"f_{name}")
+            out = os.path.join(SHOTS, f"jury{a.round}", f"f_{name}")
             lines, _ = run(scen, out, extra, env)
             # Skip frames taken while the briefing is still up (it auto-closes ~2 s in): jury V1 got
             # identical "thermal_1" / "night_1" dossier frames because of it.
-            have = [l for l in lines if os.path.exists(os.path.join(out, l.get("png", ""))) and l.get("t", 0) >= 2.5]
+            have = [l for l in lines if os.path.exists(os.path.join(out, l.get("png", ""))) and l.get("t", 0) >= 2.5
+                    and not ((l.get("player") or {}).get("switching") or 0) > 0]  # V2: hands_weapons_3 caught "DRAWING..."
             if not have:
                 index.append(f"- {name}: NO FRAMES\n")
                 continue

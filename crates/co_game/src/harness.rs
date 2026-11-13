@@ -111,7 +111,7 @@ pub struct Key {
     pub thermal: bool,
     #[serde(default)]
     pub aim_at: Option<String>,
-    /// Return fire: aim at the nearest live bot whose head the camera can see within this range (m),
+    /// Return fire: aim at the chest of the nearest live bot the camera can see within this range (m),
     /// hold aim, fire while the aim error is under 1.5 degrees. Ignored while `aim_at` is set.
     #[serde(default)]
     pub engage: Option<f32>,
@@ -438,7 +438,8 @@ fn script_intent(
                 if !hp.alive {
                     continue;
                 }
-                let Some((_, c)) = hb.parts.iter().find(|(bp, _)| *bp == co_core::BodyPart::Head) else { continue };
+                // Centre of mass (Chest): head shots at 30-45 m with pistols gave 0-hit runs (jury V2).
+                let Some((_, c)) = hb.parts.iter().find(|(bp, _)| *bp == co_core::BodyPart::Chest) else { continue };
                 let head = (c.a + c.b) * 0.5;
                 let d = head.distance(eye);
                 if d > range || best.is_some_and(|(bd, _)| d >= bd) {
