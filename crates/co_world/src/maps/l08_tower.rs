@@ -182,7 +182,32 @@ pub fn build() -> Kit {
     rooftop(&mut k, roof);
     plaza_street(&mut k);
     skyline(&mut k);
+    stairwell_bay(&mut k, &fy);
     k
+}
+
+/// Wave 4 (H9, J30 "the atrium/stairwell height promised by the objective is not shown"): the service stairwell
+/// (the house's west stair lanes x -19.8..-17, z -9.9..-6.3, objective 1) shows on the plaza face as ONE continuous
+/// lit shaft in the south face's west bay (x -19.9..-16.1, ground to roof, in front of the spandrels) in pale
+/// fluorescent green, with the flights drawn as a dark zig-zag (stringer + handrail per flight, landing bars) — the
+/// 1980s emergency-lit glazed stair, readable from the spawn as "the way up" on the side the objective marker points.
+fn stairwell_bay(k: &mut Kit, fy: &[f32; 8]) {
+    let (xa, xb, z) = (-19.9f32, -16.1f32, -4.86f32);
+    let roof = fy[5];
+    let lit = [0.74, 1.0, 0.80];
+    let ink = [0.10, 0.11, 0.14];
+    k.glow(Box, v((xa + xb) * 0.5, roof * 0.5, z), v(xb - xa, roof, 0.04), Vec3::ZERO, lit, 1.8, "stairwell glass");
+    let (x0, x1) = (xa + 0.35, xb - 0.35);
+    for f in 0..5usize {
+        let y = fy[f];
+        let hm = (fy[f + 1] - y) * 0.5;
+        // two flights per storey: west->east up to the half landing, east->west up to the next floor
+        for (a, b) in [(v(x0, y + 0.15, z + 0.03), v(x1, y + hm, z + 0.03)), (v(x1, y + hm, z + 0.03), v(x0, y + 2.0 * hm, z + 0.03))] {
+            bar(k, a, b, 0.0, 0.22, 0.04, ink, 0.0, "stairwell flight");
+            bar(k, a + Vec3::Y * 0.95, b + Vec3::Y * 0.95, 0.0, 0.05, 0.04, ink, 0.0, "stairwell handrail");
+        }
+        bar(k, v(x1 - 0.1, y + hm, z + 0.03), v(xb - 0.05, y + hm, z + 0.03), 0.0, 0.16, 0.04, ink, 0.0, "stairwell landing");
+    }
 }
 
 const DESK: [f32; 3] = [0.62, 0.52, 0.40];
@@ -272,6 +297,9 @@ fn curtain_wall(k: &mut Kit, fy: &[f32; 8]) {
             } else {
                 st[2] = 0;
                 st[7] = 0;
+            }
+            if sid == 0 {
+                st[0] = 0; // wave 4: the west bay of the south face is the lit service stairwell (stairwell_bay)
             }
             let mut i = 0;
             while i < 10 {

@@ -1,0 +1,14 @@
+/Users/macmax/Desktop/CombatOperation/tools/qa/worldprobe/target/release/deps/serde-d1db41163b3d0fc7.d: /Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /Users/macmax/Desktop/CombatOperation/tools/qa/worldprobe/target/release/build/serde-3919e5fe82cf37c9/out/private.rs
+
+/Users/macmax/Desktop/CombatOperation/tools/qa/worldprobe/target/release/deps/libserde-d1db41163b3d0fc7.rlib: /Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /Users/macmax/Desktop/CombatOperation/tools/qa/worldprobe/target/release/build/serde-3919e5fe82cf37c9/out/private.rs
+
+/Users/macmax/Desktop/CombatOperation/tools/qa/worldprobe/target/release/deps/libserde-d1db41163b3d0fc7.rmeta: /Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /Users/macmax/Desktop/CombatOperation/tools/qa/worldprobe/target/release/build/serde-3919e5fe82cf37c9/out/private.rs
+
+/Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs:
+/Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs:
+/Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs:
+/Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs:
+/Users/macmax/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs:
+/Users/macmax/Desktop/CombatOperation/tools/qa/worldprobe/target/release/build/serde-3919e5fe82cf37c9/out/private.rs:
+
+# env-dep:OUT_DIR=/Users/macmax/Desktop/CombatOperation/tools/qa/worldprobe/target/release/build/serde-3919e5fe82cf37c9/out

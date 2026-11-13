@@ -1,0 +1,89 @@
+{
+ "duration": 16.0,
+ "mission": 0,
+ "god": false,
+ "shot_every": 0,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "idle; run with CO_MOTION3_TEST_HIT=1: a real BodyHit on the player every 2 s (vignette, ticks, HIT!, low-hp pulse)"
+  },
+  {
+   "t": 1.0,
+   "slot": 2,
+   "aim_at": "nearest_bot_chest",
+   "aim": true,
+   "label": "aim at the nearest guard"
+  },
+  {
+   "t": 2.0,
+   "slot": 2,
+   "aim_at": "nearest_bot_chest",
+   "aim": true,
+   "fire": true,
+   "label": "burst: KRAK! / TAC-TAC-TAC!, red WHAK! on hits, TCHAK/THUP on misses"
+  },
+  {
+   "t": 2.8,
+   "slot": 2,
+   "aim_at": "nearest_bot_chest",
+   "aim": true,
+   "label": "between bursts"
+  },
+  {
+   "t": 3.6,
+   "slot": 2,
+   "aim_at": "nearest_bot_chest",
+   "aim": true,
+   "fire": true,
+   "label": "burst 2: ALARM banner on screen once"
+  },
+  {
+   "t": 4.4,
+   "slot": 2,
+   "aim_at": "nearest_bot_chest",
+   "aim": true,
+   "label": "between bursts"
+  },
+  {
+   "t": 5.2,
+   "slot": 2,
+   "aim_at": "nearest_bot_chest",
+   "aim": true,
+   "fire": true,
+   "label": "burst 3"
+  },
+  {
+   "t": 6.0,
+   "slot": 2,
+   "label": "hold still: the guards return fire (damage vignette + direction ticks)"
+  },
+  {
+   "t": 9.0,
+   "slot": 2,
+   "look": [
+    1.2,
+    0.0
+   ],
+   "label": "turn away: the tick keeps pointing at the shooter"
+  },
+  {
+   "t": 9.6,
+   "slot": 2,
+   "label": "hold: hits from behind / the side"
+  }
+ ],
+ "shots_at": [
+  2.1,
+  4.1,
+  6.1,
+  6.6,
+  8.1,
+  9.5,
+  10.1,
+  12.1,
+  13.0,
+  14.1,
+  15.0
+ ]
+}

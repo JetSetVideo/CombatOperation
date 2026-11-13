@@ -55,6 +55,8 @@ struct Grade {
     muzzles: array<vec4<f32>, 4>,
     // rgb spill colour, a radius (m)
     muzzle_col: vec4<f32>,
+    // RENDER4 (H6): x night shadow-mass strength, y halo style (1 flat core + one ring), z min rain stroke px @1080, w unused
+    h6: vec4<f32>,
 }
 @group(0) @binding(3) var<uniform> g: Grade;
 @group(0) @binding(4) var<uniform> view: View;
@@ -217,6 +219,8 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         col = skyc;
     } else {
         // ---------------- night colour script (scene pixels) ----------------
+        // H6: shadow-mass weight kept for the fog below (dark masses take less haze: no milky floor)
+        var sm_fog = 0.0;
         if (night) {
             let shade = clamp((src_a - 0.25) / 0.75, 0.0, 1.0);
             let L = lum(col);
@@ -229,17 +233,30 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             // lift falls off with height: the ground (where figures stand) glows with the city/fog
             // light, facades and roofs stay night-dark so lit windows/neon pop
             let hfall = mix(0.3, 1.0, exp(-max(wp.y - 0.3, 0.0) / 2.5));
-            let lw = (1.0 - smoothstep(0.05, 0.3, L)) * (1.0 - sil) * hfall;
-            let lifted = col * mix(g.grade.w, 1.0, sil) + tint_n * g.grade.x * lw;
+            // H6 shadow masses (J25 #7 milky night, J25 #2 M5 no shadows): pixels NOT in the moonlit/lamp-lit band
+            // (moon shadow, unlit faces, interiors: cel band < lit) keep most of their value instead of the floor lift
+            // and sink by up to 55 %; the lift stays on the moonlit band, so shadows read as dark shapes on lit ground
+            let sm = clamp(g.h6.x, 0.0, 1.0) * (1.0 - smoothstep(0.7, 0.9, shade)) * (1.0 - sil);
+            sm_fog = sm;
+            let lw = (1.0 - smoothstep(0.05, 0.3, L)) * (1.0 - sil) * hfall * (1.0 - 0.85 * sm);
+            let lifted = col * mix(g.grade.w, 1.0, sil) * (1.0 - 0.55 * sm) + tint_n * g.grade.x * lw;
             // highlights lean to the light tint (lamp colour of the level)
             let hl = smoothstep(0.25, 0.8, L) * g.light_tint.a;
             var c2 = mix(lifted, lifted * g.light_tint.rgb / max(lum(g.light_tint.rgb), 0.05), hl);
-            // shadow hue
-            let sh = (1.0 - smoothstep(0.02, 0.2, L)) * g.shadow_tint.a;
+            // shadow hue (H6: with shadow masses on, only on the unlit bands — a dim sodium pool keeps its amber)
+            let sh = (1.0 - smoothstep(0.02, 0.2, L)) * g.shadow_tint.a
+                * mix(1.0, 1.0 - smoothstep(0.7, 0.9, shade), step(0.001, g.h6.x));
             c2 = mix(c2, g.shadow_tint.rgb * max(lum(c2), 0.0) / max(lum(g.shadow_tint.rgb), 0.05), sh);
             // saturation
             c2 = mix(vec3<f32>(lum(c2)), c2, g.grade.z);
-            col = mix(c2, g.ink.rgb * g.misc.w, blk);
+            // H6: the darkest shadow-mass values become flat ink (a hard, AA'd value cut: spotted blacks, not a ramp)
+            let L2 = lum(c2);
+            let blk2 = step(0.5, sm) * (1.0 - smoothstep(0.0105, 0.0135, L2));
+            col = mix(c2, g.ink.rgb * g.misc.w, max(blk, blk2));
+            // debug (CO_RENDER_BAND_DEBUG=1 + CO_RENDER_MODE=4): r = cel band shade^2, g = shadow-mass weight, b = 0
+            if (g.look.y < 0.0) {
+                col = vec3<f32>(shade * shade, sm * sm, 0.0);
+            }
             // G4: lamp pools / moonlit snow capped below paper white (~luma 200), hue kept
             if (g.look.w > 0.0) {
                 let Lc = lum(col);
@@ -257,11 +274,20 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             var c2 = col * g.grade.w + tint_n * g.grade.x * lw;
             // shadow-band colour: the cel shadow/mid bands (cast shadows included) MULTIPLIED by the band colour
             // (hue REPLACED by the band colour at the same value x0.9 — a multiply cannot turn yellow sand blue)
-            let sb = (1.0 - smoothstep(0.62, 0.8, shade)) * max(g.look.y, 0.0);
+            // H6/H8: strongly saturated pixels (enemy-hue fills, neon signs, flags) keep their own hue under the band
+            // colours — a hue replace would turn the H8 enemy fill violet (M3) or gold (M9)
+            let mxc = max(c2.r, max(c2.g, c2.b));
+            let satc = (mxc - min(c2.r, min(c2.g, c2.b))) / max(mxc, 1e-4);
+            let keep = 1.0 - smoothstep(0.80, 0.92, satc);
+            let sb = (1.0 - smoothstep(0.62, 0.8, shade)) * max(g.look.y, 0.0) * keep;
             c2 = mix(c2, tint_n * lum(c2) * 0.9, sb);
             // highlights lean to the hour's light colour
             let hl = smoothstep(0.3, 0.85, lum(c2)) * g.light_tint.a;
             c2 = mix(c2, c2 * g.light_tint.rgb / max(lum(g.light_tint.rgb), 0.05), hl);
+            // H6 (M9 "Golden", J22 #4): the LIT band takes the key light's hue at its own value (hue replace, h6.w) —
+            // gold-lit planes over the blue-teal shadow band
+            let kt = smoothstep(0.8, 0.95, shade) * clamp(g.h6.w, 0.0, 1.0) * keep;
+            c2 = mix(c2, g.light_tint.rgb / max(lum(g.light_tint.rgb), 0.05) * lum(c2), kt);
             col = mix(vec3<f32>(lum(c2)), c2, g.grade.z);
             if (g.look.y < 0.0) {
                 col = vec3<f32>(shade * shade);
@@ -294,7 +320,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             if (abs(rd.y) > 1e-3) {
                 fa = a / b * exp(-h0 * b) * (1.0 - exp(-rd.y * l * b)) / rd.y;
             }
-            let f = clamp(1.0 - exp(-max(fa, 0.0)), 0.0, g.fog2.z);
+            let f = clamp(1.0 - exp(-max(fa, 0.0)), 0.0, g.fog2.z) * (1.0 - 0.6 * sm_fog);
             col = mix(col, g.fog.rgb, f);
         }
     }

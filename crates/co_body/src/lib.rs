@@ -110,8 +110,10 @@ impl Default for Proportions {
 // BODY lane modules (everything below the frozen contract is lane-owned).
 pub mod archetype;
 pub mod cloth;
+pub mod face;
 pub mod gear;
 pub mod hitbox;
+pub mod settle;
 pub mod skeleton;
 pub mod wardrobe;
 

@@ -1,0 +1,16 @@
+{
+ "duration": 58.0,
+ "god": true,
+ "shot_every": 2.0,
+ "_comment": "TACTICS3 H8 (wave 4). Run with CO_AI_TEST_ALARM=3 (alarm at the player). Walk at the nearest bot without firing, hold aim (bots fight a player who keeps them in shot: cover use), 12 s back turned (bots not in shot may only suppress), a firefight (engage 45), a crouched hold. Read ai_fire_* / ai_dmg_* / ai_onscreen_* (A/B: CO_AI_H8=0).",
+ "keys": [
+  {"t": 0.0, "label": "H8 spawn"},
+  {"t": 2.5, "aim_at": "nearest_bot_chest", "move": [0, 0.7], "label": "H8 walk at the nearest bot"},
+  {"t": 14.0, "aim_at": "nearest_bot_chest", "aim": true, "label": "H8 hold aim (no fire)"},
+  {"t": 24.0, "look": [3.1, 0.0], "label": "H8 turn away"},
+  {"t": 25.0, "look": [0.0, 0.0], "label": "H8 back turned (bots off screen: suppress only)"},
+  {"t": 37.0, "engage": 45, "label": "H8 fight (engage 45)"},
+  {"t": 50.0, "crouch": true, "aim_at": "nearest_bot_chest", "aim": true, "label": "H8 crouched hold"},
+  {"t": 56.5, "label": "H8 end"}
+ ]
+}

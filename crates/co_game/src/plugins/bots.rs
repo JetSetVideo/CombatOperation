@@ -17,6 +17,7 @@ use co_ai::senses::{self as sn, VisionParams};
 use co_ai::skill::{self, Role, Skill};
 use co_ai::smoke::SmokeField;
 use co_ai::tactics::{self as tac, ArmClass, EngageBand};
+use co_ai::view::{self as fair, ScreenView, ViewClock};
 use co_ai::{Alert, Mind, MindParams, Occluder, Stimuli};
 use co_core::events::NoiseKind;
 use co_core::{Aabb, EntityId, GameEvent, MaterialId, Ray, RayHit, Rng};
@@ -35,6 +36,10 @@ const POST_BUDGET: u32 = 1;
 const FLINCH_S: f32 = 0.35;
 /// Below this `Kinematics.balance` (MOTION3 writes it, drops with hit stagger) a bot holds fire.
 const FIRE_BALANCE: f32 = 0.6;
+/// H8: longest cover run (s, target in sight, not firing) before the bot fights from where it is.
+const COVER_RUN_MAX_S: f32 = 4.0;
+/// H8: seconds exposed at a cover without seeing the target before the bot gives that cover up.
+const BLIND_PEEK_S: f32 = 3.0;
 
 pub struct BotsPlugin;
 
@@ -128,6 +133,19 @@ pub struct Brain {
     pub spawn_pos: Vec3,
     pub spawn_yaw: f32,
     pub spawn_patrol: Vec<Vec3>,
+    /// Wave 4 (H8): seconds this bot has been visible on the player's screen (fair-fire rule).
+    pub view: ViewClock,
+    /// Visible on the player's screen this frame.
+    pub onscreen: bool,
+    /// Seconds exposed over LOW cover without seeing the target (crouched eye too low): then stand to peek.
+    pub low_blind: f32,
+    /// Seconds spent running to the current cover while the target is in sight (H8: capped at COVER_RUN_MAX_S).
+    pub cover_run: f32,
+    /// Seconds exposed at the current cover without seeing the target; a cover found blind is avoided until `.1`.
+    pub blind_peek: f32,
+    pub avoid: Option<(Vec3, f32)>,
+    /// Seconds the bot was ready to fire but its muzzle / eye line to the target was blocked (fires over nothing).
+    pub shot_blocked: f32,
 }
 
 /// The bot's firearm (catalogue id + display name). GEAR reads `WeaponGrip.name`.
@@ -218,6 +236,36 @@ pub struct AiWorld {
     pub sight_max: f32,
     /// Shots fired: (sum of distances, count) per `ArmClass` (pistol, smg, shotgun, rifle, mg, sniper, unarmed).
     pub fire_dist: [(f64, u32); 7],
+    /// Wave 4 (H8). `CO_AI_H8=0` = V3 rules (no fair-fire, desk-height cover ignored, fire while running to cover).
+    h8_off: bool,
+    /// Bot-frames in Combat, seeing the player, running to cover (fire held by the H8 rule).
+    pub hold_running: u32,
+    /// Cover re-checks that kept the old spot (still hidden from the moved threat) / cover runs given up after 4 s.
+    pub cover_kept: u32,
+    pub cover_runs_dropped: u32,
+    /// Covers left after BLIND_PEEK_S exposed without seeing the target.
+    pub blind_covers: u32,
+    /// QA `CO_AI_TEST_ALARM=<s>`: at sim time s the alarm goes up AT THE PLAYER (every bot Alerted toward the
+    /// player's spot, as after a raised alarm) -> repeatable firefights for the H8 metrics.
+    test_alarm_at: Option<f32>,
+    test_alarm_done: bool,
+    /// Bots that hit the player this frame (BodyHit shooter ids).
+    player_hits: Vec<EntityId>,
+    /// Aimed (non-warning) shots / fair-rule suppressive misses fired; aimed shots fired while NOT on the player's
+    /// screen (fair rule: 0). First-contact warning bursts are in `warning_shots`.
+    pub fire_aimed: u32,
+    pub fire_supp: u32,
+    pub fire_offscreen: u32,
+    /// Shots (any) fired with a cover solid within 2 m between the shooter and the player.
+    pub fire_cover: u32,
+    /// Bot rounds that hit the player; of those, from a shooter not on screen / not on screen for FAIR_VIEW_S.
+    pub player_hit_n: u32,
+    pub dmg_offscreen: u32,
+    pub dmg_unfair: u32,
+    /// Bots on the player's screen now (alerted+ bots only) and the nearest one's distance (0 = none).
+    pub onscreen_n: u32,
+    pub onscreen_near_m: f32,
+    pub view_us: f64,
 }
 
 /// Navigation grid of the running level + planner scratch.
@@ -390,6 +438,13 @@ fn spawn_bots(mut commands: Commands, spawns: Res<SpawnPoints>, level: Option<Re
                     spawn_pos: *pos,
                     spawn_yaw: *yaw,
                     spawn_patrol: pts.clone(),
+                    view: ViewClock::default(),
+                    onscreen: false,
+                    low_blind: 0.0,
+                    cover_run: 0.0,
+                    blind_peek: 0.0,
+                    avoid: None,
+                    shot_blocked: 0.0,
                 },
             ),
         ));
@@ -660,6 +715,7 @@ fn brain(
     mut bots: Query<(&Actor, &mut Transform, &mut Kinematics, &mut AimState, &mut Awareness, &mut Brain, &Health, &Stress, &StealthSignature), (With<Bot>, Without<Player>)>,
     alarms: Query<(&InteractiveC, &GlobalTransform)>,
     spawns: Res<SpawnPoints>,
+    cam_q: Query<(&GlobalTransform, &Projection), With<MainCamera>>,
 ) {
     let t0 = std::time::Instant::now();
     let dt = time.delta_secs().min(0.05);
@@ -689,6 +745,22 @@ fn brain(
     ai.noises.clear();
     ai.hits.clear();
     ai.near.clear();
+    ai.player_hits.clear();
+    if ai.frame <= 2 {
+        ai.h8_off = std::env::var("CO_AI_H8").is_ok_and(|v| v == "0");
+        ai.test_alarm_at = std::env::var("CO_AI_TEST_ALARM").ok().and_then(|v| v.trim().parse().ok());
+    }
+    // The player's screen (main camera, last frame's pose): who is in shot (H8 fair-fire rule).
+    let view = cam_q.iter().next().map(|(g, proj)| {
+        let (fov, aspect) = match proj {
+            Projection::Perspective(p) => (p.fov, p.aspect_ratio),
+            _ => (52f32.to_radians(), 16.0 / 9.0),
+        };
+        ScreenView::new(g.translation(), g.forward().as_vec3(), g.up().as_vec3(), fov, aspect)
+    });
+    ai.onscreen_n = 0;
+    ai.onscreen_near_m = 0.0;
+    ai.view_us = 0.0;
     for SimEvent(e) in cursor.read(&events) {
         match *e {
             GameEvent::Noise { pos, loudness, kind, source } => {
@@ -697,7 +769,12 @@ fn brain(
                 }
                 ai.noises.push((pos, loudness, kind, source));
             }
-            GameEvent::BodyHit { victim, pos, dir, part, energy_j, .. } => ai.hits.push((victim, pos - dir * 8.0, dir, energy_j, part.region() == co_core::BodyRegion::Head)),
+            GameEvent::BodyHit { victim, shooter, pos, dir, part, energy_j, .. } => {
+                ai.hits.push((victim, pos - dir * 8.0, dir, energy_j, part.region() == co_core::BodyRegion::Head));
+                if Some(victim) == pid && shooter != victim {
+                    ai.player_hits.push(shooter);
+                }
+            }
             GameEvent::SmokeDeployed { pos, radius, seconds } => {
                 ai.smoke.add(pos, radius, seconds, now);
                 ai.smoke_events += 1;
@@ -758,8 +835,15 @@ fn brain(
             ai.alarms.push((g.translation(), ic.id));
         }
     }
-    let alarm_fresh = ai.alarm_raised_at.is_some_and(|t| now - t < 0.5);
-    let alarm_any = ai.alarm_raised_at.map(|_| ai.alarms.first().map_or(ppos, |a| a.0));
+    let mut alarm_fresh = ai.alarm_raised_at.is_some_and(|t| now - t < 0.5);
+    let mut alarm_any = ai.alarm_raised_at.map(|_| ai.alarms.first().map_or(ppos, |a| a.0));
+    if let (Some(at), false) = (ai.test_alarm_at, ai.test_alarm_done) {
+        if now >= at && palive {
+            ai.test_alarm_done = true;
+            alarm_fresh = true;
+            alarm_any = Some(ppos);
+        }
+    }
     ai.activity_counts = [0; 10];
 
     // QA hook: drop a real `SmokeDeployed` 40 % of the way from the player to the nearest live bot.
@@ -982,11 +1066,22 @@ fn brain(
         // Behaviour.
         let threat = m.last_known.unwrap_or(ppos);
         br.cover_age += dt;
+        let mut opts = if ai.h8_off { beh::CoverOpts::V3 } else { beh::CoverOpts::default() };
+        if !ai.h8_off {
+            opts.avoid = br.avoid.filter(|(_, until)| now < *until).map(|(p, _)| p);
+        }
         if br.role.armed() && m.state >= Alert::Alerted && (br.cover.is_none() || br.cover_threat.distance(threat) > 4.0) && br.cover_age > 1.0 && cover_budget > 0 {
-            cover_budget -= 1;
+            // H8: the threat moved but my cover still hides me from it -> keep it (no cover-to-cover thrash).
+            let keep = !ai.h8_off && br.cover.is_some_and(|c| beh::cover_holds(c.pos, threat + Vec3::Y * 1.5, &occ, &opts));
             br.cover_age = 0.0;
             br.cover_threat = threat;
-            br.cover = beh::find_cover_band(tf.translation, threat + Vec3::Y * 1.5, &ai.solids, &occ, &br.band);
+            if keep {
+                ai.cover_kept += 1;
+            } else {
+                cover_budget -= 1;
+                br.cover = beh::find_cover_band_with(tf.translation, threat + Vec3::Y * 1.5, &ai.solids, &occ, &br.band, &opts);
+                br.cover_run = 0.0;
+            }
         }
         let at_cover = br.cover.is_some_and(|c| c.pos.distance(tf.translation) < 0.6 || c.peek.distance(tf.translation) < 0.6);
         let supp = stress.suppression.max(br.crack_supp);
@@ -1122,6 +1217,20 @@ fn brain(
                     mover.go(&mut tf, &mut k, &mut br.nav, c.pos, 4.2, Gait::Run);
                 }
                 br.gaze_yaw = face(tf.translation, threat);
+                // H8: no running-and-gunning in the open on the way to cover (J30 M8_J5: mid-stride in the open).
+                exposed = ai.h8_off;
+                if m.state == Alert::Combat && m.seeing {
+                    ai.hold_running += 1;
+                    // A cover run that has not ended after 4 s while the target is in sight: give it up and fight
+                    // from here, crouched (Engage); no new cover search for 3 s.
+                    br.cover_run += dt;
+                    if !ai.h8_off && br.cover_run > COVER_RUN_MAX_S {
+                        br.cover = None;
+                        br.cover_age = -2.0;
+                        br.cover_run = 0.0;
+                        ai.cover_runs_dropped += 1;
+                    }
+                }
             }
             Activity::Peek => {
                 let c = br.cover.expect("peek implies cover");
@@ -1132,7 +1241,21 @@ fn brain(
                 } else {
                     stop(&mut k);
                 }
-                want_stance = if exposed { Stance::Stand } else { Stance::Crouch };
+                // Low cover (desk / sandbags, H8): fight crouched over it, head + shoulders showing; else stand to peek.
+                // H8: exposed here for 3 s without ever seeing the target = a blind cover: leave it (avoided for 10 s).
+                let no_shot = !m.seeing || br.shot_blocked > 0.4;
+                br.blind_peek = if exposed && no_shot { br.blind_peek + dt } else { 0.0 };
+                if !ai.h8_off && br.blind_peek > BLIND_PEEK_S {
+                    br.avoid = Some((c.pos, now + 10.0));
+                    br.cover = None;
+                    br.cover_age = 1.1;
+                    br.blind_peek = 0.0;
+                    ai.blind_covers += 1;
+                }
+                // A crouched eye that has not seen the target for 0.6 s while exposed stands up to look over (for the rest of
+                // this exposed phase).
+                br.low_blind = if exposed && c.low && (no_shot || br.low_blind > 0.6) { br.low_blind + dt } else { 0.0 };
+                want_stance = if exposed && (!c.low || br.low_blind > 0.6) { Stance::Stand } else { Stance::Crouch };
                 // Threat beyond what this weapon can fight at (pistol at 40 m): after 3 s leave the cover and close in.
                 if m.seeing && tf.translation.distance(threat) > br.band.max {
                     br.out_band += dt;
@@ -1183,6 +1306,10 @@ fn brain(
                 } else {
                     stop(&mut k);
                     k.body_yaw = turn(k.body_yaw, face(tf.translation, threat), 6.0 * dt);
+                    // H8: no cover in reach -> kneel to fire (smaller, trained read) instead of standing in the open.
+                    if !chase && !ai.h8_off {
+                        want_stance = Stance::Crouch;
+                    }
                 }
                 br.gaze_yaw = face(tf.translation, threat);
             }
@@ -1235,6 +1362,36 @@ fn brain(
                 br.mag = br.weapon.mag;
             }
         }
+        // H8: is this bot on the player's screen (in frame, off the HUD cards, clear line from the camera)?
+        // Only bots that can matter (armed, in Combat or alerted and seeing) are tested; <= 3 rays each.
+        let was_view = br.view;
+        br.onscreen = false;
+        if let (Some(v), true) = (view.as_ref(), br.role.armed() && (m.state == Alert::Combat || (m.state >= Alert::Alerted && m.seeing))) {
+            let tv0 = std::time::Instant::now();
+            let bp = sn::body_points(tf.translation, map_stance(k.stance));
+            br.onscreen = fair::bot_on_screen(v, bp[0], bp[1], &occ);
+            ai.view_us += tv0.elapsed().as_secs_f64() * 1e6;
+            if br.onscreen {
+                ai.onscreen_n += 1;
+                let d = tf.translation.distance(ppos);
+                if ai.onscreen_near_m == 0.0 || d < ai.onscreen_near_m {
+                    ai.onscreen_near_m = d;
+                }
+            }
+        }
+        br.view.step(br.onscreen, dt);
+        // Rounds of mine that hit the player this frame: was I in shot (and for long enough)?
+        for sh in &ai.player_hits {
+            if *sh == me {
+                ai.player_hit_n += 1;
+                if !(was_view.t > 0.0 || br.onscreen) {
+                    ai.dmg_offscreen += 1;
+                }
+                if !was_view.fair() {
+                    ai.dmg_unfair += 1;
+                }
+            }
+        }
         let mut can_fire = sk.fires && palive && m.state == Alert::Combat && m.seeing && m.seen_time >= br.reaction.max(beh::MIN_REACTION) && exposed && br.cooldown <= 0.0 && br.reload_left <= 0.0;
         // Hit flinch / stagger (MOTION3's balance) holds fire; beyond the weapon's band the bot does not fire.
         if can_fire && (br.flinch > 0.0 || k.balance <= FIRE_BALANCE) {
@@ -1252,13 +1409,30 @@ fn brain(
             let fwd = sn::yaw_forward(k.body_yaw);
             let right = Vec3::new(-fwd.z, 0.0, fwd.x);
             let muzzle = tf.translation + Vec3::Y * (stance.eye_height() - 0.2) + fwd * 0.55 + right * 0.2;
-            if co_ai::visual_transmission(&occ, muzzle, pchest) >= 0.5 && co_ai::visual_transmission(&occ, eye, pchest) >= 0.5 {
+            let clear = co_ai::visual_transmission(&occ, muzzle, pchest) >= 0.5 && co_ai::visual_transmission(&occ, eye, pchest) >= 0.5;
+            br.shot_blocked = if clear { 0.0 } else { br.shot_blocked + dt };
+            if clear {
                 let dist = muzzle.distance(pchest);
                 let settle = 1.0 - (-1.5 * m.seen_time).exp();
                 // Darkness makes the sight picture worse: x1 in full light .. x2.2 in the dark.
                 let dark = 1.0 + 1.2 * (1.0 - tv_light.clamp(0.0, 1.0));
                 let spread = (co_combat::bot_spread(sk.aim, settle, dist, pspeed) + 6.0 * supp.clamp(0.0, 1.0)) * dark;
-                let pick = skill::aim_point(br.role, br.contact_bursts, m.seen_time, pchest, phead, right, &mut br.rng);
+                // Fair-fire (H8): a bot the player has not had in shot for FAIR_VIEW_S only suppresses the known
+                // position (deliberate misses); `CO_AI_H8=0` = V3 rule (aimed fire from anywhere).
+                let fair_ok = ai.h8_off || (br.onscreen && br.view.fair());
+                let pick = if fair_ok { skill::aim_point(br.role, br.contact_bursts, m.seen_time, pchest, phead, right, &mut br.rng) } else { fair::suppress_point(pchest, right, &mut br.rng) };
+                if !fair_ok {
+                    ai.fire_supp += 1;
+                } else if !pick.warning {
+                    ai.fire_aimed += 1;
+                    if !br.onscreen {
+                        ai.fire_offscreen += 1;
+                    }
+                }
+                // Fired from cover: a cover solid (>= desk height) within 1.2 m in front of or beside the shooter.
+                if tac::fighting_from_cover(tf.translation, pchest, &ai.solids) {
+                    ai.fire_cover += 1;
+                }
                 let dir = beh::aim_dir(muzzle, pick.point, spread * pick.spread_mult, &mut br.rng);
                 let dir = skill::keep_off_body(muzzle, dir, &pick, pchest, phead, 0.6);
                 aim.pitch = dir.y.asin();
@@ -1412,6 +1586,21 @@ fn ai_telemetry(ai: Res<AiWorld>, nav: Res<NavRes>, mut tel: ResMut<Telemetry>, 
     tset(&mut tel, "ai_combat_s", ai.combat_s);
     tset(&mut tel, "ai_combat_cover_pct", pct(ai.combat_cover_s, ai.combat_s));
     tset(&mut tel, "ai_sight_max", ai.sight_max as f64);
+    tset(&mut tel, "ai_fire_aimed", ai.fire_aimed as f64);
+    tset(&mut tel, "ai_fire_supp", ai.fire_supp as f64);
+    tset(&mut tel, "ai_fire_offscreen", ai.fire_offscreen as f64);
+    tset(&mut tel, "ai_fire_cover_pct", pct(ai.fire_cover as f64, ai.shots_fired as f64));
+    tset(&mut tel, "ai_player_hits", ai.player_hit_n as f64);
+    tset(&mut tel, "ai_dmg_offscreen", ai.dmg_offscreen as f64);
+    tset(&mut tel, "ai_dmg_unfair", ai.dmg_unfair as f64);
+    tset(&mut tel, "ai_onscreen_n", ai.onscreen_n as f64);
+    tset(&mut tel, "ai_onscreen_near_m", ai.onscreen_near_m as f64);
+    tset(&mut tel, "ai_view_us", ai.view_us);
+    tset(&mut tel, "ai_h8", if ai.h8_off { 0.0 } else { 1.0 });
+    tset(&mut tel, "ai_hold_running", ai.hold_running as f64);
+    tset(&mut tel, "ai_cover_kept", ai.cover_kept as f64);
+    tset(&mut tel, "ai_cover_runs_dropped", ai.cover_runs_dropped as f64);
+    tset(&mut tel, "ai_blind_covers", ai.blind_covers as f64);
     const FD: [(&str, &str); 6] = [
         ("ai_fire_dist_pistol", "ai_fire_n_pistol"),
         ("ai_fire_dist_smg", "ai_fire_n_smg"),

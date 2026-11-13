@@ -217,10 +217,17 @@ pub fn agent_outfit(mission: u32, year: u32, sex: Sex, seed: u32) -> OutfitHint 
             o.hair = hair_for(sex, HairStyle::Short, HairStyle::Ponytail);
         }
         8 => {
+            // CHAR4 (H7, J29 #3 / J24): the burgundy suit graded to black under the M8 night and read as
+            // a "2010s tactical bodysuit with neon trim + gloves". 1988 office power dressing instead: an
+            // ivory blazer with big shoulder pads, sleeves pushed up to the elbow (bare forearms + hands),
+            // white blouse front between dark lapels, charcoal slacks, bare feet (the Die Hard nod).
             o.jacket = Jacket::Suit;
-            o.jacket_rgb = [0.52, 0.10, 0.14];
-            o.trousers_rgb = [0.10, 0.10, 0.12];
+            o.jacket_rgb = [0.84, 0.79, 0.66];
+            o.trousers_rgb = [0.17, 0.17, 0.19];
+            o.shirt_rgb = [0.96, 0.95, 0.92];
+            o.sleeves = Sleeves::Rolled;
             o.shoulder_pads = true;
+            o.gloves = false;
             o.feet = Feet::Bare;
             o.hair = hair_for(sex, HairStyle::Short, HairStyle::Long);
         }
@@ -743,6 +750,13 @@ mod tests {
         let celeste = agent_outfit(2, 1959, Sex::Female, 0);
         assert_eq!((celeste.jacket, celeste.lower, celeste.feet), (Jacket::Dress, Lower::Skirt, Feet::Heels));
         assert_eq!(agent_outfit(8, 1988, Sex::Female, 0).feet, Feet::Bare, "Dana Whitlock has no shoes");
+        // H7 (J29 #3): M8 = 1988 civilian office look that survives the night grade (light blazer, bare
+        // forearms and hands), never a dark gloved bodysuit.
+        for sex in [Sex::Female, Sex::Male] {
+            let m8 = agent_outfit(8, 1988, sex, 0);
+            let luma = 0.2126 * m8.jacket_rgb[0] + 0.7152 * m8.jacket_rgb[1] + 0.0722 * m8.jacket_rgb[2];
+            assert!(luma > 0.6 && !m8.gloves && m8.sleeves == Sleeves::Rolled && m8.jacket == Jacket::Suit, "M8 {sex:?}: {m8:?}");
+        }
         let nour = agent_outfit(10, 2010, Sex::Female, 0);
         assert_eq!((nour.jacket, nour.lower), (Jacket::Hoodie, Lower::Cargo));
         assert_eq!(agent_outfit(6, 1977, Sex::Male, 0).lower, Lower::Flares);

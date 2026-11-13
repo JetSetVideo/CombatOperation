@@ -571,6 +571,53 @@ mod tests {
         assert_eq!(ok, 3, "M10 needs 3 routes to the end");
     }
 
+    /// Wave 4 (H9) closure: walk-grid BFS from the spawn inside a corridor `allow`; returns the cell count to the
+    /// node nearest `goal` (None = unreachable) and that node's position.
+    fn bfs_to(l: &LevelDef, allow: impl Fn(Vec3) -> bool, goal: Vec3) -> (Option<u32>, Vec3) {
+        use crate::analysis::WalkGrid;
+        let g = WalkGrid::build(l);
+        let s = g.nearest(l.player_spawn).unwrap();
+        let e = g.nearest(goal).unwrap();
+        let mut dist = vec![u32::MAX; g.nodes.len()];
+        let mut q = std::collections::VecDeque::new();
+        dist[s as usize] = 0;
+        q.push_back(s);
+        let mut nb = vec![];
+        while let Some(n) = q.pop_front() {
+            nb.clear();
+            g.neighbours(n, &mut nb);
+            for &(m, _) in &nb {
+                if dist[m as usize] == u32::MAX && allow(g.pos(m)) {
+                    dist[m as usize] = dist[n as usize] + 1;
+                    q.push_back(m);
+                }
+            }
+        }
+        let d = dist[e as usize];
+        ((d != u32::MAX).then_some(d), g.pos(e))
+    }
+
+    /// H9 (J30 #5): on M10 walking STRAIGHT ahead from the spawn (a 1.2 m corridor on the spawn x, what the jury
+    /// reel does) climbs the street stair onto the terrace walk at roof height (y 4) by z 52.
+    #[test]
+    fn m10_spawn_line_climbs_to_the_roofs() {
+        let l = level(10).unwrap();
+        let x = l.player_spawn.x;
+        let (d, at) = bfs_to(&l, |p| (p.x - x).abs() <= 0.6, v(x, 4.0, 52.0));
+        println!("M10 spawn line -> terrace walk: {d:?} cells, goal node {at:?}, spawn {:?}", l.player_spawn);
+        assert!(d.is_some() && at.y > 3.9, "M10: the spawn line must reach the roof-height terrace walk");
+    }
+
+    /// H9 (J30 "balconies are scenery"): on M9 the street escalator + podium deck reach the L1 gallery WITHOUT the
+    /// ground-floor entrance (corridor = street side z > 30.5, or anything at y > 4.5).
+    #[test]
+    fn m9_podium_escalator_reaches_l1() {
+        let l = level(9).unwrap();
+        let (d, at) = bfs_to(&l, |p| p.z > 30.5 || p.y > 4.5, v(0.0, 5.0, 20.0));
+        println!("M9 street -> podium escalator -> L1 gallery: {d:?} cells, goal node {at:?}");
+        assert!(d.is_some() && (at.y - 5.0).abs() < 0.3, "M9: podium escalator must lead onto the L1 gallery");
+    }
+
     /// F3 closure numbers for SETS-C levels (print with --nocapture) + budgets.
     #[test]
     fn sets_c_budgets() {
@@ -596,7 +643,8 @@ mod tests {
             assert!(l.solids.len() <= 400, "{}: {} solids", l.name, l.solids.len());
             // wave 3: 600 -> 700. world.rs dedups prop materials by (colour, emissive, material) and every prop
             // shares one unit mesh per shape, so Bevy batches same-colour props; G8 dressing needs the room.
-            assert!(l.props.len() <= 700, "{}: {} props", l.name, l.props.len());
+            // wave 4 (H9): 700 -> 760 for the M9 podium escalator + M10 terrace walk dressing (M5 runs 930+ props).
+            assert!(l.props.len() <= 760, "{}: {} props", l.name, l.props.len());
             for p in &l.props {
                 assert!(p.size.is_finite() && p.center.is_finite() && p.rot.is_finite(), "{}: bad prop {}", l.name, p.tag);
             }

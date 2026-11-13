@@ -143,6 +143,26 @@ pub fn near_cover(p: Vec3, solids: &[Aabb]) -> bool {
     cover_distance(p, solids, COVER_NEAR).is_some()
 }
 
+/// Wave 4 (H8) metric + rule: is a bot at `feet` firing at `target` FROM cover? A solid at least desk high
+/// ([`crate::behaviour::LOW_COVER_H`]) above the bot's floor whose footprint comes within [`FIRE_COVER_R`] of the
+/// feet, in front of or beside the bot (not behind it, relative to the target): a desk / low wall it fires over, or
+/// the pillar / wagon corner it leans out from.
+pub fn fighting_from_cover(feet: Vec3, target: Vec3, solids: &[Aabb]) -> bool {
+    let to = (target - feet).with_y(0.0).normalize_or_zero();
+    solids.iter().any(|b| {
+        if b.max.y < feet.y + crate::behaviour::LOW_COVER_H || b.min.y > feet.y + 0.5 {
+            return false;
+        }
+        let c = Vec3::new(feet.x.clamp(b.min.x, b.max.x), feet.y, feet.z.clamp(b.min.z, b.max.z));
+        let d = (c - feet).with_y(0.0);
+        let dl = d.length();
+        dl <= FIRE_COVER_R && (dl < 1e-3 || d.dot(to) >= -0.2 * dl)
+    })
+}
+
+/// Reach of [`fighting_from_cover`] (m, feet to the solid's footprint).
+pub const FIRE_COVER_R: f32 = 1.2;
+
 /// A place to stand still.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Post {
@@ -363,6 +383,24 @@ pub fn idle_near_cover_share(samples: &[(Vec3, f32)], solids: &[Aabb]) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fighting_from_cover_needs_a_close_solid_in_front_or_beside() {
+        let desk = Aabb::new(Vec3::new(-1.5, 0.0, -0.9), Vec3::new(1.5, 0.76, -0.1));
+        let target = Vec3::new(0.0, 1.3, -15.0);
+        // Crouched right behind the desk, firing over it.
+        assert!(fighting_from_cover(Vec3::ZERO, target, &[desk]));
+        // Desk BEHIND the bot (target the other way): open ground.
+        assert!(!fighting_from_cover(Vec3::ZERO, Vec3::new(0.0, 1.3, 15.0), &[desk]));
+        // 3 m from the desk: open ground.
+        assert!(!fighting_from_cover(Vec3::new(0.0, 0.0, 3.0), target, &[desk]));
+        // Leaning out beside a pillar (pillar at the bot's side).
+        let pillar = Aabb::new(Vec3::new(0.4, 0.0, -0.3), Vec3::new(1.0, 3.0, 0.3));
+        assert!(fighting_from_cover(Vec3::ZERO, target, &[pillar]));
+        // A 0.4 m kerb is not cover.
+        let kerb = Aabb::new(Vec3::new(-1.5, 0.0, -0.9), Vec3::new(1.5, 0.4, -0.1));
+        assert!(!fighting_from_cover(Vec3::ZERO, target, &[kerb]));
+    }
+
     use super::*;
     use crate::SolidList;
     use co_core::MaterialId;

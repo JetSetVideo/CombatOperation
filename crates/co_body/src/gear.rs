@@ -467,11 +467,22 @@ pub fn gun_spec(family: GunFamily, length: f32, suppressed: bool, era_from: u16)
                 fore = stock + recv + l * 0.1;
                 b.sight(l - 0.01, 0.022, 0.008);
             } else {
-                b.cyl(Barrel, Metal, stock + recv, l, 0.012, 0.03);
-                b.cyl(Magazine, Metal, stock + recv, l * 0.92, -0.018, 0.024); // tube mag
-                b.cyl(Handguard, Furniture, stock + recv + l * 0.08, stock + recv + l * 0.3, -0.012, 0.05); // pump
+                // CHAR4 (H7, J24 hands_weapons_3 "no visible pump fore-end or tube magazine"): barrel and tube
+                // magazine stacked with an 8 mm gap between them, a barrel clamp + bright tube cap at the front,
+                // and a fat ribbed "corn-cob" pump (period Ithaca 37 / Remington 870) that stands proud of the
+                // stack below and is flush with the barrel top: the support hand has a visible thing to hold.
+                b.cyl(Barrel, Metal, stock + recv, l, 0.016, 0.028);
+                b.cyl(Magazine, Metal, stock + recv, l * 0.93, -0.019, 0.026); // tube mag
+                b.cyl(Detail, Accent, l * 0.93 - 0.014, l * 0.93, -0.019, 0.03); // tube cap
+                b.bx(Detail, Metal, l * 0.88, l * 0.9, -0.002, 0.022, 0.044); // barrel clamp
+                let (p0, p1) = (stock + recv + l * 0.08, stock + recv + l * 0.3);
+                b.cyl(Handguard, Furniture, p0, p1, -0.006, 0.072); // pump
+                for k in 1..5 {
+                    let z = p0 + (p1 - p0) * k as f32 / 5.0;
+                    b.cyl(Detail, Metal, z - 0.004, z + 0.004, -0.006, 0.075); // pump grooves
+                }
                 fore = stock + recv + l * 0.19;
-                b.sight(l - 0.012, 0.027, 0.01);
+                b.sight(l - 0.012, 0.031, 0.01);
             }
         }
         BoltSniper | HeavySniper => {
@@ -644,10 +655,15 @@ pub fn carry_local(spec: &GunSpec, spot: CarrySpot, s: f32, half_w: f32, depth: 
             (grip_at - rot * Vec3::new(0.0, 0.0, -spec.grip_from_butt * 0.3), rot)
         }
         CarrySpot::Back | CarrySpot::BackCross | CarrySpot::Stowed => {
-            let tilt = if spot == CarrySpot::Back { 0.62 } else { -0.62 };
+            // CHAR4 (H7, grip_front_3): steeper (0.38 rad, was 0.62) and riding 6 cm right of the spine (clear of the
+            // neck and the buttocks: max sling push 10.7 cm in the test) so a 1 m rifle stays nearly inside the torso's
+            // width: from the front only the muzzle peeks over the shoulder; at 0.62 both ends stuck out sideways and the
+            // ink silhouette read as "a rifle slung diagonally ACROSS the chest" (J24, VERIFY2 crop).
+            let side = if spot == CarrySpot::BackCross { -1.0 } else { 1.0 };
+            let tilt = if spot == CarrySpot::Back { 0.38 } else { -0.38 };
             // Muzzle up, lying flat against the back (weapon +X -> +Z back), then tilted across.
             let rot = Quat::from_rotation_z(tilt) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2);
-            let centre = Vec3::new(0.0, -0.05 * s, depth + SLING_OFFSET * s + if spot == CarrySpot::BackCross { 0.035 * s } else { 0.0 });
+            let centre = Vec3::new(side * 0.06 * s, -0.05 * s, depth + SLING_OFFSET * s + if spot == CarrySpot::BackCross { 0.035 * s } else { 0.0 });
             (centre - rot * Vec3::new(0.0, 0.0, -l * 0.5), rot)
         }
         CarrySpot::Belt => {
@@ -964,6 +980,19 @@ mod tests {
         assert_eq!(by("cb556").furniture, Furniture::Polymer);
         assert_eq!(by("sn762").furniture, Furniture::Wood);
         assert_eq!(by("sn338").furniture, Furniture::Polymer);
+        // CHAR4 (H7): the pump gun shows a pump fore-end proud of the barrel+tube stack and a separate tube
+        // magazine under the barrel (visible gap), and the fore-grip sits on the pump.
+        let sg = by("sg12p");
+        let one = |t: PartTag| sg.parts.iter().find(|p| p.tag == t).copied().unwrap();
+        let (barrel, tube, pump) = (one(PartTag::Barrel), one(PartTag::Magazine), one(PartTag::Handguard));
+        let gap = (barrel.center.y - barrel.size.y * 0.5) - (tube.center.y + tube.size.y * 0.5);
+        assert!(gap >= 0.006, "barrel/tube gap {gap}");
+        let stack_lo = tube.center.y - tube.size.y * 0.5;
+        assert!(pump.center.y - pump.size.y * 0.5 < stack_lo - 0.008, "pump proud below the tube");
+        assert!(pump.size.y >= 2.4 * tube.size.y, "pump {} vs tube {}", pump.size.y, tube.size.y);
+        let (pz0, pz1) = (-pump.center.z - pump.size.z * 0.5, -pump.center.z + pump.size.z * 0.5);
+        assert!(sg.foregrip_from_butt > pz0 && sg.foregrip_from_butt < pz1, "fore-grip on the pump");
+        assert!(-tube.center.z + tube.size.z * 0.5 > pz1 + 0.1, "tube runs on past the pump");
     }
 
     #[test]

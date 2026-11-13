@@ -14,6 +14,7 @@ pub mod locomotion;
 pub mod ragdoll;
 pub mod react;
 pub mod skeleton;
+pub mod view;
 
 pub use footstep::{landing_loudness, material_factor, material_name, step_loudness, Footfall, FootfallKind};
 pub use gait::{load_of, Gait, GaitMode, LoadMults, MotionParams, Stance};

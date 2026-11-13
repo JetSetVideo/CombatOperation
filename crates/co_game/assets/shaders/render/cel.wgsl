@@ -35,7 +35,8 @@ struct CelParams {
     p2: vec4<f32>,
     // rgb = night rim / inner-line colour (display linear; enemies: the level's enemy rim), a = INK3 foliage flag
     rim: vec4<f32>,
-    // RENDER3 (G4): x = enemy actor (0/1), y = enemy rim strength outside night, z = pool halftone dot cell (cm), w unused
+    // RENDER3 (G4): x = enemy actor (0/1), y = enemy rim strength outside night, z = pool halftone dot cell (cm),
+    // w = RENDER4 (H8) enemy distance-contrast strength
     p3: vec4<f32>,
 }
 
@@ -60,11 +61,15 @@ fn cel_tone(t: f32, bands: f32) -> f32 {
         // Night lamp pools: 3 concentric FLAT rings (BD cut-out light shapes) 1.35 / 2.43 / 4.37 — the core
         // is capped (G4: pools below paper white; the grade pass soft-caps the display luma too).
         // Mirror: render::cel_tone (POOL_RINGS).
+        // H6: each ring PRINTS at 2.0 / 3.6 / 6.5 x the lit value (render::POOL_LEVELS) — a hard-edged lit shape
+        // (an 8x core went cream-white through the tonemapper: the sodium hue must survive)
         var hot = tone;
         var e = 1.35;
+        var lvl = 2.0;
         for (var k = 0; k < 3; k++) {
-            hot = mix(hot, e, hard(t, e));
+            hot = mix(hot, lvl, hard(t, e));
             e = e * 1.8;
+            lvl = select(6.5, 3.6, k == 0);
         }
         tone = hot;
     }
@@ -161,7 +166,8 @@ fn fragment(
     // Band input: DIRECT light share + 55 % of the ambient share, so a cast shadow (ambient only)
     // drops out of the lit band (day: mid band = halftone; night: shadow band) even under a strong
     // sky ambient. Mirror: render::band_input (unit tested). Hot rings / silhouettes use raw t.
-    let amb_share = clamp(lum(lights.ambient_color.rgb) * view.exposure / key, 0.0, 0.95);
+    // H6: clamp 0.995 (render::band_input): night moons are 1-2 % of the key; 0.95 put moon shadows in the lit band
+    let amb_share = clamp(lum(lights.ambient_color.rgb) * view.exposure / key, 0.0, 0.995);
     let tb = 0.55 * amb_share + max(t - amb_share, 0.0) / (1.0 - amb_share);
     let bands = cel.p0.x;
     let tone = cel_tone(tb, bands);
@@ -170,7 +176,11 @@ fn fragment(
     // warm muzzle) — the band ladder alone only carries luminance
     if (bands > 3.5) {
         let rec = lit.rgb / max(albedo, vec3<f32>(0.02));
-        let hue = clamp(rec / max(lum(rec), 1e-6), vec3<f32>(0.0), vec3<f32>(3.0));
+        // H6: the pool's hue = the LAMP's light (received minus the ambient sky), not the grey mix of a blue night
+        // ambient + an amber lamp (V3/wave-4 probe: M5 pools printed pink-grey 104/93/101 instead of sodium)
+        let rec_l = max(rec - lights.ambient_color.rgb * view.exposure, vec3<f32>(0.0));
+        let rec_h = select(rec, rec_l, lum(rec_l) > 0.25 * lum(rec));
+        let hue = clamp(rec_h / max(lum(rec_h), 1e-6), vec3<f32>(0.0), vec3<f32>(3.0));
         col = col * mix(vec3<f32>(1.0), hue, hard(t, 1.35));
         // G4: printed falloff at the pool edge — world-anchored halftone dots of the 2nd ring's colour on the
         // 1st ring (dot area grows toward the core), instead of a soft gradient or one flat step. Not on figures.
@@ -187,10 +197,11 @@ fn fragment(
             let rr = sqrt(cov / PI);
             let aa = max(fwidth(dd), 1e-4);
             let dotm = 1.0 - smoothstep(rr - aa, rr + aa, dd);
-            // cells under ~4 px fade to their mean tone (no moire in the distance)
+            // cells under ~4 px (no moire in the distance) become ONE flat step half-way through the edge band
+            // (H6, J25 #6: the wave-3 mean-tone fade was a smooth radial gradient at distance)
             let cpx = 1.0 / max(length(fwidth(uv)), 1e-4);
-            let m = mix(cov, dotm, smoothstep(3.0, 6.0, cpx));
-            col = mix(col, col * 1.8, m);
+            let m = mix(hard(cov, 0.5), dotm, smoothstep(3.0, 6.0, cpx));
+            col = mix(col, col * 1.8, m); // ring 2 / ring 1 = 3.6 / 2.0
         }
     }
 
@@ -233,12 +244,50 @@ fn fragment(
         // two tones follow the KEY direction (N.L to the moon), not the shadowed light, so the figure keeps its
         // form indoors / in cast shadow too
         let nl_key = dot(N, sun);
-        col = mix(col, hue * cel.p2.y * mix(1.0, 2.6, hard(nl_key, 0.15)), sil * 0.9);
+        // CHAR4-R1: the PLAYER keeps its costume value (an ivory blazer is not a black bodysuit); enemies stay ink masses
+        let keep_v = mix(1.0, 3.0, smoothstep(0.35, 0.75, a_l) * (1.0 - step(0.5, cel.p3.x)));
+        col = mix(col, hue * cel.p2.y * mix(1.0, 2.6, hard(nl_key, 0.15)) * keep_v, sil * 0.9);
         let rimv = 1.0 - clamp(dot(N, V), 0.0, 1.0);
         // enemies: a thicker rim in the level's enemy hue (distinct from the player's)
         let rthr = select(0.62, 0.52, cel.p3.x > 0.5);
-        rim_ln = clamp(hard(rimv, rthr) * cel.p2.z * mix(0.5, 1.0, sil), 0.0, 1.0);
+        // INK4 (H5, J21 #3): the PLAYER's night rim only on the edge facing the key light (projected on the screen;
+        // fallback = the inker's top-left light when the key is along the view axis); enemies keep it all round (H8)
+        let rim_cr = view.world_from_view[0].xyz;
+        let rim_cu = view.world_from_view[1].xyz;
+        let rim_l2 = vec2<f32>(dot(sun, rim_cr), dot(sun, rim_cu));
+        let rim_l2n = normalize(mix(vec2<f32>(-0.5, 0.866), rim_l2 / max(length(rim_l2), 1e-4), smoothstep(0.15, 0.45, length(rim_l2))));
+        let rim_n2 = vec2<f32>(dot(N, rim_cr), dot(N, rim_cu));
+        let rim_side = select(smoothstep(-0.2, 0.4, dot(rim_n2 / max(length(rim_n2), 1e-4), rim_l2n)), 1.0, cel.p3.x > 0.5);
+        rim_ln = clamp(hard(rimv, rthr) * cel.p2.z * mix(0.5, 1.0, sil) * rim_side, 0.0, 1.0);
         col = mix(col, cel.rim.rgb * 1.2, rim_ln * 0.9);
+    }
+
+    // ---- H6 night spotted blacks (RENDER4, J25 #7 "no real blacks"): DARK materials (albedo luma < ~0.16 linear) on
+    // the moon-shadow / unlit bands print as near-black masses; light materials (snow, plaster) keep their cool shadow
+    // value, lamp pools (hot band) and figures are untouched — BD night: black shapes against a lifted moonlit page.
+    if (cel.p1.w > 0.5 && cel.p2.x < 0.5 && cel.p0.w < 0.5) {
+        let dark_alb = 1.0 - smoothstep(0.12, 0.20, lum(albedo));
+        let unlit = 1.0 - hard(tb, 0.62);
+        let not_pool = 1.0 - hard(t, 1.35);
+        col = mix(col, col * 0.12, dark_alb * unlit * not_pool);
+    }
+
+    // ---- H8 (RENDER4, with TACTICS3): distant enemies stay readable without the reticle (J25 #3, J24) ----
+    // With distance (10 -> 32 m) and darkness (unlit band, 5 -> 15 m) the enemy rim widens into a flat enemy-hue fill
+    // (the level's enemy rim colour, a printed value, never an emissive glow); the centre of the figure keeps its
+    // costume so it reads as a coloured cut-out with a dark core, not a marker blob.
+    if (cel.p3.x > 0.5 && cel.p3.w > 0.0) {
+        let de = distance(wp, view.world_position);
+        let dark = 1.0 - hard(tb, 0.62);
+        let kf = clamp(smoothstep(10.0, 32.0, de) + 0.5 * dark * smoothstep(5.0, 15.0, de), 0.0, 1.0) * cel.p3.w;
+        let rimf = 1.0 - clamp(dot(N, V), 0.0, 1.0);
+        // at 32 m+ the fill covers all but the front-facing core (rim threshold 0.62 -> 0.05); measured wave 4: with ink
+        // off the fill took the enemy-hue share of the box 0.08 -> 0.12 at 30-35 m (M3), so it widens further
+        let fill = hard(rimf, mix(0.62, 0.05, kf)) * kf;
+        // value OPPOSITE to the page: a deep enemy red on a day page (sand/stone at luma 150-180: VERIFY2 mid1 M0 day
+        // contrast 32), a bright enemy hue on a night page
+        let lvl = mix(0.3, 1.1, cel.p2.w);
+        col = mix(col, cel.rim.rgb * lvl, clamp(fill, 0.0, 1.0) * 0.85);
     }
 
     // Opaque surfaces carry their cel band in alpha (bloom, volumetric fog and

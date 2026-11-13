@@ -1,0 +1,44 @@
+{
+ "duration": 22.0,
+ "mission": 0,
+ "god": true,
+ "shot_every": 0.25,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "idle; run with CO_FXHUD_TEST_PANELS=3,3.6 CO_AI_PASSIVE=1: a strip every 3.6 s (plan, tilt, SFX vary)"
+  },
+  {
+   "t": 1.0,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "aim at the nearest guard with the mission's own weapon (forced strips frame his FACE)"
+  },
+  {
+   "t": 6.0,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "fire": true,
+   "label": "fire: the strip SFX follows the weapon class"
+  },
+  {
+   "t": 7.0,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "hold"
+  },
+  {
+   "t": 12.0,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "fire": true,
+   "label": "fire again"
+  },
+  {
+   "t": 13.0,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "hold to the end"
+  }
+ ]
+}

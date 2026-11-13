@@ -35,6 +35,8 @@ struct Grade {
     look: vec4<f32>,
     muzzles: array<vec4<f32>, 4>,
     muzzle_col: vec4<f32>,
+    // RENDER4 (H6): x shadow mass (grade), y halo style (1 = flat core + one ring), z min rain stroke px @1080
+    h6: vec4<f32>,
 }
 @group(0) @binding(3) var<uniform> g: Grade;
 @group(0) @binding(4) var<uniform> view: View;
@@ -107,16 +109,27 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         var gl = 0.30 * band(x, 1.0, aa) + 0.30 * band(x, 0.55, aa) + 0.40 * band(x, 0.22, aa);
         // pixel in front of the lamp: no glow on it
         let front = smoothstep(c.w - lp.w * 0.3, c.w - lp.w * 1.2, vdepth);
-        gl *= 1.0 - 0.9 * front;
+        var vis = 1.0 - 0.9 * front;
         // lamp core hidden behind a wall: weak glow only
         let sp = clamp(vec2<i32>(suv * fdims), vec2<i32>(0), vec2<i32>(dims_u) - vec2<i32>(1));
         let dl = textureLoad(depth_texture, sp, 0);
         if (dl > 1e-7) {
             let pl = view.world_from_clip * vec4<f32>(ndc_of(suv), dl, 1.0);
             let ld = dot(pl.xyz / pl.w - cam, fwd);
-            if (ld < c.w - 0.6) { gl *= 0.25; }
+            if (ld < c.w - 0.6) { vis *= 0.25; }
         }
-        col += g.lamp_cols[i].rgb * g.lamp_cols[i].a * gl;
+        if (g.h6.y > 0.5) {
+            // H6 (J22 #3 banded radial glow, J25 #5 translucent bokeh circles): a PRINTED lamp glow — a flat core disc
+            // and one flat ring, drawn as a LIGHTEN of a fixed colour level (a flat shape, not a translucent wash over
+            // the scene: pixels already brighter keep their value)
+            let lc = g.lamp_cols[i].rgb * g.lamp_cols[i].a;
+            let core = band(x, 0.34, aa) * vis;
+            let ring = band(x, 0.62, aa) * (1.0 - band(x, 0.34, aa)) * vis;
+            col = mix(col, max(col, lc * 2.2), core);
+            col = mix(col, max(col, lc * 0.9), ring);
+        } else {
+            col += g.lamp_cols[i].rgb * g.lamp_cols[i].a * gl * vis;
+        }
     }
     // G4: halos never push a pixel past the night cap (only pixels the halos brightened are touched)
     if (g.look.w > 0.0) {
@@ -174,7 +187,11 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             let dx = abs(f.x) * cell.x;
             let along = 1.0 - smoothstep(len - 0.05, len, abs(f.y));
             let present = step(hash21(c + vec2<f32>(9.1, fl)), g.stars.w * 0.35);
-            let streak = (1.0 - smoothstep(0.5 * scale, 1.3 * scale, dx)) * along * present;
+            // H6 AA: the streak core never goes sub-pixel (1080p: 0.3 px cores aliased into broken dashes, J25 M7_J9);
+            // a min half-width of h6.z/2 px plus a 1 px ramp, thinner strokes fade instead of stair-stepping
+            let r_in = max(0.5 * scale, 0.5 * g.h6.z * fdims.y / 1080.0);
+            let streak = (1.0 - smoothstep(r_in, r_in + max(0.8 * scale, 1.0), dx)) * along * present
+                * clamp(1.3 * scale / max(r_in + 0.4, 1e-3), 0.35, 1.0);
             col = mix(col, vec3<f32>(0.80, 0.86, 0.95), streak * (0.40 - 0.15 * fl) * (0.6 + 0.4 * h.x));
         }
     }

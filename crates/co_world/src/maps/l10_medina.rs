@@ -44,6 +44,11 @@ const SPANS: [(f32, f32); 12] = [
 
 /// South face of blocks (5,10) / (6,10): the side passages off the start street are z WIDE_ALLEY_Z..63 (wave 3).
 const WIDE_ALLEY_Z: f32 = 59.5;
+/// Wave 4 (H9): spawn x = centre line of the west street stair (x -2.0..-0.4); terrace walk z WALK_Z0..57, x -2..WALK_X1.
+const START_X: f32 = -1.2;
+const WALK_Z0: f32 = 50.5;
+const WALK_X1: f32 = -0.4;
+const CEDAR: [f32; 3] = [0.55, 0.36, 0.22];
 
 fn mid(i: usize) -> f32 {
     (SPANS[i].0 + SPANS[i].1) * 0.5
@@ -144,7 +149,14 @@ pub fn build() -> Kit {
 
     // --- climbs: street stairs onto the south roofs, ladders + plank bridges over the cross street
     let (b0, b1) = SPANS[10];
-    k.steps(v(-1.4, 0.0, (b0 + b1) * 0.5 + 5.0), Dir::N, 1.2, 4.0, STEP_RISE, STEP_RUN, Plaster, "stairs");
+    // wave 4 (H9, J30 #5 "the rooftops mission stays on the ground"): the west street stair sits ON the spawn line
+    // (spawn x = START_X) and is 1.6 m wide, so walking straight ahead from the start climbs it; its top runs on as
+    // a 1.6 m cedar terrace walk along the west face of block (5,10) (y 4 = that roof), railed on the street side
+    // and at its north end. The jury reel's J4-J9 now play at roof height; the street keeps 2 m under the walk.
+    k.steps(v(START_X, 0.0, (b0 + b1) * 0.5 + 5.0), Dir::N, 1.6, 4.0, STEP_RISE, STEP_RUN, Plaster, "stairs");
+    k.cbx(v(-2.0, 3.7, WALK_Z0), v(WALK_X1, 4.0, 57.0), Wood, CEDAR, "terrace walk");
+    k.railing(WALK_X1 - 0.05, WALK_Z0, WALK_X1 - 0.05, 57.0, 4.0, Steel);
+    k.railing(-2.0, WALK_Z0 + 0.05, WALK_X1 - 0.05, WALK_Z0 + 0.05, 4.0, Steel);
     let (e0, e1) = SPANS[7];
     k.steps(v(1.4, 0.0, (e0 + e1) * 0.5 + 5.0), Dir::N, 1.2, 4.0, STEP_RISE, STEP_RUN, Plaster, "stairs");
     for cx in [5usize, 9] {
@@ -218,7 +230,8 @@ pub fn build() -> Kit {
 
     // --- spawn, end, objectives
     let rc = |cx: usize, rz: usize| v(mid(cx), roof_h(cx, rz).unwrap_or(0.0), mid(rz));
-    k.spawn(v(0.0, 0.0, 74.0), 0.0, v(1.8, 1.0, 4.0));
+    // wave 4 (H9): 2 m closer to the stair foot (z 61) so the reel's walk + sprint end ON the terrace walk
+    k.spawn(v(START_X, 0.0, 72.0), 0.0, v(1.8, 1.0, 4.0));
     let end = rc(5, 0);
     k.end(end, v(3.0, 1.0, 3.0));
     k.objective(1, ObjectiveKind::Reach, v(-29.0, cafe.floor_y[1], 31.0), "rooftop over the cafe", false, 100);
@@ -320,18 +333,42 @@ fn street_faces(k: &mut Kit) {
 ///    across the street linking both mouths;
 ///  - a blue enamel street plaque "RUE SIAGHINE" (the medina's jewellers' street) on the gate band, white letters.
 fn start_reads(k: &mut Kit) {
-    let (x, z0) = (-1.4f32, 61.0f32);
+    let (x, z0) = (START_X, 61.0f32);
     for i in 0..10 {
         let col = if i % 2 == 0 { BLUE } else { TILES[0] };
-        k.prop(Box, v(x, 0.4 * i as f32 + 0.2, z0 - 0.4 * i as f32 + 0.012), v(1.22, 0.4, 0.02), Vec3::ZERO, col, Plaster, "stair riser");
+        k.prop(Box, v(x, 0.4 * i as f32 + 0.2, z0 - 0.4 * i as f32 + 0.012), v(1.62, 0.4, 0.02), Vec3::ZERO, col, Plaster, "stair riser");
+        // wave 4: terracotta treads so the flight reads as stripes (riser / tread) from the spawn, end-on
+        k.prop(Box, v(x, 0.4 * (i + 1) as f32 + 0.012, z0 - 0.4 * i as f32 - 0.2), v(1.62, 0.02, 0.4), Vec3::ZERO, [0.78, 0.42, 0.26], Plaster, "stair tread");
     }
     let ang = std::f32::consts::FRAC_PI_4;
     let len = (32.0f32).sqrt();
-    k.prop(Box, v(-0.74, 2.0 + 0.45, z0 - 2.0), v(len, 0.9, 0.12), v(FRAC_PI_2, 0.0, ang), BLUE, Plaster, "stair balustrade");
-    k.prop(Box, v(-0.74, 2.0 + 0.97, z0 - 2.0), v(len + 0.4, 0.06, 0.06), v(FRAC_PI_2, 0.0, ang), [0.08, 0.08, 0.09], Steel, "stair handrail");
+    let bx = WALK_X1 + 0.06;
+    k.prop(Box, v(bx, 2.0 + 0.45, z0 - 2.0), v(len, 0.9, 0.12), v(FRAC_PI_2, 0.0, ang), BLUE, Plaster, "stair balustrade");
+    k.prop(Box, v(bx, 2.0 + 0.97, z0 - 2.0), v(len + 0.4, 0.06, 0.06), v(FRAC_PI_2, 0.0, ang), [0.08, 0.08, 0.09], Steel, "stair handrail");
     for i in [2usize, 6] {
-        pot_plant(k, v(-1.85, 0.4 * (i + 1) as f32, z0 - 0.4 * i as f32 - 0.2), 0.7, [0.72, 0.38, 0.22], [0.75, 0.15, 0.25]);
+        pot_plant(k, v(-1.85, 0.4 * (i + 1) as f32, z0 - 0.4 * i as f32 - 0.2), 0.6, [0.72, 0.38, 0.22], [0.75, 0.15, 0.25]);
     }
+    // wave 4 (H9): the terrace walk the stair lands on — blue wrought-iron rail over the solid railings, zellige
+    // edge strip, potted palms and a lantern; a painted TERRASSE board over the stair foot faces the spawn (Tangier
+    // roof cafés sign their terraces in French), white on blue, 0.26 m letters (~13 m from the J2 camera).
+    let wz = (WALK_Z0 + 57.0) * 0.5;
+    let wl = 57.0 - WALK_Z0;
+    k.prop(Box, v(WALK_X1 - 0.05, 4.98, wz), v(0.09, 0.06, wl), Vec3::ZERO, BLUE, Steel, "terrace rail");
+    k.prop(Box, v((WALK_X1 - 2.0) * 0.5, 4.98, WALK_Z0 + 0.05), v(WALK_X1 + 2.0, 0.06, 0.09), Vec3::ZERO, BLUE, Steel, "terrace rail");
+    k.prop(Box, v(WALK_X1 + 0.01, 3.85, wz), v(0.04, 0.3, wl), Vec3::ZERO, TILES[0], Plaster, "terrace zellige");
+    for (i, zz) in [55.6f32, 52.0].into_iter().enumerate() {
+        pot_plant(k, v(-1.75, 4.0, zz), 0.8, [0.72, 0.38, 0.22], if i == 0 { [0.25, 0.55, 0.25] } else { [0.75, 0.15, 0.25] });
+    }
+    k.prop(Box, v(WALK_X1 - 0.05, 5.35, WALK_Z0 + 0.6), v(0.25, 0.4, 0.25), Vec3::ZERO, [0.80, 0.60, 0.25], Steel, "terrace lantern");
+    // board at 3.2-3.7 m: above the agent's head on the first steps, below the gate band's sight line from the spawn,
+    // and clear of the lower and middle steps (they read as stripes through the arch)
+    k.prop(Cylinder, v(WALK_X1 + 0.35, 1.85, 61.45), v(0.07, 3.7, 0.07), Vec3::ZERO, [0.10, 0.10, 0.11], Steel, "sign post");
+    neon(k, "TERRASSE", v(START_X, 3.45, 61.5), 0.0, 0.26, [0.97, 0.97, 0.95], 0.0, false, Some([0.10, 0.28, 0.62]));
+    // a zellige skirting climbing the wall beside the flight (x -2.0 face of block (5,10)): the stair's slope reads
+    // on the wall even where the flight is seen end-on
+    // (the wall only exists north of the side passage, z <= WIDE_ALLEY_Z: band over z 57..59.5, 0.25-0.75 m above the nosings)
+    let sk = WIDE_ALLEY_Z - 57.0;
+    k.prop(Box, v(-1.97, z0 - (57.0 + sk * 0.5) + 0.5, 57.0 + sk * 0.5), v(sk * std::f32::consts::SQRT_2 + 0.3, 0.5, 0.04), v(FRAC_PI_2, 0.0, ang), TILES[2], Plaster, "stair skirting");
     let t = v(-5.0, 4.0, 57.8);
     k.prop(Cylinder, t + Vec3::Y * 1.1, v(0.07, 2.2, 0.07), Vec3::ZERO, [0.9, 0.9, 0.88], Steel, "parasol");
     k.prop(Cone, t + Vec3::Y * 2.3, v(2.6, 0.55, 2.6), Vec3::ZERO, [0.85, 0.22, 0.18], Fabric, "parasol");

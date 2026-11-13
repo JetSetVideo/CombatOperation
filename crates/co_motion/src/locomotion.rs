@@ -782,13 +782,14 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
     let rk = st.recoil.x;
     // MOTION4: a crouched shooter aiming a long gun keeps the trunk more upright (head above the stock).
     let aim_pre = inp.ads.clamp(0.0, 1.0).max(st.shoulder) * matches!(inp.extra.grip, Some(g) if g.long_gun()) as i32 as f32;
-    let lean_f = gs.lean + 0.35 * st.crouch * (1.0 - 0.5 * aim_pre) + 0.1 * st.sneak + 0.36 * st.sprint - 0.30 * fl * fl_k * fd.z - crate::react::ROCK * rk;
+    let lean_f = gs.lean + 0.35 * st.crouch * (1.0 - 0.5 * aim_pre) + 0.1 * st.sneak + SPRINT_LEAN * st.sprint - 0.30 * fl * fl_k * fd.z - crate::react::ROCK * rk;
     let roll = 0.32 * st.lean + limp_lurch + 0.22 * fl * fl_k * fd.x - 0.03 * idle_side * iw * npc_k;
     let tw_aim = ang_diff(inp.aim_yaw, yaw).clamp(-1.5, 1.5);
     // Bladed stance with a long gun in both hands: the chest turns ~32 deg to the right of the
     // aim so the support shoulder comes forward toward the foregrip (head still faces the aim).
     let blade = match inp.extra.grip {
-        Some(g) if g.long_gun() => -0.55 * smoothstep(st.hold) * (1.0 - 0.6 * st.sprint),
+        // (MOTION5: short guns keep the blade at a sprint: they stay at the two-hand low ready)
+        Some(g) if g.long_gun() => -0.55 * smoothstep(st.hold) * (1.0 - 0.6 * st.sprint * if g.short_long_gun() { 0.0 } else { 1.0 }),
         _ => 0.0,
     };
     let tw = tw_aim.clamp(-1.3, 1.3) + st.hits.twist + blade;
@@ -814,14 +815,17 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
         _ => 0.0,
     };
     let look_yaw = if inp.extra.npc { look * iw } else { 0.0 };
-    let qh = Quat::from_rotation_y(tw_aim + st.hits.twist * 0.5 + look_yaw) * Quat::from_rotation_z(-roll * 0.6 - cheek) * Quat::from_rotation_x(-lean_f * 0.3 + pa * 0.55 - 1.7 * cheek);
+    // MOTION5 (H1, J30 "head above the sight line, not behind it"): at ADS the head cants further and
+    // the neck flexes toward the stock so the right eye comes over the bore (V3: eye 9-12 cm left of it).
+    let weld_k = cheek / 0.26;
+    let qh = Quat::from_rotation_y(tw_aim + st.hits.twist * 0.5 + look_yaw) * Quat::from_rotation_z(-roll * 0.6 - cheek - WELD_CANT * weld_k) * Quat::from_rotation_x(-lean_f * 0.3 + pa * 0.55 - 1.7 * cheek);
     // Head snap (MOTION3): the head is thrown along the shot (headshots: 20-45 deg in ~50 ms).
     let sd = Vec3::new(st.hits.snap_dir.x, 0.0, st.hits.snap_dir.z).normalize_or(Vec3::Z);
     let qh = Quat::from_axis_angle(Vec3::Y.cross(sd).normalize_or(Vec3::X), st.hits.snap) * qh;
     // MOTION4: aiming a long gun the head comes FORWARD over the stock (neck flexed, nose toward the
     // receiver) so the butt sits in the shoulder pocket in front of the shoulder, not in the skull.
     let protract = rot(1.0) * Vec3::NEG_Z * (0.05 * s * cheek / 0.26 * (1.0 - 0.6 * st.crouch));
-    let head = neck + qh * Vec3::Y * sk.spine[4] + protract;
+    let head = neck + qh * Vec3::Y * sk.spine[4] + protract + rot(1.0) * Vec3::X * (WELD_SHIFT * s * weld_k);
     // Eyes: BODY/CHAR2's face puts them 55 % up the skull (Head joint = skull base), 0.4 head forward.
     let eye = head + qh * Vec3::new(0.0, 0.55 * sk.spine[5], -0.4 * sk.spine[5]);
     st.eye = eye;
@@ -847,6 +851,7 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
     let low = match inp.extra.grip {
         None => -0.15,
         Some(_) if handgun => -0.62,
+        Some(g) if g.short_long_gun() => SHORT_LOW,
         Some(_) => -0.56,
     };
     let rise = rk * if handgun { crate::react::RISE_HANDGUN } else { crate::react::RISE_LONG };
@@ -854,10 +859,15 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
     let pw = ((low + 0.35 * pa) * (1.0 - pose_ads) + pa * pose_ads - 0.35 * fl * fl_k + rise - carry_drop + 0.02 * breath * iw).clamp(-1.3, 1.2);
     // MOTION4 (G2): low ready points the muzzle a little outboard (right) so the weapon clears the
     // torso silhouette from the over-the-right-shoulder camera (V2 M0_J4 / M8_J5 read "hands empty").
+    // MOTION5 (H1): from behind-right the torso hid the support hand (V3 "one-handed SMG" with
+    // `hg_gap` 0): short guns point further outboard so the support hand on the fore-end shows past
+    // the right hip; rifles a little; handguns sit in front of the right hip (see `view.rs` numbers).
     let outboard = match inp.extra.grip {
-        // Short guns need the full yaw to clear the torso; a long fore-end needs less (support reach).
-        Some(g) if g.long_gun() => LOW_READY_OUTBOARD * if g.foregrip_from_butt - g.grip_from_butt < 0.26 { 1.0 } else { 0.0 },
-        Some(_) => 0.5 * LOW_READY_OUTBOARD,
+        // (the longer the fore-end, the less yaw the support arm can follow: carbines ~0.8 of it)
+        Some(g) if g.short_long_gun() => SHORT_OUTBOARD * (1.0 - 0.35 * ((g.foregrip_from_butt - g.grip_from_butt - 0.22) / 0.08).clamp(0.0, 1.0)),
+        // (a long fore-end needs the support arm's reach: less yaw on battle rifles / snipers)
+        Some(g) if g.long_gun() => LONG_OUTBOARD * ((0.36 - (g.foregrip_from_butt - g.grip_from_butt)) / 0.05).clamp(0.0, 1.0),
+        Some(_) => HANDGUN_OUTBOARD,
         None => 0.0,
     } * (1.0 - pose_ads);
     let tw_w = tw_aim - outboard + 0.015 * breath * iw;
@@ -866,7 +876,15 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
     if let (Some(g), true) = (inp.extra.grip, sprint_k > 0.01) {
         let fa = Vec3::new(-tw_aim.sin(), 0.0, -tw_aim.cos());
         let ra = Vec3::new(tw_aim.cos(), 0.0, -tw_aim.sin());
-        let port = if g.long_gun() { (fa * 0.62 + Vec3::Y * 0.55 - ra * 0.45).normalize() } else { (fa * 0.64 - Vec3::Y * 0.77).normalize() };
+        // MOTION5: rifles at a true port arms (diagonal across the chest: butt at the right hip, muzzle
+        // past the left shoulder, both hands); short guns and handguns keep the two-hand low ready
+        // (muzzle down, outboard) at a run.
+        let port = if g.long_gun() && !g.short_long_gun() {
+            (fa * PORT[0] + Vec3::Y * PORT[1] - ra * PORT[2]).normalize()
+        } else {
+            let ob = tw_aim - outboard.max(SPRINT_LOW_OUTBOARD);
+            { let sl = SPRINT_LOW; Vec3::new(-ob.sin() * sl.cos(), sl.sin(), -ob.cos() * sl.cos()) }
+        };
         d = d.lerp(port, sprint_k).normalize_or(d);
     }
     st.bore = d;
@@ -885,6 +903,12 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
         // MOTION4: 9 cm of protraction (was 5): the butt now sits ON the vest, not in it.
         pose.set(Joint::ShoulderL, sh_l + (fc * 0.09 + rc * 0.03) * s * w);
         let _ = g;
+    }
+    // MOTION5: a two-hand handgun hold rolls the support shoulder forward and in too (the left hand
+    // reaches the grip in front of the right hip and at full isosceles extension).
+    if let Some(g) = inp.extra.grip.filter(|g| !g.long_gun() && g.length_m > 0.0) {
+        let w = smoothstep(st.hold) * g.held as i32 as f32;
+        pose.set(Joint::ShoulderL, sh_l + (fc * HG_PROTRACT[0] + rc * HG_PROTRACT[1]) * s * w);
     }
     let sh_l = pose.get(Joint::ShoulderL);
     let mut caps = Vec::new();
@@ -991,7 +1015,42 @@ impl GripInput {
     pub fn long_gun(&self) -> bool {
         self.foregrip_from_butt - self.grip_from_butt > 0.05 && self.length_m > 0.40
     }
+
+    /// MOTION5: compact / stamped SMGs and short carbines (short fore-end): carried at the two-hand
+    /// low ready even at a sprint, and pointed further outboard so the support hand reads.
+    pub fn short_long_gun(&self) -> bool {
+        self.long_gun() && (self.foregrip_from_butt - self.grip_from_butt < 0.26 || self.length_m < 0.70)
+    }
 }
+
+/// MOTION5: low-ready muzzle yaw outboard (right) of the aim, rad: short long guns / rifles / handguns.
+pub const SHORT_OUTBOARD: f32 = 0.80;
+pub const LONG_OUTBOARD: f32 = 0.22;
+pub const HANDGUN_OUTBOARD: f32 = 0.60;
+/// MOTION5: sprint carry of short guns and handguns: bore pitch (rad, muzzle down) and min outboard yaw.
+pub const SPRINT_LOW: f32 = -0.70;
+pub const SPRINT_LOW_OUTBOARD: f32 = 0.30;
+/// MOTION5: rifle port arms (forward, up, left) components of the bore at a sprint.
+pub const PORT: [f32; 3] = [0.30, 0.60, 0.75];
+/// MOTION5: rifle port arms butt offset from the shoulder pocket (down, forward, right; x scale).
+pub const PORT_BUTT: [f32; 3] = [0.25, 0.12, 0.15];
+/// MOTION5: handgun low ready, right of the hip line (x scale) and the isosceles arm extension
+/// (share of upper arm + forearm from the shoulder to the wrist).
+pub const HG_LOW_OUT: f32 = 0.14;
+pub const ISO_EXT: f32 = 0.98;
+/// MOTION5: ADS cheek weld — how far the butt may move in toward the face (x scale, m).
+pub const WELD_IN: f32 = 0.03;
+/// MOTION5: ADS head cant (rad) and lateral neck flex toward the stock (x scale, m) on top of the
+/// cheek weld, so the right eye comes over the bore (V3 eye 9-12 cm left of it).
+pub const WELD_CANT: f32 = 0.25;
+pub const WELD_SHIFT: f32 = 0.06;
+/// MOTION5: extra trunk lean at a sprint (rad; MOTION3 0.36 = 17-21 deg total, jury J28 asks 10-15:
+/// 0.22 = 13-16 deg).
+pub const SPRINT_LEAN: f32 = 0.22;
+/// MOTION5: short long guns' low-ready bore pitch (rad; rifles -0.56).
+pub const SHORT_LOW: f32 = -0.68;
+/// MOTION5: support shoulder roll forward / in with a two-hand handgun hold (x scale, m).
+pub const HG_PROTRACT: [f32; 2] = [0.09, 0.05];
 
 /// Palm position along the hand (wrist -> finger tip), shared with GEAR's `place_gear`.
 pub const PALM_AT: f32 = 0.42;
@@ -1089,11 +1148,13 @@ fn grip_targets(a: &ArmFrame, g: &GripInput) -> ArmTargets {
         let pocket = a.sh_r + a.fc * 0.07 * s - a.rc * 0.04 * s + a.uc * 0.03 * s;
         let want = a.eye + a.rc * 0.03 * s - gu * 0.055 * s;
         let dv = want - pocket;
-        let weld = pocket + gu * dv.dot(gu).clamp(-0.03 * s, 0.09 * s) + gr * dv.dot(gr).clamp(-0.08 * s, 0.03 * s);
+        let weld = pocket + gu * dv.dot(gu).clamp(-0.03 * s, 0.09 * s) + gr * dv.dot(gr).clamp(-WELD_IN * s, 0.03 * s);
         let anchor = anchor.lerp(weld, smoothstep(a.ads));
-        // Sprint port arms: the butt drops to the right hip, the gun lies across the chest.
-        // Low ready keeps the butt tucked in the pocket (the support hand then reaches the fore-end).
-        let butt = anchor + (-d * 0.02 - gu * 0.03) * (1.0 - a.ads) * s + (-a.uc * 0.30 + a.fc * 0.10) * s * a.sprint;
+        // Sprint port arms (rifles): the butt drops to the right hip, the gun lies across the chest.
+        // Short guns stay at the low ready at a sprint (MOTION5). Low ready keeps the butt tucked in
+        // the pocket (the support hand then reaches the fore-end).
+        let port_k = if g.short_long_gun() { 0.0 } else { a.sprint };
+        let butt = anchor + (-d * 0.02 - gu * 0.03) * (1.0 - a.ads) * s + (-a.uc * PORT_BUTT[0] + a.fc * PORT_BUTT[1] + a.rc * PORT_BUTT[2]) * s * port_k;
         // Palm 6.5 cm under the bore (GEAR's grip_drop 0.065-0.07).
         let mut pr = butt + d * gfb - gu * 0.065 * s;
         let dir_l = (d * 0.55 + gr * 0.25 - gu * 0.55).normalize_or(d);
@@ -1150,18 +1211,21 @@ fn grip_targets(a: &ArmFrame, g: &GripInput) -> ArmTargets {
         // support hand cupping; ADS / firing = isosceles: both arms extended with soft elbows,
         // sights on the eye line, centred under the eyes.
         // MOTION4: a hand higher (belt buckle -> lower ribs) so a crouched low ready clears the thighs.
-        let low = a.pel + a.rc * (sk.hip_half + 0.04 * s) + a.fc * 0.30 * s + a.uc * (0.17 + 0.10 * a.crouch) * s;
+        let low = a.pel + a.rc * (sk.hip_half + HG_LOW_OUT * s) + a.fc * 0.30 * s + a.uc * (0.17 + 0.10 * a.crouch) * s;
         let base = a.eye - gu * 0.075 * s;
+        // MOTION5 (H1 "pistols at full extension when aiming"): the wrist goes out to ISO_EXT of the
+        // arm (V3 0.93 = 43 deg of elbow bend, read as "bent, compressed at the chest/face").
+        let iso_r = (sk.upper_arm + sk.forearm) * ISO_EXT;
         let w0 = base - d * half_hand - a.sh_r;
         let b = w0.dot(d);
-        let c = w0.length_squared() - (reach * 0.96) * (reach * 0.96);
+        let c = w0.length_squared() - iso_r * iso_r;
         let t = -b + (b * b - c).max(0.0).sqrt();
         let iso = base + d * t.max(0.1 * s);
         let mut pr = low.lerp(iso, a.ads);
-        // Sprint: one-hand carry, the gun hand pumps with the stride.
-        let pump = if a.moving { (a.phase * TAU).sin() } else { 0.0 };
+        // MOTION5: at a sprint the pistol stays in both hands at the low ready (no one-hand pump).
+        let pump = 0.0f32;
         pr += a.fc * (0.08 * s * pump * a.sprint);
-        let over = (pr - d * half_hand - a.sh_r).length() - reach;
+        let over = (pr - d * half_hand - a.sh_r).length() - reach.max(iso_r);
         if over > 0.0 {
             pr -= d * over * 1.1;
         }
@@ -1173,8 +1237,9 @@ fn grip_targets(a: &ArmFrame, g: &GripInput) -> ArmTargets {
         // support palm lies against the left grip panel, heels of the hands together.
         let cup = pr - gr * 0.026 * s - gu * 0.012 * s + d * 0.006 * s;
         let pump_l = a.sh_l - a.uc * 0.36 * s + a.fc * (0.10 - 0.16 * pump) * s + a.rc * 0.04 * s;
-        let pl = cup.lerp(pump_l, a.sprint);
-        let dir_l = (d * 0.6 + gr * 0.3 - gu * 0.4).normalize_or(d).lerp(a.fc * 0.6 - a.uc * 0.4, a.sprint).normalize_or(d);
+        let _ = pump_l;
+        let pl = cup;
+        let dir_l = (d * 0.6 + gr * 0.3 - gu * 0.4).normalize_or(d);
         ArmTargets { palm: [pr, pl], dir: [d, dir_l], pole: [a.rc * 0.7 - a.uc * 0.7, -a.rc * 0.8 - a.uc * 0.6], push }
     }
 }

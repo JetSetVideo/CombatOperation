@@ -1,0 +1,45 @@
+# WAVE 4 — CLOSURE (VERIFY2)
+
+Lane VERIFY2 (QA lead: data analyst + testers; takes over VERIFY). No game code touched. Tools: `tools/qa/{w4run.py, w4close.py,
+w4px.py, w4mission.py, gen_h1.py}` (+ wave-3 `w3px.py`, `w3run.py`, `npy`); lane probes used read-only: `artifacts/render4/enemyprobe.py`,
+`artifacts/ink4/h5probe.py`. Scenarios `crates/co_game/scenarios/qa_{w4_reel, h1_front_m{0,1,2,6,7,8,9}, h6_flash, h8_alarm, h8_alarm_m{0,5,8,10}}.json`
+(`qa_w4_reel` = `jury_reel` keys verbatim + 22 shots; `qa_h8_alarm*` provoked no AI fire -> superseded by TACTICS3's `tactics_h8`).
+Data: `artifacts/qa/w4/` (`<sweep>_reel.md` + `_rows.jsonl`, `runs.jsonl`, `h8.jsonl`, `h8_contrast_*.txt`, `missions_*.log`).
+Frames: 960x540 window = 1920x1080 PNGs under `~/.hermes/cache/scratch/verify2/<sweep>/m<N>/`; `full1` = default 1600x900 logical
+(3200 px, jury size). BEFORE = V3 jury frames (`docs/jury/V3/inputs/`, same probes) + telemetry sweep `base` (binary 17:26-17:34,
+before any wave-4 patch). Sweeps: `base`, `mid1` (17:50), `r2` (18:28), `nh1` (--no-hud, 18:49), `full1` (18:57), `ink6` (CO_RENDER_MODE=6).
+Frame times in this wave are not perf evidence (swarm load 9-125). Every screenshot claim = 1280 vision + one full-res crop + a number.
+
+STATUS: see the table; missions section filled at the end.
+
+| H | owner | check | BEFORE (V3 / base) | AFTER (W4, measured by VERIFY2) | verdict | evidence |
+|---|---|---|---|---|---|---|
+| H1 | MOTION5 | `motion4.hg_gap_cm` <= 4 incl. sprint; SMG `motion5.support_vis_cm` > -3 (J3-J5); sprint lean 10-25 + carry; pistol aim ext >= 0.96; ADS `butt_pocket` >= 0.55; vision on side + shoulder cams | jurors: one-handed SMG (M0_J3-J5), hip-carry stock, upright sprint; base: lean 17-20, handgun sprint hg 41-64 cm, arm ext 0.88-0.93, SMG ADS pocket 0.36 (MOTION5) | r2 11/11: hg 0.0-2.93 on every frame incl. sprint (handgun sprint 2.93); SMG support vis +0.3..+5.3 (0 hidden), gun vis 40-51 %; lean 10.5-15.3; rifle port arms bore +37; pistol ext 0.94-0.98; pocket 0.64-0.82, eye-bore 3.2-5.0 cm; co_motion 50/50. Side cam sprint (`m5rev/poses2/012`): 1280 "two hands, left on the magazine/front, torso leaning"; crop "two hands touch the gun". Low ready side crop "both hands" | CLOSED (open: shoulder-cam crop of the sprint still reads "only the right hand"; handgun low ready hidden from the shoulder cam, support vis -6.1..-6.7) | `r2_reel.md`, `m5rev/poses2/012_008.6s.png`, VERIFY2-R1/R2 |
+| H2 | FXHUD5 | reticle drawn every frame incl. sprint, r <= 0.2 h, monotonic in spread; HUD under the strip; damage on every hp drop on every level | V3 fixed 5x50 dash; base r 0.28-0.42 h (off screen at a sprint); HUD hidden under the strip (kill-cam) | reel r2: drawn 1.00 on 11/11 incl. every sprint frame, r max 0.15-0.20 h, Pearson r(spread) 0.98-0.99; `fxhud5_reticle` 45/77/91 (greyed sprint)/24 px; `hud_strip_hud_off_frames` 0 in every strip run; `fxhud5_damage` M0/M2/M5/M8/M10: hp drops 6/6/6/5/5 = `hud_dmg_hits`, unfed 0, alpha 0.55-0.60, tick err <= 0.09 deg; vision "red vignette + direction triangle + HIT!, cards visible"; crop "ring + 4 ticks + dot, red triangle" | CLOSED | `h2dmg/m5/004_006.6s.png`, `h2ret`, VERIFY2-11 |
+| H3 | FXHUD5 (+CHAR4) | words per weapon class, 2-4 panels, tilt both signs, >= 2 aspects, panel-1 face | fixed PAF!/THUD, 3 panels, ~1 deg CCW, back of the helmet (J23 J21) | `fxhud5_variety` M0/M3/M6/M7: panels {2,3,4}, tilt -3.7..+3.8, aspects 2-4, 6 words over 4 classes; real headshots x2: served 1/1, held 2.53-2.61 s; vision "3 unequal panels, tilted, KRAK / FLUMP, HUD visible"; crop "panel 1 = FACE, eyes + mouth under the helmet". `hud_strip_face_dot` 0.96 = lens built from the face (consistency check, not independent) | CLOSED | `h3strip/r1/017_004.3s.png`, VERIFY2-11 |
+| H4 | CAMERA4 | height 0.45-0.55 (J2/J3); threat in shot on engageable J6/J7; J9 pitch >= 20; 0 swaps; kick 6-8; intro arc | height 0.77 (J2, 11/11); threat on 1/7-3/6 (M0/M5/M7/M10); J9 tilt 9-14; swaps 0-4; kick 7.3-16.4 | r2: J2 0.47-0.51 11/11, J3 0.47-0.57; in shot 45/47 engageable frames; swaps 0 11/11; kick 7.0-8.6; intro M1/M6: lens y 3.39 -> 1.65 m over 2.6-2.8 s, bars 1 -> 0; vision "player from behind, castle beyond"; crop "figure, nothing covering it" | CLOSED (notes: J9 pitch >= 20 on 7/11 — key lag, PARENT R1 pending; M10 J9 starts from a -55 deg rooftop aim; crouch transition frames 0.58-0.65) | `r2_reel.md`, `intro1/m1/040_010.8s.png`, VERIFY2-10 |
+| H5 | INK4 | mode-6 far/near <= 0.6; shadow > lit tone; sky patch sd ~2x; taper >= 1.3; M8 lit-side rim | far/near 1.00-1.12 (INK4); sky patch sd M0 1.77, M3 1.11 (J21 1.8); M8 halo (J22) | `ink6`: far/near median 0.44-0.52 on 5/5 (single frames up to 0.97 on M10); drawn ink lit 0.00-0.03 < shadow 0.32-0.41; sky M0 3.56 (2.0x), M2 2.2x, M3 1.9x, M6 1.8x; taper >= 1.3 on 9/11 (M10 1.22, M8 1.07); M8 J2 crop "rim on the lit side only" BUT CAMERA4 measures the rim symmetric on walk frames | CLOSED on tone/distance/sky/taper; M8 rim OPEN (CAMERA4-5 round 2) | `ink6/*`, `nh1/m8/003_004.0s.png`, VERIFY2-13/14 |
+| H6 | RENDER4 | M5 pools; night % < 20 >= 5 + p1 <= 10; flash % > 240 <= 5 at +0.5 s; M9 gold >= 12 % | nights %<12 = 0, p1 12.6-27.7; flash 87.3 % (t 3.2) / 39.3 % (t 4.1); M9 gold 2.1 % | flash2: 68.9 % -> 2.4 % at +0.33 s -> baseline 0.74 % from +0.52 s, mean luma back to 84.6 (no black dip on the 18:53 build); M5 %<20 13.3-26.1 p1 7.0-9.4, M4 4.6-5.9 / 3.2, M8 2.8-4.0 / 3.1-7.4, M1 2.5-4.3 / 8.9; M9 gold 38.9-40.1 % (J2/J3); M5: 12 lamps, vision "2 pools, flat hard-edged bands"; crop "box and cable cast shadows in the pool" | CLOSED (notes: M1/M8 % < 20 below 5; INK4-R1 saw a post-flash black dip on an 18:46 copy, not reproduced by me) | `flash2`, `nh1/m5/003_004.0s.png`, VERIFY2-12/14 |
+| H7 | CHAR4 | sling clip 0 + strap; ragdoll sink after <= 2; bot fore gap <= 4 (non-reacting); shotgun pump/tube; fingers; M8 no neon | M8 cyan piping (base crop); mitten hands; sling into chest (J24); bodies in props | rack "ribbed pump + separate tube"; `motion2_grip` sling 0.00 / strap 0.00, crop "on the surface, no clip"; rag sink 4.1-5.1 -> 0.00 11/11; lineup bot gap 0.0 + crop "left hand on the handguard"; reel non-reacting bot frames 215/222 <= 4 cm; M8 crop "no neon cyan/magenta trim" | CLOSED on shotgun/sling/ragdoll/AK hand/neon; PARTIAL: fingers at play scale ("mitten-like" on the AK crop), M8 still reads a dark tactical suit at night | `h7/*`, `nh1/m8/003`, VERIFY2-9/13 |
+| H8 | TACTICS3 (+RENDER4) | aimed rounds off screen 0; off-screen damage 0; fire from cover; hp drops with threat in shot; far-enemy contrast | V3 rules (same binary, M8): 51 aimed, 21 off screen, 8 off-screen damage, cover 68.5 %; base reel M8 1 hp drop with no threat in shot | `tactics_h8` M8: 30 rounds, 12 aimed, 15 suppression, 0 off screen, 0 off-screen damage, 0 unfair, cover 100 %, hp drops 2/2 with threat in shot; M0/M10 (alarm 3): 0 off screen, cover 100 %; contrast `enemyprobe` nh1: 86/99 far-bot frames fig_p90 >= 40 (M0 145.6 vs mid1 32.3; short M2 33.3, M4 46.0) | CLOSED pending TACTICS3 READY (pooled 9x2 A/B in TACTICS3-4 agrees: 41 -> 0 off-screen aimed, 11 -> 0 off-screen hits) | `h8a/m8`, `h8a/m8_v3rules`, `h8_contrast_nh1.txt`, VERIFY2-8/13 |
+| H9 | SETS4 | M10 reel J5-J9 on a roof; M9/M8 vertical route visible; M7 height feature not under the radar; missions 7/8 | V3 M10 y 0.0; M8_J8 / M9_J9 "no stairs"; M7_J5 tower deck under the radar | M10 y 4.0 on J5-J9 (mid1, r2, full1), crop "terrace planks, street below"; full size: M9 "escalator, fully visible", M8 "zigzag stairwell x 0.30 not hidden" (TACTICS3-R1 1280 read "derrick, not stairs" — mixed); M7 J7 radar 0.50/0.38, crop "tower left of the disc, ramp beside it, disc hides neither" | CLOSED (M8 stair read mixed) | `full1/*`, `mid1/m10/013`, VERIFY2-13 |
+
+## Missions 1/4/5/7/8 (`mission_<id>_run`, one instance at a time, `tools/qa/w4mission.py fin`)
+(pending)
+
+## Regressions / bugs filed
+- No new BUG filed. BUG-013 (M1 stall, wave 3) diagnosed by TACTICS3 as route geometry (requests-TACTICS3 R1 to PARENT).
+
+## Open items handed to PARENT / jury V4
+- H1: shoulder-cam reads of the SMG sprint and of the handgun low ready still show one hand (geometry-limited; numbers + side cams prove two).
+- H4: J9 look-up depends on PARENT applying CAMERA4 R1 (`jury_reel` J9 look 0.15 -> 0.3); `qa_w4_reel` will copy it.
+- H5: M8 night rim symmetry (CAMERA4-5 round 2); far/near single frames > 0.6 on M10.
+- H6: M1/M8 night % luma < 20 stays 2.5-4.3 %.
+- H7: fingers at play scale; M8 costume reads tactical at night.
+- H8: contrast short on M2/M4 far bots.
+
+## Method notes
+- zsh does not word-split `$VAR` commands: write each harness call out in full (a whole batch ran nothing once).
+- `pgrep -f <pattern>` inside a background loop matches the loop's own shell command line -> self-deadlock; wait on PIDs instead.
+- Telemetry and vision disagree on small hands; a side cam must be on-axis (a 46-deg off-axis frame produced a false "one hand").
+- Radar occlusion must be measured at jury size (1600x900 logical): the disc is 0.24 w at 960x540 vs 0.14 w at 1600x900.

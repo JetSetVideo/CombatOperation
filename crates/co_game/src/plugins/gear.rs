@@ -79,6 +79,8 @@ pub struct GearAssets {
 
 /// Strap segments of the slung long gun (front swivel -> left shoulder -> across the chest -> right hip -> butt).
 pub const STRAP_SEGS: usize = 5;
+/// Drawn deltoid ball radius (rig.rs: 0.07 x s x limb girth) + a little cloth.
+const DELTOID_R: f32 = 0.078;
 
 #[derive(Component)]
 pub struct StrapPiece;
@@ -484,7 +486,7 @@ fn place_gear(
     time: Res<Time>,
     assets: Option<Res<GearAssets>>,
     solids: Res<WorldSolids>,
-    mut actors: Query<(&Transform, &mut Gear, &mut WeaponGrip, Option<&PoseC>, Option<&AimState>, Option<&LoadoutView>, Option<&Health>, Has<Player>), Without<GearItem>>,
+    mut actors: Query<(&Transform, &mut Gear, &mut WeaponGrip, Option<&PoseC>, Option<&AimState>, Option<&LoadoutView>, Option<&Health>, Has<Player>, Option<&Kinematics>), Without<GearItem>>,
     mut items: Query<(&mut Transform, &mut GearItem, &mut Visibility), (Without<Gear>, Without<GearMesh>)>,
     mut parts: Query<(&mut Mesh3d, &mut Visibility), (With<GearMesh>, Without<GearItem>)>,
     mut straps: Query<(&mut Transform, &mut Visibility), (With<StrapPiece>, Without<GearItem>, Without<Gear>, Without<GearMesh>)>,
@@ -498,7 +500,9 @@ fn place_gear(
     let dt = time.delta_secs();
     let test_drop_at = *test_drop.get_or_insert_with(|| std::env::var("CO_GEAR_TEST_DROP").ok().and_then(|v| v.parse::<f32>().ok()));
     let (mut n_items, mut n_held, mut n_drop) = (0u32, 0u32, 0u32);
-    for (tf, mut gear, mut grip, pose_c, aim, lo, hp, is_player) in &mut actors {
+    // CHAR4 (H7 "AK support hand"): bots' left palm vs their long gun's fore-grip (max / mean over bots).
+    let (mut bot_fore_max, mut bot_fore_sum, mut n_bot_long, mut bot_worst_gait) = (0.0f32, 0.0f32, 0u32, -1.0f32);
+    for (tf, mut gear, mut grip, pose_c, aim, lo, hp, is_player, kin) in &mut actors {
         // 1. World-space pose (stack copy, no allocation).
         let (src, world) = match pose_c {
             Some(pc) if pose_is_valid(&pc.pose) => (&pc.pose, pc.ragdoll),
@@ -635,6 +639,22 @@ fn place_gear(
             tel.set("gear_player_model", cur as f64);
         }
 
+        if !is_player && grip.held && !dead && spec.two_handed && spec.long_gun && from_motion {
+            // Gap to the handguard SURFACE: palm vs a 16 cm stretch of the bore around the fore-grip, minus the
+            // handguard radius (3 cm) and the palm's half thickness (2.5 cm): 0 = the hand is on the handguard.
+            let fore = held.0 + held.1 * spec.foregrip_point();
+            let ax = held.1 * Vec3::NEG_Z;
+            let palm_l = wp.get(Joint::WristL) + (wp.get(Joint::FingerTipL) - wp.get(Joint::WristL)) * 0.42;
+            let t = (palm_l - fore).dot(ax).clamp(-0.08, 0.08);
+            let gap = ((palm_l - (fore + ax * t)).length() - 0.055).max(0.0) * 100.0;
+            if gap > bot_fore_max {
+                bot_worst_gait = kin.map(|k| k.gait as u8 as f32).unwrap_or(-1.0);
+            }
+            bot_fore_max = bot_fore_max.max(gap);
+            bot_fore_sum += gap;
+            n_bot_long += 1;
+        }
+
         // 5. The other slots ride on the body (skip the one shown in the hand). At most ONE long gun
         // on the back (F8): the last long gun held (or the previous one while a long gun is in the
         // hands), pushed off the torso capsules by `sling_clear`, with a strap across the chest.
@@ -661,13 +681,19 @@ fn place_gear(
             let m = gear.loadout[bs];
             let place = carry_world(m, CarrySpot::Back);
             hitboxes_into(&wp, &gear.props, &mut hb_buf);
-            let mut caps = [co_core::Capsule::new(Vec3::ZERO, Vec3::ZERO, 0.0); 11];
+            let mut caps = [co_core::Capsule::new(Vec3::ZERO, Vec3::ZERO, 0.0); 13];
             let mut nc = 0;
             for (bp, c) in hb_buf.iter() {
-                if nc < caps.len() && cg::SLING_TORSO.contains(bp) {
+                if nc < 11 && cg::SLING_TORSO.contains(bp) {
                     caps[nc] = *c;
                     nc += 1;
                 }
+            }
+            // CHAR4 (H7, J24 #6 grip_front_3 "sling and rifle clip into the shoulder"): the rig draws a
+            // deltoid ball (r 0.07 x s) bigger than the shoulder hit capsule; keep the slung gun clear of it.
+            for sh in [Joint::ShoulderL, Joint::ShoulderR] {
+                caps[nc] = co_core::Capsule::new(wp.get(sh), wp.get(sh), DELTOID_R * s);
+                nc += 1;
             }
             let (cleared, push) = cg::sling_clear(&a.models[m].spec, place, &caps[..nc], -cf.fwd, 0.01 * s);
             if is_player {
@@ -714,15 +740,31 @@ fn place_gear(
             let pts = shown.map(|(bs, (o, r))| {
                 let (fs, rs) = cg::sling_swivels(&a.models[gear.loadout[bs]].spec);
                 let up = cf.up;
+                // CHAR4 (H7): the strap rides the trapezius between the neck and the drawn deltoid ball (was on
+                // top of the ball and cut through it) and stands 1.8 cm proud of the chest (pockets, pose bend).
                 [
                     o + r * fs,
-                    wp.get(Joint::ShoulderL) + up * (0.075 * s) - cf.fwd * (0.01 * s),
-                    chest.0 + up * (0.11 * s) - cf.right * (0.075 * s) + cf.fwd * (chest_depth + 0.012 * s),
-                    chest.0 - up * (0.03 * s) + cf.right * (0.05 * s) + cf.fwd * (chest_depth + 0.014 * s),
+                    wp.get(Joint::ShoulderL) + cf.right * (0.045 * s) + up * (0.08 * s) - cf.fwd * (0.01 * s),
+                    chest.0 + up * (0.11 * s) - cf.right * (0.07 * s) + cf.fwd * (chest_depth + 0.018 * s),
+                    chest.0 - up * (0.03 * s) + cf.right * (0.05 * s) + cf.fwd * (chest_depth + 0.018 * s),
                     pelvis.0 + pf.right * (hip_half + 0.012 * s) + pf.fwd * (0.02 * s) + Vec3::Y * (0.03 * s),
                     o + r * rs,
                 ]
             });
+            if let (true, Some(p)) = (is_player, pts) {
+                // Deepest strap entry into a drawn deltoid ball (cm, 0 = clear), sampled along each segment.
+                let mut pen = 0.0f32;
+                for sh in [Joint::ShoulderL, Joint::ShoulderR] {
+                    let c = wp.get(sh);
+                    for k in 1..4 {
+                        let (a, b) = (p[k], p[k + 1]);
+                        let ab = b - a;
+                        let t = ((c - a).dot(ab) / ab.length_squared().max(1e-8)).clamp(0.0, 1.0);
+                        pen = pen.max(DELTOID_R * s * 0.9 - (a + ab * t - c).length());
+                    }
+                }
+                tel.set("gear_strap_deltoid_cm", (pen.max(0.0) * 100.0) as f64);
+            }
             for (k, e) in gear.strap.iter().enumerate() {
                 let Ok((mut t, mut vis)) = straps.get_mut(*e) else { continue };
                 match pts {
@@ -766,4 +808,8 @@ fn place_gear(
     tel.set("gear_items", n_items as f64);
     tel.set("gear_held", n_held as f64);
     tel.set("gear_dropped", n_drop as f64);
+    tel.set("gear_bot_fore_gap_max_cm", bot_fore_max as f64);
+    tel.set("gear_bot_fore_gap_mean_cm", if n_bot_long > 0 { (bot_fore_sum / n_bot_long as f32) as f64 } else { 0.0 });
+    tel.set("gear_bot_long_n", n_bot_long as f64);
+    tel.set("gear_bot_fore_worst_gait", bot_worst_gait as f64);
 }

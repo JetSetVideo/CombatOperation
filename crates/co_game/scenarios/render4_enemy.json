@@ -1,0 +1,9 @@
+{
+  "duration": 11,
+  "god": true,
+  "shot_every": 0,
+  "shots_at": [3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0],
+  "keys": [
+    {"t": 0.0, "label": "RENDER4 H8: idle at the spawn, over-the-shoulder; bots passive (CO_AI_PASSIVE=1) — enemy contrast A/B with CO_RENDER_ENEMY_FAR=0"}
+  ]
+}

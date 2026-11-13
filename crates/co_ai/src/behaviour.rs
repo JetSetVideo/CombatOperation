@@ -125,7 +125,78 @@ pub struct Cover {
     /// Where to stand (upright) to see the threat; == pos when the cover is low.
     pub peek: Vec3,
     pub score: f32,
+    /// Low cover (desk / sandbag height, wave 4 H8): a CROUCHED eye already sees the threat over it, so the bot
+    /// fights crouched in place (head + shoulders above the cover) instead of standing up to peek.
+    pub low: bool,
 }
+
+/// Lowest solid that counts as fighting cover (an office desk is 0.76 m; wave 4 H8: J30 saw M8 bots in the open
+/// beside desks). Solids from 0.72 m hide a kneeling torso; taller ones (>= 0.85 m) also hide the crouched chest.
+pub const LOW_COVER_H: f32 = 0.72;
+/// Hidden test heights above the cover spot's floor: kneeling torso (any cover) / crouched chest (full cover).
+pub const HIDE_LOW_Y: f32 = 0.62;
+pub const HIDE_FULL_Y: f32 = 0.9;
+/// Score added when only the kneeling torso is hidden (partial cover: prefer full cover at equal run).
+pub const PARTIAL_COVER_COST: f32 = 1.5;
+/// Crouched eye height (co_ai::senses::Stance::Crouch).
+const CROUCH_EYE: f32 = 1.05;
+
+/// Can a crouched bot at `spot` see the threat over the cover in front of it?
+/// ... and its muzzle (0.2 m under the eye, 0.3 m forward) has a clear line to the threat's chest.
+fn crouch_sees<O: Occluder + ?Sized>(spot: Vec3, threat_eye: Vec3, occ: &O) -> bool {
+    let fwd = (threat_eye - spot).with_y(0.0).normalize_or_zero();
+    let muzzle = spot + Vec3::Y * (CROUCH_EYE - 0.2) + fwd * 0.3;
+    visual_transmission(occ, spot + Vec3::Y * CROUCH_EYE, threat_eye - Vec3::Y * 0.3) > 0.5 && visual_transmission(occ, muzzle, threat_eye - Vec3::Y * 0.35) > 0.5
+}
+
+/// Cover rules: lowest solid, lowest point that must be hidden, whether low cover is fought crouched in place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CoverOpts {
+    pub min_h: f32,
+    pub hide_low_y: f32,
+    pub crouch_peek: bool,
+    /// Spots within 1.2 m of this point are skipped (a cover the bot just found it cannot fight from).
+    pub avoid: Option<Vec3>,
+    /// Score added to a cover with no place to see the threat from (no crouched view, no stand-up / side-step peek).
+    pub no_peek_cost: f32,
+}
+
+impl Default for CoverOpts {
+    /// Wave 4 (H8): desks count, kneeling torso hidden, crouched fire over low cover.
+    fn default() -> Self {
+        CoverOpts { min_h: LOW_COVER_H, hide_low_y: HIDE_LOW_Y, crouch_peek: true, avoid: None, no_peek_cost: NO_PEEK_COST }
+    }
+}
+
+impl CoverOpts {
+    /// Jury-V3 rules (A/B baseline, `CO_AI_H8=0`): solids >= 0.85 m, crouched chest hidden, stand to peek.
+    pub const V3: CoverOpts = CoverOpts { min_h: 0.85, hide_low_y: HIDE_FULL_Y, crouch_peek: false, avoid: None, no_peek_cost: 0.0 };
+}
+
+/// Cover quality of a spot against the threat: None = exposed, Some(cost) = 0 full / PARTIAL_COVER_COST partial.
+/// The hiding solid must stand within [`COVER_REACH`] of the spot (a far wall that happens to clip the sight line
+/// is not cover the bot can fight from).
+fn hidden_cost<O: Occluder + ?Sized>(spot: Vec3, threat_eye: Vec3, occ: &O, opts: &CoverOpts) -> Option<f32> {
+    let low = spot + Vec3::Y * opts.hide_low_y;
+    if visual_transmission(occ, threat_eye, low) > 0.2 {
+        return None;
+    }
+    let to = threat_eye - low;
+    let len = to.length();
+    if len < 1e-3 || occ.first_hit(&co_core::Ray::new(low, to / len), COVER_REACH.min(len)).is_none() {
+        return None;
+    }
+    Some(if visual_transmission(occ, threat_eye, spot + Vec3::Y * HIDE_FULL_Y) <= 0.2 { 0.0 } else { PARTIAL_COVER_COST })
+}
+
+/// Does a chosen cover spot still hide the bot from a (moved) threat? Wave 4: bots kept re-searching cover every
+/// time the player moved 4 m and ran from cover to cover without ever firing; a spot that still hides is kept.
+pub fn cover_holds<O: Occluder + ?Sized>(spot: Vec3, threat_eye: Vec3, occ: &O, opts: &CoverOpts) -> bool {
+    hidden_cost(spot, threat_eye, occ, opts).is_some()
+}
+
+/// The solid a cover spot hides behind must be this close (m).
+pub const COVER_REACH: f32 = 2.0;
 
 fn blocked_at(solids: &[Aabb], p: Vec3, r: f32) -> bool {
     solids.iter().any(|b| {
@@ -144,21 +215,29 @@ pub fn find_cover<O: Occluder + ?Sized>(bot: Vec3, threat_eye: Vec3, solids: &[A
 /// `band` (pistol cover ~9 m from the threat, rifle cover ~22 m; never closer than `band.min`,
 /// penalised beyond `band.max`).
 pub fn find_cover_band<O: Occluder + ?Sized>(bot: Vec3, threat_eye: Vec3, solids: &[Aabb], occ: &O, band: &EngageBand) -> Option<Cover> {
+    find_cover_band_with(bot, threat_eye, solids, occ, band, &CoverOpts::default())
+}
+
+/// [`find_cover_band`] with explicit cover rules (A/B against the V3 rules).
+pub fn find_cover_band_with<O: Occluder + ?Sized>(bot: Vec3, threat_eye: Vec3, solids: &[Aabb], occ: &O, band: &EngageBand, opts: &CoverOpts) -> Option<Cover> {
     let mut best: Option<Cover> = None;
     let threat_flat = Vec3::new(threat_eye.x, bot.y, threat_eye.z);
     // Already on a cover line (a post): when the crouched chest is hidden right here, fight from here
     // (bonus 3 = a 2 m run) instead of running to another cover.
     let to_bot = (bot - threat_flat).with_y(0.0).normalize_or_zero();
-    if to_bot != Vec3::ZERO && !blocked_at(solids, bot, 0.3) && visual_transmission(occ, threat_eye, bot + Vec3::Y * 0.9) <= 0.2 {
-        let perp = Vec3::new(-to_bot.z, 0.0, to_bot.x);
-        let score = band.penalty(bot.distance(threat_flat)) - 3.0;
-        let peek = find_peek(bot, perp, threat_eye, solids, occ).unwrap_or(bot);
-        best = Some(Cover { pos: bot, peek, score });
+    if to_bot != Vec3::ZERO && !blocked_at(solids, bot, 0.3) {
+        if let Some(cost) = hidden_cost(bot, threat_eye, occ, opts) {
+            let perp = Vec3::new(-to_bot.z, 0.0, to_bot.x);
+            let score = band.penalty(bot.distance(threat_flat)) - 3.0 + cost;
+            if opts.avoid.is_none_or(|a| a.distance(bot) > 1.2) {
+                best = Some(make_cover(bot, perp, threat_eye, solids, occ, score, opts));
+            }
+        }
     }
     for b in solids {
         let h = b.half();
         let c = b.center();
-        if b.max.y - bot.y < 0.85 || b.min.y > bot.y + 0.3 {
+        if b.max.y - bot.y < opts.min_h || b.min.y > bot.y + 0.3 {
             continue;
         }
         let cflat = Vec3::new(c.x, bot.y, c.z);
@@ -177,19 +256,37 @@ pub fn find_cover_band<O: Occluder + ?Sized>(bot: Vec3, threat_eye: Vec3, solids
             if blocked_at(solids, cand, 0.3) {
                 continue;
             }
-            if visual_transmission(occ, threat_eye, cand + Vec3::Y * 0.9) > 0.2 {
+            let Some(cost) = hidden_cost(cand, threat_eye, occ, opts) else {
                 continue;
-            }
+            };
             let dt = cand.distance(threat_flat);
-            let score = 1.5 * cand.distance(bot) + band.penalty(dt);
-            if best.is_none_or(|x| score < x.score) {
-                let peek = find_peek(cand, perp, threat_eye, solids, occ).unwrap_or(cand);
-                best = Some(Cover { pos: cand, peek, score });
+            let score = 1.5 * cand.distance(bot) + band.penalty(dt) + cost;
+            if best.is_none_or(|x| score < x.score) && opts.avoid.is_none_or(|a| a.distance(cand) > 1.2) {
+                let c = make_cover(cand, perp, threat_eye, solids, occ, score, opts);
+                if best.is_none_or(|x| c.score < x.score) {
+                    best = Some(c);
+                }
             }
         }
     }
     best
 }
+
+/// Cover at `pos`: low (crouched eye sees over it -> fight crouched in place) or a stand-up / side-step peek.
+fn make_cover<O: Occluder + ?Sized>(pos: Vec3, perp: Vec3, threat_eye: Vec3, solids: &[Aabb], occ: &O, score: f32, opts: &CoverOpts) -> Cover {
+    if opts.crouch_peek && crouch_sees(pos, threat_eye, occ) {
+        return Cover { pos, peek: pos, score, low: true };
+    }
+    match find_peek(pos, perp, threat_eye, solids, occ) {
+        Some(peek) => Cover { pos, peek, score, low: false },
+        // Wave 4: a blind spot (bots "peeked" there for 20 s without ever seeing the player) only wins when
+        // nothing better exists.
+        None => Cover { pos, peek: pos, score: score + opts.no_peek_cost, low: false },
+    }
+}
+
+/// Score added to a cover spot from which the threat cannot be seen at all (see [`CoverOpts::no_peek_cost`]).
+pub const NO_PEEK_COST: f32 = 6.0;
 
 /// From a cover spot, the nearest place (upright in place, or a side-step up
 /// to 4 m along the cover) from which a standing eye sees the threat.
@@ -332,6 +429,46 @@ mod tests {
         let c = find_cover_band(bot, threat, &[wall], &occ, &crate::tactics::band(crate::tactics::ArmClass::Rifle)).expect("cover");
         assert_eq!(c.pos, bot);
         assert_eq!(c.peek, bot, "low wall: peek by standing up");
+    }
+
+    #[test]
+    fn office_desks_are_cover_and_the_bot_fights_crouched_over_them() {
+        // M8 (J30 M8_J5): a 3 x 0.8 m desk 0.76 m high between the bot and the player 12 m away, nothing else.
+        let desk = Aabb::new(Vec3::new(-1.5, 0.0, -10.4), Vec3::new(1.5, 0.76, -9.6));
+        let occ = SolidList(vec![(desk, MaterialId::Wood)]);
+        let threat = Vec3::new(0.0, 1.6, 0.0);
+        let bot = Vec3::new(2.5, 0.0, -13.0);
+        let c = find_cover_band(bot, threat, &[desk], &occ, &crate::tactics::band(crate::tactics::ArmClass::Smg)).expect("desk cover");
+        assert!(c.pos.z < -10.4 && c.pos.x.abs() < 1.6, "behind the desk: {:?}", c.pos);
+        assert!(c.low, "a crouched eye sees over a desk: fight crouched in place");
+        assert_eq!(c.peek, c.pos);
+        assert!(visual_transmission(&occ, threat, c.pos + Vec3::Y * HIDE_LOW_Y) <= 0.2, "kneeling torso hidden");
+        // A full-height cover nearby at the same run wins over the partial desk cover.
+        let wall = Aabb::new(Vec3::new(3.5, 0.0, -10.4), Vec3::new(5.5, 1.1, -9.6));
+        let occ2 = SolidList(vec![(desk, MaterialId::Wood), (wall, MaterialId::Concrete)]);
+        let c2 = find_cover_band(bot, threat, &[desk, wall], &occ2, &crate::tactics::band(crate::tactics::ArmClass::Smg)).expect("cover");
+        assert!(c2.pos.x > 3.0, "full cover preferred: {:?}", c2.pos);
+        assert!(!c2.low);
+        // The V3 rules (A/B baseline) never used the desk: no cover at all -> the bot stood in the open (Engage).
+        assert!(find_cover_band_with(bot, threat, &[desk], &occ, &crate::tactics::band(crate::tactics::ArmClass::Smg), &CoverOpts::V3).is_none());
+    }
+
+    #[test]
+    fn a_blind_cover_costs_no_peek_cost() {
+        // A 24 m long 2.4 m booth wall: the bot behind its middle cannot stand up or side-step (<= 4 m) to see the threat.
+        let booth = Aabb::new(Vec3::new(-12.0, 0.0, -6.0), Vec3::new(12.0, 2.4, -5.6));
+        let occ = SolidList(vec![(booth, MaterialId::Concrete)]);
+        let threat = Vec3::new(0.0, 1.6, 6.0);
+        let bot = Vec3::new(0.0, 0.0, -7.0);
+        let band = crate::tactics::band(crate::tactics::ArmClass::Smg);
+        let blind = find_cover_band(bot, threat, &[booth], &occ, &band).expect("cover");
+        let free = find_cover_band_with(bot, threat, &[booth], &occ, &band, &CoverOpts { no_peek_cost: 0.0, ..CoverOpts::default() }).expect("cover");
+        assert_eq!(blind.pos, free.pos);
+        assert!((blind.score - free.score - NO_PEEK_COST).abs() < 1e-4, "{} vs {}", blind.score, free.score);
+        // Told to avoid that spot, it picks another one >= 1.2 m away.
+        let opts = CoverOpts { avoid: Some(blind.pos), ..CoverOpts::default() };
+        let other = find_cover_band_with(bot, threat, &[booth], &occ, &band, &opts).expect("other cover");
+        assert!(other.pos.distance(blind.pos) > 1.2);
     }
 
     #[test]

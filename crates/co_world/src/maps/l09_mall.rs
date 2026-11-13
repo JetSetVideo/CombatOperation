@@ -25,6 +25,10 @@ const N_CYAN: [f32; 3] = [0.25, 0.95, 1.0];
 const N_GOLD: [f32; 3] = [1.0, 0.80, 0.25];
 const N_GREEN: [f32; 3] = [0.35, 1.0, 0.45];
 const BOARD: [f32; 3] = [0.08, 0.07, 0.10];
+/// Wave 4 (H9): street escalator foot x (rises east to x + 5) and the centre of the 1/F podium door.
+const PODIUM_ESC_X: f32 = 4.4;
+const PODIUM_DOOR_X: f32 = 10.6;
+const PODIUM_X1: f32 = 14.6;
 
 /// Glass railing along an axis-aligned void edge with gaps (start,end) in the running coordinate.
 fn glass_rail(k: &mut Kit, along_x: bool, fixed: f32, from: f32, to: f32, y: f32, gaps: &[(f32, f32)]) {
@@ -51,7 +55,9 @@ pub fn build() -> Kit {
 
     // --- shell
     let h = roof;
-    k.wall(x0, z1 - 0.2, x1, z1 - 0.2, 0.0, h, 0.4, Concrete, shell, &[shopfront(12.0, 8.0), Gap { at: 40.0, w: 8.0, sill: 0.0, top: 4.0, glass: false }, shopfront(68.0, 8.0)]);
+    // wave 4 (H9): + the 1/F podium door (x 9.5..11.7, sill = L1) the street escalator lands at
+    let pod_door = Gap { at: PODIUM_DOOR_X - x0, w: 2.2, sill: l1, top: l1 + 2.6, glass: false };
+    k.wall(x0, z1 - 0.2, x1, z1 - 0.2, 0.0, h, 0.4, Concrete, shell, &[shopfront(12.0, 8.0), Gap { at: 40.0, w: 8.0, sill: 0.0, top: 4.0, glass: false }, pod_door, shopfront(68.0, 8.0)]);
     k.wall(x0, z0 + 0.2, x1, z0 + 0.2, 0.0, h, 0.4, Concrete, shell, &[Gap { at: 40.0, w: 6.0, sill: 0.0, top: 4.5, glass: false }]);
     k.wall(x0 + 0.2, z0 + 0.4, x0 + 0.2, z1 - 0.4, 0.0, h, 0.4, Concrete, shell, &[shopfront(40.0, 6.0)]);
     k.wall(x1 - 0.2, z0 + 0.4, x1 - 0.2, z1 - 0.4, 0.0, h, 0.4, Concrete, shell, &[shopfront(25.0, 6.0), shopfront(55.0, 6.0)]);
@@ -80,6 +86,22 @@ pub fn build() -> Kit {
         glass_rail(&mut k, true, vz1 + 0.05, vx0, vx1, y, &[]);
         glass_rail(&mut k, false, vx1 + 0.05, vz0, vz1, y, &east_gaps);
         glass_rail(&mut k, false, vx0 - 0.05, vz0, vz1, y, &west_gaps);
+    }
+
+    // --- wave 4 (H9, J30 "balconies are scenery, M9 vertical route not shown"): a Hong Kong podium entrance seen
+    // from the street. A street escalator rises EAST along the facade from under the canopy's east end (x 4.4 -> 9.4,
+    // 0 -> 5 m, side-on to the spawn walk, ~10-20 deg right of it, left of the radar disc), lands on a podium deck
+    // (x 9.4..14.6, z 30..33.2, top = L1, glass railing, two columns) and the 1/F door (x 9.5..11.7) opens onto the
+    // L1 gallery: a second, visible way up to the teahouse level. Nothing on the spawn -> doors line.
+    let (ex0, ez) = (PODIUM_ESC_X, 32.0f32);
+    k.steps(v(ex0, 0.0, ez), Dir::E, 1.4, l1, 0.5, 0.5, SheetMetal, "escalator");
+    escalator_dress(&mut k, v(ex0, 0.0, ez), Dir::E, 1.4, l1, l1);
+    let dx0 = ex0 + l1;
+    k.cbx(v(dx0, l1 - 0.3, 30.0), v(PODIUM_X1, l1, 33.2), Concrete, FLOOR, "podium deck");
+    k.railing(dx0, 33.15, PODIUM_X1, 33.15, l1, Glass);
+    k.railing(PODIUM_X1 - 0.05, 30.0, PODIUM_X1 - 0.05, 33.2, l1, Glass);
+    for x in [10.4f32, PODIUM_X1 - 0.4] {
+        k.cbx(v(x - 0.2, 0.0, 32.7), v(x + 0.2, l1 - 0.3, 33.1), Concrete, SHELL, "podium column");
     }
 
     // --- shops: drywall partitions with glass shopfronts facing the atrium
@@ -185,9 +207,10 @@ fn tag_since(k: &mut Kit, from: usize, suffix: &str) {
 fn facade(k: &mut Kit, roof: f32) {
     let zf = 30.06;
     // glass curtain above the entrance + steel ribs
-    k.glow(Box, v(0.0, 9.8, zf), v(22.0, 9.0, 0.05), Vec3::ZERO, [0.35, 0.62, 0.75], 0.45, "curtain glass");
+    // (wave 4: 22 -> 18.8 m wide so the L1 podium door at x 9.5..11.7 is a dark opening, not behind lit glass)
+    k.glow(Box, v(0.0, 9.8, zf), v(18.8, 9.0, 0.05), Vec3::ZERO, [0.35, 0.62, 0.75], 0.45, "curtain glass");
     for i in 0..=5 {
-        k.prop(Box, v(-11.0 + i as f32 * 4.4, 9.8, zf + 0.05), v(0.18, 9.0, 0.12), Vec3::ZERO, [0.75, 0.76, 0.78], Steel, "mullion");
+        k.prop(Box, v(-9.4 + i as f32 * 3.76, 9.8, zf + 0.05), v(0.18, 9.0, 0.12), Vec3::ZERO, [0.75, 0.76, 0.78], Steel, "mullion");
     }
     let n0 = k.l.props.len();
     neon(k, "金港", v(0.0, 7.6, zf + 0.15), 0.0, 2.3, N_GOLD, 3.0, false, Some([0.55, 0.04, 0.06]));
@@ -210,6 +233,10 @@ fn facade(k: &mut Kit, roof: f32) {
     }
     neon(k, "中日 CAMERA", v(-28.0, 3.3, zf + 0.12), 0.0, 0.36, N_PINK, 2.6, false, Some(BOARD));
     neon(k, "金行 GOLD", v(28.0, 3.3, zf + 0.12), 0.0, 0.36, N_GOLD, 2.6, false, Some([0.45, 0.04, 0.06]));
+    // wave 4 (H9): the podium deck's lit fascia + a PODIUM board over the 1/F door (HK malls call the
+    // raised L1 deck the podium), so the street escalator reads as the way up from the spawn
+    k.glow(Box, v((PODIUM_ESC_X + 5.0 + PODIUM_X1) * 0.5, 4.82, 33.23), v(PODIUM_X1 - PODIUM_ESC_X - 5.0, 0.1, 0.04), Vec3::ZERO, N_CYAN, 2.5, "podium neon");
+    neon(k, "PODIUM", v(PODIUM_DOOR_X, 8.3, zf + 0.15), 0.0, 0.45, [0.95, 0.98, 1.0], 2.4, false, Some([0.05, 0.30, 0.18]));
     // rooftop billboard: 1997 (handover year), steel legs
     neon(k, "1997", v(0.0, roof + 4.0, 26.0), 0.0, 3.6, N_RED, 3.5, false, Some([0.92, 0.88, 0.80]));
     for x in [-5.0f32, 5.0] {

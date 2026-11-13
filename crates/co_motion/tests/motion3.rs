@@ -191,9 +191,12 @@ fn sprint_leans_drives_the_knees_and_ports_the_rifle() {
     assert!(lean > run_lean + 3.0);
     assert!(thigh > 55.0 && thigh > run_thigh + 8.0, "knee drive ({thigh} vs run {run_thigh})");
     assert!(d.y > 0.3 && d.x < -0.2, "port arms: muzzle up and to the left");
-    assert!(deg(d, Vec3::NEG_Z) < 58.0, "within GEAR's hand-axis window");
+    // MOTION5 (H1): a true port arms lies across the chest (muzzle past the left shoulder, ~75 deg off
+    // the aim). GEAR follows MOTION's hand axis at any angle (gear.rs `dir = hand_dir`), so MOTION3's
+    // 58 deg "hand-axis window" no longer applies; the muzzle still points forward of the frontal plane.
+    assert!(d.y > 0.45 && d.x < -0.5 && d.z < 0.0, "port arms: muzzle up past the left shoulder, forward of the chest plane");
     assert!((along - 0.28).abs() < 0.04, "both hands still on the rifle");
-    // Pistol: one-hand carry, muzzle down-forward.
+    // Pistol (MOTION5: two-hand low ready at a sprint, was a one-hand carry): muzzle down-forward.
     let (_, _, p) = gait_shape(Some(PISTOL), 6.2, Gait::Sprint);
     let d = bore(&p);
     println!("pistol sprint: bore {d:.2?}");

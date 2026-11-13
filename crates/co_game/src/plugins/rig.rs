@@ -127,6 +127,8 @@ pub struct RigHand {
 pub const HAND_GRIP: u8 = 0;
 pub const HAND_CUP: u8 = 1;
 pub const HAND_RELAXED: u8 = 2;
+/// CHAR4 (H7): hands drawn 1.15x life size (comic convention) so three fingers + thumb read at play scale.
+pub const HAND_K: f32 = 1.15;
 
 /// Mesh library (built once) + colour-keyed material cache.
 #[derive(Resource)]
@@ -139,6 +141,8 @@ pub struct RigAssets {
     pub face: Handle<Mesh>,
     /// [left, right] x [grip, cup, relaxed].
     pub hands: [[Handle<Mesh>; 3]; 2],
+    /// [left, right] finger-gap ink lines on the back of the hand (CHAR4).
+    pub hand_ink: [Handle<Mesh>; 2],
     pub boot: Handle<Mesh>,
     pub shoe: Handle<Mesh>,
     pub heel: Handle<Mesh>,
@@ -233,6 +237,10 @@ fn dome_mesh(segs: u32, rings: u32) -> Mesh {
 
 fn dome(c: Vec3, r: Vec3, tilt_back: f32) -> Mesh {
     dome_mesh(20, 8).transformed_by(Transform { translation: c, rotation: Quat::from_rotation_x(tilt_back), scale: r })
+}
+
+fn ell_rot(c: Vec3, r: Vec3, rot: Quat) -> Mesh {
+    Sphere::new(1.0).mesh().uv(12, 8).transformed_by(Transform { translation: c, rotation: rot, scale: r })
 }
 
 fn disc(c: Vec3, r: Vec3, rot: Quat) -> Mesh {
@@ -365,22 +373,29 @@ fn hand_mesh(right: bool, shape: u8) -> Mesh {
         HAND_CUP => (0.75, 1.0),
         _ => (0.3, 0.4),
     };
-    let mut v = vec![boxm(Vec3::new(0.0, 0.047, 0.0), Vec3::new(0.03, 0.09, 0.08), Quat::IDENTITY)];
-    // CHAR3 (J14 #4, "mitten blocks"): finger blocks 12 mm wide on a 23 mm pitch (11 mm gaps = ~4 px at
-    // 1080p play distance, enough for the ink pass to draw a line between every finger) and fanned a little
-    // (+-0.1 rad about the palm normal) so the outline reads as four fingers, not a paddle; the curl is
-    // staggered (index straighter, little finger tighter).
-    for (k, (z, len)) in [(-0.0345f32, 0.05f32), (-0.0115, 0.06), (0.0115, 0.064), (0.0345, 0.058)].iter().enumerate() {
+    // CHAR4: rounded palm (a flat box face cel-shades as one flat "mitten" quadrilateral) + a row of knuckle
+    // bumps on the back so the outline scallops where the fingers start.
+    let mut v = vec![ellipsoid(Vec3::new(0.0, 0.047, 0.0), Vec3::new(0.018, 0.05, 0.043))];
+    for z in [-0.031f32, 0.0, 0.031] {
+        v.push(ellipsoid(Vec3::new(-pn * 0.009, 0.086, z), Vec3::new(0.013, 0.013, 0.0095)));
+    }
+    // CHAR4 (H7, J24 #4 "every hand is a mitten" at play scale): at the jury framing (~500-615 px/m on a
+    // 3200 px frame) the near silhouette ink is 7-9 px wide and swallowed CHAR3's 11 mm (~6 px) finger gaps.
+    // Comic convention instead (J24: "3-finger + thumb grip"): THREE chunky fingers 16 mm wide on a 31 mm
+    // pitch (15 mm gaps) in a hand drawn 1.15x life size (`HAND_K`): ~17 mm = 9-11 px gaps at play scale,
+    // wider than the ink line, so each finger keeps its own outline. Curl staggered (index straighter).
+    for (k, (z, len)) in [(-0.032f32, 0.072f32), (0.0, 0.082), (0.032, 0.075)].iter().enumerate() {
         let (z, len) = (*z, *len);
         let (l1, l2) = (len * 0.55, len * 0.48);
-        let stag = 0.08 * (k as f32 - 1.5);
-        let fan = Quat::from_rotation_x(-0.065 * (k as f32 - 1.5) * if shape == HAND_RELAXED { 1.6 } else { 1.0 });
+        let stag = 0.1 * (k as f32 - 1.0);
+        let fan = Quat::from_rotation_x(-0.09 * (k as f32 - 1.0) * if shape == HAND_RELAXED { 1.6 } else { 1.0 });
         let r1 = fan * Quat::from_rotation_z(-pn * (c1 + stag));
         let base = Vec3::new(0.0, 0.088, z);
-        v.push(boxm(base + r1 * Vec3::new(0.0, l1 * 0.5, 0.0), Vec3::new(0.02, l1 + 0.006, 0.012), r1));
+        // Rounded "sausage" segments: the outline pinches at every knuckle and tip (boxes read as fused blocks).
+        v.push(ell_rot(base + r1 * Vec3::new(0.0, l1 * 0.5, 0.0), Vec3::new(0.0115, l1 * 0.5 + 0.006, 0.0085), r1));
         let r2 = fan * Quat::from_rotation_z(-pn * (c1 + stag + c2));
         let knuckle = base + r1 * Vec3::new(0.0, l1, 0.0);
-        v.push(boxm(knuckle + r2 * Vec3::new(0.0, l2 * 0.5, 0.0), Vec3::new(0.018, l2 + 0.004, 0.0115), r2));
+        v.push(ell_rot(knuckle + r2 * Vec3::new(0.0, l2 * 0.5, 0.0), Vec3::new(0.0105, l2 * 0.5 + 0.005, 0.008), r2));
     }
     // Thumb: rooted at the heel of the palm on the +Z side.
     let (ta, tb) = match shape {
@@ -389,11 +404,23 @@ fn hand_mesh(right: bool, shape: u8) -> Mesh {
         _ => (Quat::from_rotation_x(-0.75), -pn * 0.2),
     };
     let t0 = Vec3::new(pn * 0.006, 0.022, 0.04);
-    v.push(boxm(t0 + ta * Vec3::new(0.0, 0.02, 0.0), Vec3::new(0.021, 0.04, 0.019), ta));
+    v.push(ell_rot(t0 + ta * Vec3::new(0.0, 0.02, 0.0), Vec3::new(0.011, 0.024, 0.0105), ta));
     let tb = ta * Quat::from_rotation_z(tb);
     let t1 = t0 + ta * Vec3::new(0.0, 0.04, 0.0);
-    v.push(boxm(t1 + tb * Vec3::new(0.0, 0.015, 0.0), Vec3::new(0.018, 0.032, 0.017), tb));
+    v.push(ell_rot(t1 + tb * Vec3::new(0.0, 0.015, 0.0), Vec3::new(0.0095, 0.019, 0.009), tb));
     merged(v)
+}
+
+/// CHAR4 (H7): ink lines on the back of the hand continuing the two finger gaps toward the wrist (what a comic
+/// artist draws on a fist), so a hand wrapped around a fore-end still reads as fingers at play scale.
+fn hand_ink_mesh(right: bool) -> Mesh {
+    let pn = if right { -1.0 } else { 1.0 };
+    merged(
+        [-0.0155f32, 0.0155]
+            .iter()
+            .map(|&z| ellipsoid(Vec3::new(-pn * 0.0155, 0.07, z), Vec3::new(0.0035, 0.024, 0.0032)))
+            .collect(),
+    )
 }
 
 /// Foot-local (origin = ankle, -Z toward the toes, sole on the ground for the
@@ -558,6 +585,7 @@ fn init_rig_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
         head: meshes.add(head_mesh()),
         face: meshes.add(face_mesh(false)),
         hands: [false, true].map(|right| [HAND_GRIP, HAND_CUP, HAND_RELAXED].map(|k| meshes.add(hand_mesh(right, k)))),
+        hand_ink: [false, true].map(|right| meshes.add(hand_ink_mesh(right))),
         boot: meshes.add(boot_mesh()),
         shoe: meshes.add(shoe_mesh(false)),
         heel: meshes.add(shoe_mesh(true)),
@@ -604,27 +632,10 @@ pub fn compute_frames(pose: &Pose) -> [(Vec3, Quat); FRAMES] {
     ]
 }
 
-/// Yaw of a direction (0 = -Z, + = toward -X, matching `Quat::from_rotation_y`).
-fn yaw_of(d: Vec3) -> f32 {
-    (-d.x).atan2(-d.z)
-}
-
-/// Turn a head frame (columns right/up/back) toward `look` (actor-local unit
-/// vector): yaw about actor +Y clamped to +-1.1 rad, then pitch about the new
-/// head right clamped to +-0.52 rad.
+/// Turn a head frame toward `look` (actor-local unit vector). CHAR4: the one definition lives in
+/// `co_body::face` so the XIII panel-1 lens (hud.rs) aims at the face this rig draws.
 pub fn head_look(head: Quat, look: Vec3) -> Quat {
-    let fwd = head * Vec3::NEG_Z;
-    if look.length_squared() < 1e-6 || !look.is_finite() {
-        return head;
-    }
-    let mut dy = yaw_of(look) - yaw_of(fwd);
-    dy = (dy + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
-    let q1 = Quat::from_rotation_y(dy.clamp(-1.1, 1.1));
-    let h1 = q1 * head;
-    let f1 = h1 * Vec3::NEG_Z;
-    let dp = (look.y.clamp(-1.0, 1.0).asin() - f1.y.clamp(-1.0, 1.0).asin()).clamp(-0.52, 0.52);
-    let right = h1 * Vec3::X;
-    (Quat::from_axis_angle(right, dp) * h1).normalize()
+    co_body::face::head_look(head, look)
 }
 
 fn frame_idx(f: Frame) -> usize {
@@ -721,7 +732,8 @@ fn build_rigs(
         // Gloves: black field/leather gloves, or short white evening gloves with a cocktail dress (1959).
         let m_hand = match (outfit.gloves, outfit.jacket) {
             (true, Jacket::Dress) => assets.mat(&mut mats, [0.93, 0.91, 0.86], false),
-            (true, _) => assets.mat(&mut mats, [0.11, 0.10, 0.09], false),
+            // CHAR4 (H7, J21 #5 "black glove + black gun merge into one blob"): brown leather, not black.
+            (true, _) => assets.mat(&mut mats, [0.30, 0.19, 0.11], false),
             _ => m_skin.clone(),
         };
         let m_camo = outfit.camo_rgb.map(|c| assets.mat(&mut mats, c, false));
@@ -975,8 +987,11 @@ fn build_rigs(
             }
         }
         let hand_idx = [pieces.len(), pieces.len() + 1];
-        pieces.push((framed(Frame::HandL, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(s)), assets.hands[0][HAND_RELAXED as usize].clone(), m_hand.clone()));
-        pieces.push((framed(Frame::HandR, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(s)), assets.hands[1][HAND_RELAXED as usize].clone(), m_hand.clone()));
+        pieces.push((framed(Frame::HandL, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(s * HAND_K)), assets.hands[0][HAND_RELAXED as usize].clone(), m_hand.clone()));
+        pieces.push((framed(Frame::HandR, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(s * HAND_K)), assets.hands[1][HAND_RELAXED as usize].clone(), m_hand.clone()));
+        // Ink lines: black on skin / brown gloves; a light line on black gloves would be wrong, so dark always.
+        pieces.push((framed(Frame::HandL, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(s * HAND_K)), assets.hand_ink[0].clone(), m_ink.clone()));
+        pieces.push((framed(Frame::HandR, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(s * HAND_K)), assets.hand_ink[1].clone(), m_ink.clone()));
 
         // Legs: tapered thigh/shin, knee, footwear by wardrobe; flares, cargo pockets, camo.
         for (side, (hp, kn, an)) in [(-1.0f32, (Joint::HipL, Joint::KneeL, Joint::AnkleL)), (1.0, (Joint::HipR, Joint::KneeR, Joint::AnkleR))] {
@@ -1149,13 +1164,19 @@ fn update_rigs(
     mut actors: Query<(&Transform, &mut RigState, &mut HitboxSet, Option<&PoseC>, &mut RigCloth, &Children, Option<&AimState>, Option<&WeaponGrip>)>,
     mut pieces: Query<(&RigPiece, &mut Transform, Option<&mut RigHand>, &mut Mesh3d), Without<RigState>>,
     assets: Option<Res<RigAssets>>,
+    solids: Option<Res<WorldSolids>>,
     mut tele: ResMut<Telemetry>,
+    mut no_settle: Local<Option<bool>>,
+    mut near: Local<Vec<co_core::Aabb>>,
 ) {
     let Some(assets) = assets else { return };
     let t0 = std::time::Instant::now();
     let dt = time.delta_secs();
     let (mut n_actors, mut n_motion, mut n_nodes, mut n_parts, mut n_look) = (0u32, 0u32, 0u32, 0u32, 0u32);
     let mut n_cup = 0u32;
+    // CHAR4 (H7): drawn-body settle for ragdolls; `CO_CHAR4_NO_SETTLE=1` = A/B off switch.
+    let settle_on = !*no_settle.get_or_insert_with(|| std::env::var("CO_CHAR4_NO_SETTLE").is_ok_and(|v| v == "1"));
+    let (mut rag_sink, mut rag_after, mut n_settled) = (0.0f32, 0.0f32, 0u32);
     for (tf, mut rs, mut hb, pose_c, mut cloth, children, aim, grip) in &mut actors {
         n_actors += 1;
         let m = tf.compute_matrix();
@@ -1169,6 +1190,31 @@ fn update_rigs(
                 if pc.ragdoll {
                     ragdoll = true;
                     let mut l = pc.pose.clone();
+                    // CHAR4 (H7, J24 #7): the ragdoll rests its thin JOINT spheres on the floor / crate tops;
+                    // lift each drawn joint out of the support by the rig's girth (max 8 cm) so thighs, skull,
+                    // helmet and boots stop sinking into the ground or the crate (hit boxes keep the physics pose).
+                    if let Some(sol) = solids.as_deref() {
+                        let k = props.height / 1.8;
+                        // Supports near this body only (the body spans < 2.2 m): same rule as
+                        // `WorldSolids::ground_height`, limited to tops at most 12 cm above the joint (a body
+                        // under a desk is not lifted onto it).
+                        let pel = l.get(Joint::Pelvis);
+                        near.clear();
+                        near.extend(sol.solids.iter().filter(|s| s.alive && s.aabb.min.x < pel.x + 2.2 && s.aabb.max.x > pel.x - 2.2 && s.aabb.min.z < pel.z + 2.2 && s.aabb.max.z > pel.z - 2.2).map(|s| s.aabb));
+                        let ground = |p: Vec3| {
+                            near.iter().filter(|b| p.x >= b.min.x && p.x <= b.max.x && p.z >= b.min.z && p.z <= b.max.z && b.max.y <= p.y + 0.12).fold(0.0f32, |g, b| g.max(b.max.y))
+                        };
+                        let mut tmp = l.clone();
+                        let sink = co_body::settle::settle(&mut tmp, k, 0.08, ground);
+                        rag_after = rag_after.max(co_body::settle::settle(&mut tmp.clone(), k, 0.08, ground));
+                        rag_sink = rag_sink.max(sink);
+                        if settle_on {
+                            l = tmp;
+                            n_settled += 1;
+                        } else {
+                            rag_after = rag_after.max(sink);
+                        }
+                    }
                     for j in l.joints.iter_mut() {
                         *j = inv.transform_point3(*j);
                     }
@@ -1290,6 +1336,9 @@ fn update_rigs(
         }
         rs.local = local;
     }
+    tele.set("rig_rag_sink_cm", (rag_sink * 100.0) as f64);
+    tele.set("rig_rag_settled", n_settled as f64);
+    tele.set("rig_rag_sink_after_cm", (rag_after * 100.0) as f64);
     tele.set("rig_actors", n_actors as f64);
     tele.set("rig_head_look", n_look as f64);
     tele.set("rig_hand_cup", n_cup as f64);

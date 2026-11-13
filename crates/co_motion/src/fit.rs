@@ -22,6 +22,19 @@ pub const GUN_BODY: [BodyPart; 18] = {
 /// Contact allowance (m): the butt pressed into the shoulder pocket / the cheek on the comb
 /// compress cloth and flesh by up to this much; deeper = a clip.
 pub const CONTACT_ALLOW: f32 = 0.015;
+/// MOTION5 (H1 cheek weld): the HEAD capsule is a sphere around the skull that also covers the jaw;
+/// a cheek pressed onto the comb sits this far inside it (V3: the 1.5 cm rule held the stock ~7 cm
+/// under the eye, read as "head above the sight line"). Applies to the Head capsule only.
+pub const CHEEK_ALLOW: f32 = 0.05;
+
+/// Contact allowance of a body part (m).
+pub fn allow(part: BodyPart) -> f32 {
+    if part == BodyPart::Head {
+        CHEEK_ALLOW
+    } else {
+        CONTACT_ALLOW
+    }
+}
 
 /// Closest points between segments p0-p1 and q0-q1 (returns (point on p, point on q)).
 pub fn seg_seg(p0: Vec3, p1: Vec3, q0: Vec3, q1: Vec3) -> (Vec3, Vec3) {
@@ -92,11 +105,11 @@ pub fn clear_gun(butt: Vec3, d: Vec3, gu: Vec3, len: f32, gfb: f32, caps: &[(Bod
     for _ in 0..4 {
         let mut worst = (0.0f32, Vec3::ZERO);
         for (a, b, r) in gun_segments(butt + push, d, gu, len, gfb) {
-            for (_, c) in caps {
+            for (bp, c) in caps {
                 let (pg, pc) = seg_seg(a, b, c.a, c.b);
                 let v = pg - pc;
                 let dist = v.length();
-                let pen = c.radius + r - CONTACT_ALLOW - dist;
+                let pen = c.radius + r - allow(*bp) - dist;
                 if pen > worst.0 {
                     // A translation keeps the bore direction (the aim); push along the contact normal.
                     worst = (pen, v.normalize_or(gu));
@@ -158,7 +171,7 @@ pub fn clear_points(pts: &[Vec3], origin: Vec3, d: Vec3, gu: Vec3, len: f32, cap
             for (k, &i) in near[..nn].iter().enumerate() {
                 let c = &caps[i].1;
                 let v = w - c.closest_on_segment(w);
-                let pen = c.radius - CONTACT_ALLOW - v.length();
+                let pen = c.radius - allow(caps[i].0) - v.length();
                 if pen > deep[k].0 {
                     deep[k] = (pen, v.normalize_or(gu));
                 }
@@ -223,7 +236,8 @@ pub struct GunFit {
     /// Deepest penetration of any model point into a [`GUN_BODY`] capsule (> 0 = inside).
     pub pen: f32,
     pub pen_part: BodyPart,
-    /// `max(0, pen - CONTACT_ALLOW)`: a clip (stock through cheek / vest / thigh).
+    /// Deepest point beyond its part's allowance ([`allow`]: cheek 5 cm, elsewhere 1.5 cm), >= 0:
+    /// a clip (stock through cheek / vest / thigh).
     pub clip: f32,
     /// Left palm to the model's support point (fore-grip for long guns, grip for handguns).
     pub fore_gap: f32,
@@ -259,6 +273,8 @@ pub fn gun_fit_pts(pose: &Pose, props: &Proportions, spec: &GunSpec, pts: &[Vec3
     body_caps(pose, props, &mut caps);
     let place = held_place(pose, spec);
     let mut pen = (f32::MIN, BodyPart::Chest);
+    // Deepest penetration beyond the part's own contact allowance (cheek vs vest).
+    let mut clip = 0.0f32;
     let (d, bound) = (place.1 * Vec3::NEG_Z, points_bound(pts) + 0.03);
     for (bp, c) in &caps {
         let (pg, pc) = seg_seg(place.0, place.0 + d * spec.length, c.a, c.b);
@@ -276,6 +292,7 @@ pub fn gun_fit_pts(pose: &Pose, props: &Proportions, spec: &GunSpec, pts: &[Vec3
             if v > pen.0 {
                 pen = (v, *bp);
             }
+            clip = clip.max(v - allow(*bp));
         }
     }
     let wl = pose.get(Joint::WristL);
@@ -293,5 +310,5 @@ pub fn gun_fit_pts(pose: &Pose, props: &Proportions, spec: &GunSpec, pts: &[Vec3
     let (ha, hb) = (place.0 + place.1 * Vec3::new(0.0, fy, -h0), place.0 + place.1 * Vec3::new(0.0, fy, -h1));
     let hg = co_core::Capsule::new(ha, hb, 0.0);
     let hg_gap = (palm_l - hg.closest_on_segment(palm_l)).length();
-    GunFit { pen: pen.0, pen_part: pen.1, clip: (pen.0 - CONTACT_ALLOW).max(0.0), fore_gap: (palm_l - fore).length(), butt_contact: contact, hg_gap }
+    GunFit { pen: pen.0, pen_part: pen.1, clip, fore_gap: (palm_l - fore).length(), butt_contact: contact, hg_gap }
 }

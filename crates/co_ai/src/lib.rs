@@ -22,6 +22,7 @@ pub mod skill;
 pub mod smoke;
 pub mod table;
 pub mod tactics;
+pub mod view;
 
 pub use behaviour::{Activity, BrainIn};
 pub use light::{light_level_at, LightSrc};

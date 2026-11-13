@@ -1,0 +1,99 @@
+{
+ "duration": 19.5,
+ "god": true,
+ "shot_every": 0,
+ "shots_at": [
+  0.6,
+  3.0,
+  4.0,
+  4.6,
+  5.2,
+  6.0,
+  6.6,
+  7.2,
+  8.0,
+  8.4,
+  9.0,
+  10.0,
+  10.4,
+  11.0,
+  12.0,
+  12.8,
+  13.6,
+  14.6,
+  15.4,
+  16.4,
+  17.4,
+  18.6
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "J1 briefing dossier"
+  },
+  {
+   "t": 2.4,
+   "label": "J2 over-the-shoulder, idle at start zone"
+  },
+  {
+   "t": 3.6,
+   "move": [
+    0,
+    1
+   ],
+   "label": "J3 walking (gait, feet, weapon in hands)"
+  },
+  {
+   "t": 5.6,
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "label": "J4 sprinting (sprint FOV, loadout)"
+  },
+  {
+   "t": 7.4,
+   "move": [
+    0.3,
+    1
+   ],
+   "sneak": true,
+   "crouch": true,
+   "label": "J5 crouched sneak (stealth meter, radar)"
+  },
+  {
+   "t": 8.2,
+   "move": [
+    0,
+    0
+   ],
+   "crouch": false,
+   "engage": 45,
+   "label": "J6 aim + return fire at nearest visible bot (reticle, tracers, words)"
+  },
+  {
+   "t": 11.6,
+   "engage": 45,
+   "aim": true,
+   "label": "J7 sustained fire (impacts, camera FX, panels on headshot)"
+  },
+  {
+   "t": 13.4,
+   "look": [
+    1.1,
+    0.05
+   ],
+   "label": "J8 pan across the level (ink, tones, lighting)"
+  },
+  {
+   "t": 15.4,
+   "look": [
+    -0.4,
+    0.15
+   ],
+   "label": "J9 look up toward heights / skyline"
+  }
+ ],
+ "_comment": "VERIFY2 wave 4: jury_reel keys verbatim (god) + denser shots; frames J1..J9 = shots_at 0.6,4.6,6.6,8.4,10.4,12.8,14.6,16.4,18.6"
+}

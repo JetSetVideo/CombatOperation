@@ -15,7 +15,7 @@
 //!   + one `FogVolume` box over the level (ray-marched, Bevy built-in).
 //!
 //! Debug keys: F5 thermal, F6 night vision, F7 cycles post modes. Env switches:
-//! `CO_RENDER_TEST_FLASH=1`, `CO_RENDER_MODE=0..4`, `CO_RENDER_CEL=0`,
+//! `CO_RENDER_TEST_FLASH=1`, `CO_RENDER_MODE=0..4` (5/6 = INK4 debug decodes), `CO_RENDER_CEL=0`,
 //! `CO_RENDER_VOLUMETRIC=0`, `CO_RENDER_THERMAL=1`, `CO_RENDER_NV=1`; perf A/B only:
 //! `CO_RENDER_PREPASS=0`, `CO_RENDER_POST_REPEAT=N`, `CO_RENDER_VOL_STEPS`, `CO_RENDER_VOL_LIGHTS`.
 use crate::state::*;
@@ -57,6 +57,11 @@ pub const MUZZLE_PULSE_S: f32 = 0.07;
 pub const TEST_FLASH_AT: f32 = 3.0;
 pub const TEST_FLASH_HOLD: f32 = 0.45;
 pub const TEST_FLASH_DECAY: f32 = 1.6;
+/// H6 (J25 #4: 68.9 % of the frame still > 240 luma 0.9 s after the burst): the DRAWN flash (ink white-out, burst,
+/// rays, retina push) follows its own curve — full white-out for `FLASH_VIS_HOLD` s from the peak, then an ease-out
+/// to 0 at `FLASH_VIS_END` s — whatever `CameraFx.flash` (COMBAT's gameplay blindness, -0.5/s) still says.
+pub const FLASH_VIS_HOLD: f32 = 0.22;
+pub const FLASH_VIS_END: f32 = 0.5;
 
 /// Day exposure (Bevy default "Blender" EV100) and how many EV a fully
 /// night-adapted eye gains. Game-tuned, not physiological (real: ~20 EV, minutes).
@@ -93,7 +98,8 @@ mod gpu {
         /// rgb night rim / inner-line colour (display linear; enemies: the level's enemy rim), a INK3 foliage flag
         pub rim: Vec4,
         /// RENDER3 (G4): x enemy actor (0/1), y enemy rim strength outside night (0..1),
-        /// z lamp-pool halftone edge dot cell (cm, world-anchored; 0 = off), w unused
+        /// z lamp-pool halftone edge dot cell (cm, world-anchored; 0 = off),
+        /// w RENDER4 (H8): enemy distance-contrast strength (rim widens into a flat enemy-hue fill with distance; 0 = off)
         pub p3: Vec4,
     }
 
@@ -124,6 +130,10 @@ mod gpu {
         pub muzzles: [Vec4; 4],
         /// rgb muzzle spill colour (display linear), a radius (m)
         pub muzzle_col: Vec4,
+        /// RENDER4 (H6): x night shadow-mass strength (moon-shadow / unlit bands go to near-black, the lift stays on the
+        /// moonlit band; 0 = wave-3 look), y lamp halo style (0 wave-3 3 translucent rings, 1 flat core + one ring),
+        /// z rain/snow min stroke width px @1080 (AA), w unused. Appended: older shaders ignore it.
+        pub h6: Vec4,
     }
 
     /// Camera-side settings for the ink pass (extracted to the render world).
@@ -179,6 +189,8 @@ pub struct RenderLook {
     pub thermal_applied: bool,
     pub eye_init: bool,
     pub scene_light: f32,
+    /// H6: drawn flash 0..1 (see `flash_visual`), sent to the ink / flash passes instead of `CameraFx.flash`
+    pub flash_vis: f32,
     /// (std material id, kind, heat bits) -> cel handle; water keyed per entity.
     cache: HashMap<(AssetId<StandardMaterial>, u32, u32), Handle<CelMaterial>>,
     /// std material id -> cel handles built from it (to mirror later edits).
@@ -194,7 +206,7 @@ pub struct RenderPlugin;
 
 impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
-        let mode = std::env::var("CO_RENDER_MODE").ok().and_then(|v| v.parse().ok()).unwrap_or(0u32).min(4);
+        let mode = std::env::var("CO_RENDER_MODE").ok().and_then(|v| v.parse().ok()).unwrap_or(0u32).min(6);
         app.add_plugins(MaterialPlugin::<CelMaterial>::default())
             .add_plugins((ExtractComponentPlugin::<InkPostSettings>::default(), UniformComponentPlugin::<InkPostSettings>::default()))
             .add_plugins((ExtractComponentPlugin::<GradeSettings>::default(), UniformComponentPlugin::<GradeSettings>::default()))
@@ -211,15 +223,16 @@ impl Plugin for RenderPlugin {
                 thermal_applied: false,
                 eye_init: false,
                 scene_light: 1.0,
+                flash_vis: 0.0,
                 cache: HashMap::new(),
                 mirrors: HashMap::new(),
                 swapped: 0,
             })
             .add_systems(PostStartup, (detect_night, pick_night_script, spawn_fog_volume, spawn_muzzle_lights).chain())
-            .add_systems(Update, (setup_camera, swap_materials, mirror_material_edits, mark_volumetric_lights, debug_keys).in_set(CoSet::Camera))
+            .add_systems(Update, (setup_camera, swap_materials, mirror_material_edits, mark_volumetric_lights, debug_keys, boost_lamps, lamp_prop_lights).in_set(CoSet::Camera))
             .add_systems(Update, (eye_adaptation, update_post_settings, sync_thermal_materials).chain().after(CoSet::Camera).before(CoSet::Hud))
             .add_systems(PostUpdate, muzzle_lights.before(bevy::transform::TransformSystem::TransformPropagate))
-            .add_systems(PostUpdate, (cap_lamps, update_grade_settings, player_screen_box).chain().after(bevy::transform::TransformSystem::TransformPropagate));
+            .add_systems(PostUpdate, (cap_lamps, update_grade_settings, player_screen_box, enemy_screen_box).chain().after(bevy::transform::TransformSystem::TransformPropagate));
 
         let Some(render_app) = app.get_sub_app_mut(RenderApp) else { return };
         render_app
@@ -250,12 +263,14 @@ pub fn cel_tone(t: f32, bands: u32) -> f32 {
     if bands >= 4 {
         // night lamp pools: flat concentric rings on a geometric ladder 1.35 x 1.8^k, k = 0..6 (RENDER2, F1)
         let mut hot = tone;
-        // G4 (RENDER3): 3 flat rings only (1.35 / 2.43 / 4.37) — the pool core is capped well below paper
+        // G4 (RENDER3): 3 flat rings only (thresholds 1.35 / 2.43 / 4.37) — the pool core is capped well below paper
         // white (the grade pass soft-caps the display luma at NightScript.pool_cap)
+        // H6 (RENDER4): each ring PRINTS at `POOL_LEVELS` (2 / 3.6 / 6.5) x the moonlit value (V3: 1.35-4.37 x = sRGB 52-93 on a 45
+        // night ground, J25 "no lamp pools" on M5), so a pool is a hard-edged lit shape 2-3 value steps above the night
         let mut e = 1.35f32;
-        for _ in 0..POOL_RINGS {
+        for lvl in POOL_LEVELS {
             if t >= e {
-                hot = e;
+                hot = lvl;
             }
             e *= 1.8;
         }
@@ -267,6 +282,8 @@ pub fn cel_tone(t: f32, bands: u32) -> f32 {
 
 /// Number of flat hot rings of a night lamp pool (mirror: cel.wgsl `cel_tone`).
 pub const POOL_RINGS: u32 = 3;
+/// H6: printed value of each ring (x the lit band) — mirror: cel.wgsl `cel_tone`.
+pub const POOL_LEVELS: [f32; POOL_RINGS as usize] = [2.0, 3.6, 6.5];
 /// Lamp-pool halftone edge band: dots of the 2nd ring's colour grow from 0 % at the 1st ring (t = 1.35) to
 /// 100 % at the 2nd ring (t = 2.43) on top of the 1st ring's flat colour — a printed falloff instead of a soft gradient (mirror: cel.wgsl `pool_cov`).
 pub fn pool_dot_coverage(t: f32) -> f32 {
@@ -296,7 +313,9 @@ pub fn soft_cap(l: f32, cap: f32) -> f32 {
 /// ambient share, so an ambient-only (cast-shadow) surface leaves the lit band.
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn band_input(t: f32, amb_share: f32) -> f32 {
-    let a = amb_share.clamp(0.0, 0.95);
+    // H6: clamp 0.995 (was 0.95) — on nights the moon is 1-2 % of the key (M1 0.98, M5 0.99), so a 0.95 clamp put every
+    // moon-SHADOWED surface back in the lit band (no cast shadows, no shadow masses at night: J25 M5 / night_1)
+    let a = amb_share.clamp(0.0, 0.995);
     0.55 * a + (t - a).max(0.0) / (1.0 - a)
 }
 
@@ -572,7 +591,12 @@ fn swap_materials(
                 bmax,
                 p2: Vec4::new(if actor { 1.0 } else { 0.0 }, script.actor_floor, script.rim_strength, if night { 1.0 } else { 0.0 }),
                 rim: if enemy { script.enemy_rim } else { script.rim_col }.extend(if foliage { 1.0 } else { 0.0 }),
-                p3: Vec4::new(if enemy { 1.0 } else { 0.0 }, script.enemy_rim_day, if kind == 0 && night { script.pool_dots } else { 0.0 }, 0.0),
+                p3: Vec4::new(
+                    if enemy { 1.0 } else { 0.0 },
+                    script.enemy_rim_day,
+                    if kind == 0 && night { script.pool_dots } else { 0.0 },
+                    if enemy { script.enemy_far } else { 0.0 },
+                ),
             };
             let c = cel_mats.add(CelMaterial { base: base.clone(), extension: CelExt { params } });
             look.cache.insert(key, c.clone());
@@ -658,6 +682,7 @@ fn eye_adaptation(
     harness: Option<Res<crate::harness::HarnessState>>,
     mut flash_t0: Local<Option<f32>>,
     script: Res<NightScript>,
+    mut vis: Local<(f32, f32, f32, bool)>,
 ) {
     let dt = time.delta_secs();
     // Same clock as the harness: starts after 30 boot frames (shader compiles).
@@ -681,6 +706,24 @@ fn eye_adaptation(
         }
     }
     tel.set("render.flash", fx.flash as f64);
+    // H6: drawn flash. vis = (previous CameraFx.flash, peak, peak time, active). A new peak = the gameplay flash RISES
+    // above both its previous value and the running peak (COMBAT decays it by 0.5/s; the test flash re-maxes it).
+    {
+        let (prev, peak, t_peak, active) = *vis;
+        let f = fx.flash.clamp(0.0, 1.0);
+        let rising = f > prev + 0.02;
+        if rising && (!active || f > peak + 0.02 || tnow - t_peak > 0.6) {
+            *vis = (f, f, tnow, true);
+        } else {
+            vis.0 = f;
+        }
+        let (_, peak, t_peak, active) = *vis;
+        look.flash_vis = if active { peak * flash_visual(tnow - t_peak) } else { 0.0 };
+        if active && tnow - t_peak >= FLASH_VIS_END {
+            vis.3 = false;
+        }
+    }
+    tel.set("render.flash_vis", look.flash_vis as f64);
     let Ok((ctf, mut exposure)) = cam.single_mut() else { return };
     let eye = ctf.translation();
     // Sky: WORLD's value if set, else from the night flag.
@@ -717,7 +760,9 @@ fn eye_adaptation(
         }
     }
     // A flash floods the retina: strong light-adaptation push.
-    l += fx.flash * 3.0;
+    // H6: NO light-adaptation push from the flash any more: even x0.6 over the 0.5 s drawn flash dropped the eye 0.82 -> 0.54
+    // (+1.4 EV) and left the night page at mean luma 14 (from 29) for > 1 s — a second blackout after the white-out
+    // (J25 #4 wants the scene back fast). The drawn white page + burst carry the flash.
     look.scene_light = l;
     fx.eye_target = eye_target_from_light(l);
     if !look.eye_init {
@@ -779,17 +824,21 @@ fn update_post_settings(
     let tint = lin4(palette.accents[2]);
     *s = InkPostSettings {
         a: Vec4::new(time.elapsed_secs() % 1000.0, near, look.mode as f32, 2.0),
-        b: Vec4::new(fx.flash.clamp(0.0, 1.0), fx.suppression.clamp(0.0, 1.0), fx.eye_adaptation, if look.night { 1.0 } else { 0.0 }),
+        // H6: the DRAWN flash (<= 0.5 s), not COMBAT's 2 s gameplay value
+        b: Vec4::new(look.flash_vis.clamp(0.0, 1.0), fx.suppression.clamp(0.0, 1.0), fx.eye_adaptation, if look.night { 1.0 } else { 0.0 }),
         c: Vec4::new(if fx.thermal { 1.0 } else { 0.0 }, if fx.night_vision { 1.0 } else { 0.0 }, 9.0, 0.12),
         d: Vec4::new(fwd.x, fwd.y, fwd.z, 6.0),
         paper: lin4(palette.paper),
-        ink: lin4(palette.ink),
+        // H6: night pages print a denser black (NightScript.ink_value, hue kept)
+        ink: (lin4(palette.ink).truncate() * script.ink_value).extend(1.0),
         tint: Vec4::new(tint.x, tint.y, tint.z, 0.35),
         // z: COMBAT's colour drain under sustained fire (Telemetry until CameraFx.desaturation lands)
         e: Vec4::new(key * 0.25, exposure_of(exposure.ev100) / exposure_of(BASE_EV100), fx.desaturation, script.scotopic),
         f: Vec4::new(to_light.x, to_light.y, to_light.z, sun_share),
         // w: INK2 retina contrast-flattening gate (RENDER2-6): off on scripted night levels
-        g: Vec4::new(if look.night { script.spotted_black } else { 0.0 }, 1.0, 1.0, if script.night && script.name != "night" { 0.0 } else { 1.0 }),
+        // w: INK2 retina contrast-flattening gate (RENDER2-6). H6 (J25 #7): OFF on every night — at eye 0.77 it pulled
+        // black up to ~sRGB 44 (the generic --night frames read p5 55 / 0 % below 16)
+        g: Vec4::new(if look.night { script.spotted_black } else { 0.0 }, 1.0, 1.0, if look.night { 0.0 } else { 1.0 }),
         h: script.enemy_rim.extend(0.17),
     };
 }
@@ -868,6 +917,22 @@ pub struct NightScript {
     pub pool_cap: f32,
     /// night: lamp-pool halftone edge band, world-anchored dot cell in cm (0 = flat rings only)
     pub pool_dots: f32,
+    /// RENDER4 (H6): night lamp intensity multiplier (level lamps named `Lamp*`): pools reach the flat hot rings
+    pub lamp_gain: f32,
+    /// RENDER4 (H6): night shadow masses (moon shadow / unlit bands) toward ink black, 0..1 (grade `h6.x`)
+    pub shadow_mass: f32,
+    /// RENDER4 (H8): enemy distance contrast — the enemy rim widens into a flat enemy-hue fill with distance (cel p3.w)
+    pub enemy_far: f32,
+    /// RENDER4 (H6 M9 "Golden"): day colour script — the LIT cel band takes the light tint's hue at its own value
+    /// (hue replace, 0..1; grade `h6.w`): warm-lit planes over the cool shadow band
+    pub key_tint: f32,
+    /// RENDER4 (H6): value of the era ink on this level's page (x palette ink, hue kept). Night pages print a denser
+    /// black: the era inks are sepia/brown at sRGB luma 19-28 (1954: 26, 1972: 28), so no night pixel could go below
+    /// luma ~26 (V3: 0 % below 16 on M1/M5). Ink pass + grade spotted blacks.
+    pub ink_value: f32,
+    /// RENDER4 (H6 M5): lumens of a pool light added under every drawn `sodium lamp` glow prop (>= 4 m up) that has no
+    /// level light within 2.5 m (M5: 4 of the 8 yard lamps + the wall lamps were drawn without a light). 0 = off.
+    pub lamp_props: f32,
 }
 
 impl Default for NightScript {
@@ -921,6 +986,12 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
         sky_override: false,
         pool_cap: 0.0,
         pool_dots: 0.0,
+        lamp_gain: 1.0,
+        shadow_mass: 0.0,
+        enemy_far: 1.0,
+        key_tint: 0.0,
+        ink_value: 1.0,
+        lamp_props: 0.0,
     };
     if !night {
         return match mission {
@@ -969,6 +1040,8 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
                 ..day
             },
             // Golden Harbour 1997, rainy dusk: +1 EV, aplats tinted deep blue-teal (a coloured BD night, J12).
+            // H6 (J22 #4 "zero gold"): the name's accent — a gold dusk horizon under a slate rain sky (3 flat bands)
+            // and gold-leaning highlights on lit facades / wet ground, over the blue-teal darks.
             9 => NightScript {
                 name: "M9 neon rain dusk",
                 day_grade: true,
@@ -976,11 +1049,15 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
                 pool_cap: 215.0,
                 floor: 0.055,
                 gain: 1.15,
+                sky_override: true,
+                sky_top: srgb3(0.20, 0.30, 0.50),
+                sky_hor: srgb3(0.98, 0.74, 0.32),
                 shadow_tint: srgb3(0.30, 0.52, 0.78),
                 shadow_band: 0.3,
-                light_tint: srgb3(1.0, 0.74, 0.55),
-                light_tint_a: 0.2,
-                saturation: 1.05,
+                light_tint: srgb3(1.0, 0.86, 0.32),
+                light_tint_a: 0.45,
+                key_tint: 0.9,
+                saturation: 1.1,
                 ..day
             },
             _ => day,
@@ -991,17 +1068,18 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
         night: true,
         sky_top: srgb3(0.04, 0.06, 0.16),
         sky_hor: srgb3(0.16, 0.22, 0.38),
-        fog: srgb3(0.18, 0.23, 0.36),
+        // H6 (J25 #7 milky night): darker night haze — distant planes step lighter, never to a milky floor
+        fog: srgb3(0.11, 0.14, 0.24),
         fog_density: 0.012,
         fog_falloff: 0.18,
-        fog_max: 0.45,
+        fog_max: 0.38,
         fog_start: 8.0,
         moon_radius_deg: 1.8,
         moon_col: srgb3(0.96, 0.95, 0.88),
         moon_halo: 0.3,
         stars: 0.25,
         star_px: 1.8,
-        floor: 0.020,
+        floor: 0.010,
         black_thr: 0.012,
         saturation: 1.0,
         gain: 1.15,
@@ -1010,7 +1088,8 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
         light_tint: srgb3(1.0, 0.82, 0.55),
         light_tint_a: 0.3,
         halo: 0.9,
-        halo_radius: 2.2,
+        // H6: smaller flat halos (J25 #5 big translucent circles read as bokeh)
+        halo_radius: 1.4,
         scotopic: 0.4,
         actor_floor: 0.012,
         rim_strength: 1.0,
@@ -1020,6 +1099,10 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
         // capped below paper white
         pool_cap: 200.0,
         pool_dots: 6.0,
+        // H6 (J25 #7 "milky night, 0 % below luma 16"): moon-shadow / unlit bands sink to near-black masses; the floor
+        // lift stays on the moonlit band only
+        shadow_mass: 0.8,
+        ink_value: 0.25,
         ..day
     };
     match mission {
@@ -1046,54 +1129,58 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
             name: "M4 teal harbour",
             sky_top: srgb3(0.02, 0.08, 0.11),
             sky_hor: srgb3(0.07, 0.30, 0.33),
-            fog: srgb3(0.07, 0.24, 0.27),
+            fog: srgb3(0.05, 0.18, 0.21),
             fog_density: 0.010,
             fog_falloff: 0.2,
             moon_radius_deg: 1.7,
             moon_col: srgb3(1.0, 0.92, 0.72),
             stars: 0.22,
-            floor: 0.075,
+            floor: 0.05,
             saturation: 1.1,
             shadow_tint: srgb3(0.08, 0.45, 0.48),
             shadow_tint_a: 0.45,
             light_tint: srgb3(1.0, 0.74, 0.32),
             light_tint_a: 0.4,
             halo: 1.0,
-            halo_radius: 2.5,
+            halo_radius: 1.6,
             scotopic: 0.25,
             rim_col: srgb3(0.65, 1.0, 0.95),
             enemy_rim: srgb3(1.0, 0.40, 0.32),
             ..generic
         },
-        // East Berlin 1972: sodium fog. Orange lamps in thick ochre fog, violet shadows, hazy moon.
+        // East Berlin 1972: sodium fog. H6 (J22 #2, J25 #2): the yard in a COOL slate base, the sodium lamps print
+        // hard-edged amber pools (lamps x5 -> 2 flat rings + core), moon shadows kept (lift on the moonlit band only),
+        // thinner ochre fog so pools 20-40 m away still read; hazy sodium glow on the horizon.
         5 => NightScript {
             name: "M5 sodium fog",
             sky_top: srgb3(0.05, 0.04, 0.06),
             sky_hor: srgb3(0.40, 0.24, 0.09),
-            fog: srgb3(0.50, 0.33, 0.14),
-            fog_density: 0.060,
+            fog: srgb3(0.26, 0.19, 0.11),
+            fog_density: 0.022,
             fog_falloff: 0.08,
-            fog_max: 0.72,
-            fog_start: 4.0,
+            fog_max: 0.5,
+            fog_start: 6.0,
             moon_radius_deg: 1.4,
             moon_col: srgb3(0.95, 0.82, 0.60),
-            moon_halo: 0.6,
+            moon_halo: 0.3,
             stars: 0.04,
-            // the sodium fog glows: ochre ground the black figures cut out against
-            floor: 0.11,
+            // the moonlit ground keeps a slate lift; shadow masses go to ink
+            floor: 0.04,
             black_thr: 0.014,
             gain: 1.1,
-            // ground lit by the glowing fog = ochre; violet only in the shadow hue of the darkest values
-            shadow_tint: srgb3(0.42, 0.28, 0.16),
-            shadow_tint_a: 0.3,
+            // cool counter-colour of the sodium album: slate blue-green darks
+            shadow_tint: srgb3(0.22, 0.34, 0.38),
+            shadow_tint_a: 0.5,
             light_tint: srgb3(1.0, 0.58, 0.18),
             light_tint_a: 0.55,
-            halo: 1.3,
-            halo_radius: 3.0,
+            halo: 1.1,
+            halo_radius: 1.6,
             scotopic: 0.1,
             rim_col: srgb3(1.0, 0.78, 0.45),
             // the cool counter-hue of the sodium album (J12): enemies carry a signal-green rim
             enemy_rim: srgb3(0.40, 1.0, 0.78),
+            lamp_gain: 5.0,
+            lamp_props: 160_000.0,
             ..generic
         },
         // Halcyon Tower 1988: deep INDIGO night (not violet, J12/G4) with a warm city glow on the horizon,
@@ -1111,8 +1198,9 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
             moon_col: srgb3(0.9, 0.9, 1.0),
             moon_halo: 0.2,
             stars: 0.03,
-            // the plaza is lit by the city glow: a high violet floor so figures cut out against it
-            floor: 0.13,
+            // the plaza is lit by the city glow: a high violet floor so figures cut out against it (H6: on the moonlit
+            // band only — shadow masses stay ink)
+            floor: 0.10,
             black_thr: 0.012,
             saturation: 0.8,
             gain: 1.3,
@@ -1122,9 +1210,9 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
             light_tint: srgb3(1.0, 0.72, 0.40),
             light_tint_a: 0.7,
             halo: 1.0,
-            halo_radius: 2.0,
+            halo_radius: 1.3,
             scotopic: 0.15,
-            rim_col: srgb3(0.45, 1.0, 1.0),
+            rim_col: srgb3(0.90, 0.92, 1.0), // CHAR4-R1: paper-white rim, not a cyan neon piping (J29 #3)
             ..generic
         },
         _ => generic,
@@ -1139,6 +1227,19 @@ pub fn test_flash_value(dt: f32) -> f32 {
         1.0
     } else {
         (1.0 - (dt - TEST_FLASH_HOLD) / TEST_FLASH_DECAY).max(0.0)
+    }
+}
+
+/// H6 drawn-flash curve at `age` s after the flash peak: 1 for `FLASH_VIS_HOLD`, quadratic ease-out to 0 at
+/// `FLASH_VIS_END` (the white-out clears from the frame edges inward as the burst radius follows it). Unit tested.
+pub fn flash_visual(age: f32) -> f32 {
+    if age < 0.0 || age >= FLASH_VIS_END {
+        0.0
+    } else if age < FLASH_VIS_HOLD {
+        1.0
+    } else {
+        let k = 1.0 - (age - FLASH_VIS_HOLD) / (FLASH_VIS_END - FLASH_VIS_HOLD);
+        k * k
     }
 }
 
@@ -1206,6 +1307,14 @@ pub fn moon_dir(dir_to_light: Vec3) -> Vec3 {
 
 fn pick_night_script(mut script: ResMut<NightScript>, look: Res<RenderLook>, level: Res<LevelInfo>, clear: Option<Res<ClearColor>>, mut tel: ResMut<Telemetry>) {
     *script = script_for(level.mission_id, look.night);
+    // A/B hooks (VERIFY2 / RENDER4 probes): CO_RENDER_ENEMY_FAR=0 turns the H8 enemy distance fill off,
+    // CO_RENDER_SHADOW_MASS=0 the H6 night shadow masses (grade)
+    if let Some(v) = std::env::var("CO_RENDER_ENEMY_FAR").ok().and_then(|v| v.parse::<f32>().ok()) {
+        script.enemy_far = v.max(0.0);
+    }
+    if let Some(v) = std::env::var("CO_RENDER_SHADOW_MASS").ok().and_then(|v| v.parse::<f32>().ok()) {
+        script.shadow_mass = v.clamp(0.0, 1.0);
+    }
     // weather from the mission canon: rain streaks on rainy levels (M7 Costa Sombra dawn, M9 Golden Harbour dusk)
     if co_world::CANON.iter().any(|c| c.0 == level.mission_id && c.7 == co_world::Weather::Rain) {
         script.rain = 0.8;
@@ -1363,6 +1472,7 @@ fn muzzle_lights(
 fn update_grade_settings(
     time: Res<Time<Real>>,
     fx: Res<CameraFx>,
+    look: Res<RenderLook>,
     script: Res<NightScript>,
     palette: Res<Palette>,
     dirs: Query<&GlobalTransform, With<DirectionalLight>>,
@@ -1439,9 +1549,9 @@ fn update_grade_settings(
         light_tint: s.light_tint.extend(s.light_tint_a),
         // halos only at night (day lamps are off-key; saves the overlay pass on day levels)
         misc: Vec4::new(time.elapsed_secs() % 1000.0, if s.night { pick.len() as f32 } else { 0.0 }, fx.eye_adaptation, 0.6),
-        flash: Vec4::new(fx.flash.clamp(0.0, 1.0), 0.5, 0.47, 44.0),
+        flash: Vec4::new(look.flash_vis.clamp(0.0, 1.0), 0.5, 0.47, 44.0),
         paper: lin4(palette.paper),
-        ink: lin4(palette.ink),
+        ink: (lin4(palette.ink).truncate() * s.ink_value).extend(1.0),
         lamps,
         lamp_cols,
         look: Vec4::new(
@@ -1454,6 +1564,8 @@ fn update_grade_settings(
         // night: the muzzle point light already prints hot rings (cel band 4); the screen-space spill is for day
         muzzles: if vision || s.night { [Vec4::ZERO; 4] } else { mz },
         muzzle_col: srgb3(1.0, 0.70, 0.36).extend(3.5),
+        // H6: night shadow masses, flat halos, >= 1 px rain/snow strokes (AA)
+        h6: Vec4::new(if s.night && !vision { s.shadow_mass } else { 0.0 }, 1.0, 1.0, if s.day_grade && !vision { s.key_tint } else { 0.0 }),
     };
     tel.set("render.muzzle_spill", n_mz as f64);
     tel.set("render.halo_lamps", if s.night { pick.len() as f64 } else { 0.0 });
@@ -1487,6 +1599,126 @@ fn player_screen_box(cam: Query<(&Camera, &GlobalTransform), With<MainCamera>>, 
     tel.set("render.player_by0", lo.y as f64);
     tel.set("render.player_bx1", hi.x as f64);
     tel.set("render.player_by1", hi.y as f64);
+}
+
+/// H6: night lamp gain (`NightScript.lamp_gain`, M5 x5) on the level's lamps (`Lamp*`) when they spawn, so a yard lamp's
+/// pool reaches the flat hot rings of the cel ladder. DESTRUCTION's power toggle stores its base after this (first
+/// toggle), so switching a lamp off/on keeps the gain.
+fn boost_lamps(
+    look: Res<RenderLook>,
+    script: Res<NightScript>,
+    mut points: Query<(&Name, &mut PointLight), Added<PointLight>>,
+    mut spots: Query<(&Name, &mut SpotLight), Added<SpotLight>>,
+    mut tel: ResMut<Telemetry>,
+    mut n: Local<u32>,
+) {
+    if !look.night || (script.lamp_gain - 1.0).abs() < 1e-3 {
+        return;
+    }
+    for (name, mut pl) in &mut points {
+        if name.as_str().starts_with("Lamp") {
+            pl.intensity *= script.lamp_gain;
+            *n += 1;
+        }
+    }
+    for (name, mut sl) in &mut spots {
+        // flood masts are already 1.2M lm: only the small spots get the gain
+        if name.as_str().starts_with("Lamp") && sl.intensity < 200_000.0 {
+            sl.intensity *= script.lamp_gain;
+            *n += 1;
+        }
+    }
+    tel.set("render.lamps_boosted", *n as f64);
+}
+
+/// H6 (M5): a pool light under every drawn `sodium lamp` glow prop >= 4 m up without a level light within 2.5 m
+/// (`NightScript.lamp_props` lumens). Named `LampFx#` so the light budget (`cap_lamps`, nearest 12) and the halos treat
+/// them like level lamps; not in `WorldLights` (eye adaptation) and not on a power circuit (decorative lamps). Once.
+fn lamp_prop_lights(
+    mut commands: Commands,
+    look: Res<RenderLook>,
+    script: Res<NightScript>,
+    props: Query<(&Name, &Transform), Without<PointLight>>,
+    lights: Query<&Transform, Or<(With<PointLight>, With<SpotLight>)>>,
+    mut tel: ResMut<Telemetry>,
+    mut done: Local<bool>,
+) {
+    if *done || props.is_empty() {
+        return;
+    }
+    *done = true;
+    if !look.night || script.lamp_props <= 0.0 {
+        return;
+    }
+    let existing: Vec<Vec3> = lights.iter().map(|t| t.translation).collect();
+    let mut n = 0;
+    for (name, tf) in &props {
+        let p = tf.translation;
+        if !name.as_str().ends_with("sodium lamp") || p.y < 4.0 || existing.iter().any(|l| l.distance(p) < 2.5) {
+            continue;
+        }
+        commands.spawn((
+            PointLight { intensity: script.lamp_props, range: 15.0, color: Color::srgb(1.0, 0.62, 0.22), shadows_enabled: false, ..default() },
+            Transform::from_translation(p - Vec3::Y * 0.3),
+            Name::new(format!("LampFx#{n}")),
+        ));
+        n += 1;
+    }
+    tel.set("render.lamp_prop_lights", n as f64);
+}
+
+/// H8 closure probe (with TACTICS3): screen box of the NEAREST living bot inside the view (normalised 0..1, y down) +
+/// its distance, so a probe can measure enemy-vs-background contrast per frame (`artifacts/render4/enemyprobe.py`).
+fn enemy_screen_box(
+    cam: Query<(&Camera, &GlobalTransform), With<MainCamera>>,
+    bots: Query<(&GlobalTransform, Option<&Health>), With<Bot>>,
+    solids: Res<WorldSolids>,
+    mut tel: ResMut<Telemetry>,
+) {
+    let Ok((camera, ctf)) = cam.single() else { return };
+    let Some(vp) = camera.logical_viewport_size() else { return };
+    let eye = ctf.translation();
+    let fwd = ctf.forward().as_vec3();
+    let mut best: Option<(f32, Vec2, Vec2)> = None;
+    for (tf, hp) in &bots {
+        if hp.is_some_and(|h| h.hp <= 0.0) {
+            continue;
+        }
+        let p = tf.translation();
+        let d = p.distance(eye);
+        if (p - eye).dot(fwd) <= 0.5 || best.as_ref().is_some_and(|b| b.0 <= d) {
+            continue;
+        }
+        // visible only: the chest must not be hidden behind a world solid (a box over a wall measures the wall)
+        let chest = p + Vec3::Y * 1.3;
+        let to = chest - eye;
+        if solids.raycast(&co_core::Ray::new(eye, to), (to.length() - 0.4).max(0.0)).is_some() {
+            continue;
+        }
+        let (mut lo, mut hi) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
+        let mut k = 0;
+        for &(dx, dy, dz) in &[(-0.3, 0.0, -0.3), (0.3, 0.0, 0.3), (-0.3, 1.8, 0.3), (0.3, 1.8, -0.3), (0.3, 0.0, -0.3), (-0.3, 1.8, -0.3)] {
+            if let Ok(s) = camera.world_to_viewport(ctf, p + Vec3::new(dx, dy, dz)) {
+                lo = lo.min(s / vp);
+                hi = hi.max(s / vp);
+                k += 1;
+            }
+        }
+        // fully inside the frame only (a half-clipped box would mix in the frame edge)
+        if k == 6 && lo.x >= 0.0 && lo.y >= 0.0 && hi.x <= 1.0 && hi.y <= 1.0 {
+            best = Some((d, lo, hi));
+        }
+    }
+    match best {
+        Some((d, lo, hi)) => {
+            tel.set("render.enemy_dist", d as f64);
+            tel.set("render.enemy_bx0", lo.x as f64);
+            tel.set("render.enemy_by0", lo.y as f64);
+            tel.set("render.enemy_bx1", hi.x as f64);
+            tel.set("render.enemy_by1", hi.y as f64);
+        }
+        None => tel.set("render.enemy_dist", -1.0),
+    }
 }
 
 #[derive(Debug, Hash, PartialEq, Eq, Clone, RenderLabel)]
@@ -1762,8 +1994,13 @@ mod tests {
         assert_eq!(cel_tone(band_input(1.0, 0.65), 3), 1.0);
         // night, ambient share 0.45 -> ambient-only surface is in the SHADOW band (hatching / spotted blacks)
         assert_eq!(cel_tone(band_input(0.45, 0.45), 3), cel_tone(0.2, 3));
+        // H6: a night with the moon at 1.6 % of the key (M1): moonlit = lit band, moon-shadowed (ambient only) = mid band
+        assert_eq!(cel_tone(band_input(1.0, 0.984), 3), 1.0);
+        assert_eq!(cel_tone(band_input(0.984, 0.984), 3), cel_tone(0.45, 3));
+        // ambient-only level (no moon light): everything stays lit
+        assert_eq!(cel_tone(band_input(1.0, 1.0), 3), 1.0);
         // lamp pool punch kept: t = 30 on top of a night key lands in the (capped) hot core
-        assert!(cel_tone(band_input(30.0, 0.45), 4) > 4.0);
+        assert!(cel_tone(band_input(30.0, 0.45), 4) >= POOL_LEVELS[2]);
     }
 
     #[test]
@@ -1777,7 +2014,9 @@ mod tests {
         assert_eq!(cel_tone(2.5, 4), cel_tone(4.3, 4));
         // the core is capped: a 50x muzzle/lamp hot spot is the same flat core as a 5x one
         assert_eq!(cel_tone(50.0, 4), cel_tone(5.0, 4));
-        assert!(cel_tone(50.0, 4) > 4.0 && cel_tone(50.0, 4) < 4.5);
+        assert_eq!(cel_tone(50.0, 4), POOL_LEVELS[2]);
+        // H6: each ring prints at least 2x the lit band, one value step above the previous (pools read on a dark night)
+        assert!(cel_tone(1.4, 4) >= 2.0 && cel_tone(2.5, 4) >= 1.8 * cel_tone(1.4, 4) && cel_tone(5.0, 4) >= 1.8 * cel_tone(2.5, 4));
     }
 
     #[test]
@@ -1882,6 +2121,60 @@ mod tests {
         assert_eq!(test_flash_value(TEST_FLASH_HOLD + TEST_FLASH_DECAY + 0.1), 0.0);
         // a shot 0.05-0.25 s after the trigger lands on the full peak
         assert!((0..=4).all(|k| test_flash_value(0.05 + k as f32 * 0.05) == 1.0));
+    }
+
+    #[test]
+    fn h6_drawn_flash_recovers_within_half_a_second() {
+        // full white-out right after the peak (the jury frame 0.2 s after the trigger lands on it)
+        assert_eq!(flash_visual(0.0), 1.0);
+        assert_eq!(flash_visual(0.2), 1.0);
+        // monotone recovery, gone by 0.5 s (V3: 68.9 % of the frame still > 240 luma 0.9 s after the burst)
+        let mut prev = 1.0;
+        for i in 0..=60 {
+            let v = flash_visual(i as f32 * 0.01);
+            assert!(v <= prev + 1e-6 && (0.0..=1.0).contains(&v));
+            prev = v;
+        }
+        assert!(flash_visual(0.4) < 0.25, "{}", flash_visual(0.4));
+        assert_eq!(flash_visual(FLASH_VIS_END), 0.0);
+        assert!(FLASH_VIS_END <= 0.5);
+        assert_eq!(flash_visual(-0.1), 0.0);
+    }
+
+    #[test]
+    fn h6_night_shadow_masses_m5_pools_and_m9_gold() {
+        for m in [0u32, 1, 4, 5, 8] {
+            let s = script_for(m, true);
+            assert!(s.shadow_mass >= 0.5 && s.shadow_mass <= 1.0, "{}", s.name);
+            assert!(s.halo_radius <= 1.6, "{}: halo {}", s.name, s.halo_radius);
+        }
+        // day levels: no shadow-mass crush, era ink as is; nights print a denser black (1954 sepia ink luma 26 -> < 18)
+        assert_eq!(script_for(3, false).shadow_mass, 0.0);
+        assert_eq!(script_for(3, false).ink_value, 1.0);
+        for m in [1u32, 4, 5, 8] {
+            let ink54 = srgb3(0.13, 0.10, 0.08) * script_for(m, true).ink_value;
+            let l = 0.2126 * ink54.x + 0.7152 * ink54.y + 0.0722 * ink54.z;
+            // the ink line itself prints <= luma 18 (spotted blacks x0.6 in the grade go lower)
+            assert!(l.powf(1.0 / 2.2) * 255.0 < 18.0, "{}", l);
+        }
+        // M5: lamps strong enough for 2 flat rings, a COOL slate base under the sodium light, fog thin enough for
+        // pools 20-40 m away (fog amount at 30 m on the ground < 0.55)
+        let m5 = script_for(5, true);
+        assert!(m5.lamp_gain >= 3.0 && m5.lamp_props > 0.0);
+        assert!([1u32, 4, 8].iter().all(|&m| script_for(m, true).lamp_props == 0.0));
+        assert!(m5.shadow_tint.z > m5.shadow_tint.x && m5.light_tint.x > m5.light_tint.z * 3.0);
+        assert!(1.0 - (-(m5.fog_density * (30.0 - m5.fog_start))).exp() < 0.55);
+        assert!(m5.floor <= 0.05);
+        // M9 "Golden": a gold horizon band + gold highlight tint
+        let m9 = script_for(9, false);
+        assert!(m9.sky_override && m9.sky_hor.x > m9.sky_hor.z * 2.5, "{:?}", m9.sky_hor);
+        let h = hue_deg(m9.light_tint);
+        assert!((30.0..=55.0).contains(&h) && m9.light_tint_a >= 0.4 && m9.key_tint >= 0.4, "gold hue {h}");
+        assert!([3u32, 6, 7].iter().all(|&m| script_for(m, false).key_tint == 0.0));
+        // H8: enemies get the distance contrast on every level
+        for (m, n) in [(0u32, false), (3, false), (6, false), (5, true), (8, true)] {
+            assert!(script_for(m, n).enemy_far > 0.0);
+        }
     }
 
     #[test]

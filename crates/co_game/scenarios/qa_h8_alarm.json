@@ -1,0 +1,39 @@
+{
+ "duration": 42.0,
+ "god": true,
+ "shot_every": 1.0,
+ "_comment": "VERIFY2 H8: gunshot alarm at the spawn, then 17 s facing the start line (no engage: who shoots from outside the view?), then 20 s engage 45 (cover use while fighting). Read ai_* / hp / camera_threat_* per shot.",
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "H8 spawn"
+  },
+  {
+   "t": 2.4,
+   "fire": true,
+   "label": "H8 alarm shot"
+  },
+  {
+   "t": 2.7,
+   "label": "H8 hold"
+  },
+  {
+   "t": 3.0,
+   "fire": true,
+   "label": "H8 alarm shot 2"
+  },
+  {
+   "t": 3.3,
+   "label": "H8 hold facing start line"
+  },
+  {
+   "t": 20.0,
+   "engage": 45,
+   "label": "H8 engage"
+  },
+  {
+   "t": 40.5,
+   "label": "H8 end"
+  }
+ ]
+}

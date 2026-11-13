@@ -80,15 +80,10 @@ fn mass_of(j: Joint) -> f32 {
 }
 
 fn radius_of(j: Joint) -> f32 {
-    use Joint::*;
-    match j {
-        Pelvis | SpineLower | SpineMid | Chest => 0.11,
-        Head => 0.1,
-        HeadTop => 0.05,
-        HipL | HipR => 0.08,
-        KneeL | KneeR | ShoulderL | ShoulderR => 0.055,
-        _ => 0.035,
-    }
+    // CHAR4-R1 (wave 4, H7 "fallen bodies don't clip props"): contact radius = the rig's DRAWN girth
+    // (co_body::settle::drawn_radius, 1.8 m body), min 3.5 cm for hand/foot points. MOTION3's radii
+    // (wrists/ankles 3.5 cm, torso 11 cm) let drawn limbs sink 3-5 cm into crate sides and walls.
+    co_body::settle::drawn_radius(j).0.max(0.035)
 }
 
 impl Ragdoll {

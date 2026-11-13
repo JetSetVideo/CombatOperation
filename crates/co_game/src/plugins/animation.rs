@@ -577,6 +577,15 @@ fn animate(
             tele.set("motion3.recoil", st.recoil.x as f64);
             tele.set("motion3.flinch", st.hits.flinch as f64);
             tele.set("motion3.sprint", st.sprint as f64);
+            // MOTION5 (H1) sprint carry: 0 not sprinting, 1 port arms (rifles: muzzle up across the chest),
+            // 2 two-hand low ready (SMGs / carbines / handguns), 3 weapon away (switching).
+            tele.set("motion5.sprint_carry", match grip_in {
+                _ if st.sprint < 0.5 => 0.0,
+                Some(g) if !g.held => 3.0,
+                Some(g) if g.long_gun() && !g.short_long_gun() => 1.0,
+                Some(_) => 2.0,
+                None => 3.0,
+            });
             // MOTION4 (G2) closure numbers on GEAR's real model as placed in this pose.
             tele.set("motion4.gun_push_cm", (st.gun_push.length() * 100.0) as f64);
             // (every 2nd frame: ~25 us on the dense model; the counters hold the last value)
@@ -592,6 +601,27 @@ fn animate(
                     tele.set("motion4.long_gun", g.long_gun() as u8 as f64);
                     let mx = tele.counters.get("motion4.stock_clip_max_cm").copied().unwrap_or(0.0);
                     tele.set("motion4.stock_clip_max_cm", mx.max((f.clip * 100.0) as f64));
+                    // MOTION5 (H1): what the LIVE camera sees (last frame's `camera_pos_*`, character-local):
+                    // support hand / firing hand sight-line clearance (> 0 = visible), share of the
+                    // weapon visible, butt in the shoulder pocket (share of shoulder half-width), eye
+                    // beside the bore. Every 8th frame (~0.1-0.2 ms per call on the dense model).
+                    if n_frame % 8 == 0 {
+                        let c = &tele.counters;
+                        if let (Some(cx), Some(cy), Some(cz)) = (c.get("camera_pos_x"), c.get("camera_pos_y"), c.get("camera_pos_z")) {
+                            let cam = Quat::from_rotation_y(-k.body_yaw) * (Vec3::new(*cx as f32, *cy as f32, *cz as f32) - root);
+                            let v = co_motion::view::view(&pc.pose, &st.props, Some(sp), cam);
+                            tele.set("motion5.support_vis_cm", (v.support * 100.0) as f64);
+                            tele.set("motion5.firing_vis_cm", (v.firing * 100.0) as f64);
+                            tele.set("motion5.gun_vis_pct", (v.gun_vis * 100.0) as f64);
+                        }
+                        if g.long_gun() {
+                            let (lat, drop) = co_motion::view::butt_pocket(&pc.pose, sp);
+                            tele.set("motion5.butt_pocket", lat as f64);
+                            tele.set("motion5.butt_drop_cm", (drop * 100.0) as f64);
+                        }
+                        let (ex, _) = co_motion::view::eye_over_bore(&pc.pose, st.eye);
+                        tele.set("motion5.eye_bore_cm", (ex * 100.0) as f64);
+                    }
                 }
             }
             tele.set("motion2.top_speed_anim", st.params.top_run as f64);
