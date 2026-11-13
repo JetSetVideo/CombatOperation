@@ -1,0 +1,16 @@
+{
+  "duration": 17,
+  "shot_every": 0,
+  "shots_at": [0.6, 2.8, 4.6, 6.6, 8.8, 10.6, 12.4, 14.2, 16.2],
+  "keys": [
+    {"t": 0.0, "label": "J1 briefing dossier"},
+    {"t": 2.4, "label": "J2 over-the-shoulder, idle at start zone"},
+    {"t": 3.6, "move": [0, 1], "label": "J3 walking (gait, feet, weapon in hands)"},
+    {"t": 5.6, "move": [0, 1], "sprint": true, "label": "J4 sprinting (sprint FOV, loadout)"},
+    {"t": 7.4, "move": [0.3, 1], "sneak": true, "crouch": true, "label": "J5 crouched sneak (stealth meter, radar)"},
+    {"t": 8.2, "move": [0, 0], "crouch": false, "engage": 70, "label": "J6 aim + return fire at nearest visible bot (reticle, tracers, words)"},
+    {"t": 11.6, "engage": 70, "aim": true, "label": "J7 sustained fire (impacts, camera FX, panels on headshot)"},
+    {"t": 13.4, "look": [1.1, 0.05], "label": "J8 pan across the level (ink, tones, lighting)"},
+    {"t": 15.4, "look": [-0.4, 0.15], "label": "J9 look up toward heights / skyline"}
+  ]
+}

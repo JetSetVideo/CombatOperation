@@ -146,7 +146,10 @@ fn main() {
         update_mode: if bevy_default_pacing { "game(unfocused=reactive_low_power 16.7ms)".into() } else { "continuous".into() },
         app_nap_disabled,
         force_focus: !env_is("CO_FOCUS", "0"),
-        pipelined: !env_is("CO_PIPELINED", "0"),
+        // Gate A/B (12/12 clean rounds, artifacts/perf/gate_pacing.log): pipelining off gives the same
+        // frame time (p50 5.39 ms, p95 6.56 ms) and one frame less input lag, so it is the default.
+        // `CO_PIPELINED=1` turns it back on.
+        pipelined: env_is("CO_PIPELINED", "1"),
         frame_latency: std::env::var("CO_FRAME_LATENCY").ok().and_then(|v| v.parse().ok()).filter(|&n: &u32| n >= 1),
     };
     let frame_latency = pacing.frame_latency.and_then(std::num::NonZero::new);

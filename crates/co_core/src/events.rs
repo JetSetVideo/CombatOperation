@@ -19,7 +19,18 @@ pub enum GameEvent {
     /// The projectile went through and came out the other side.
     Penetration { projectile: u32, entry: Vec3, exit: Vec3, material: MaterialId, energy_left_j: f32 },
     Ricochet { projectile: u32, pos: Vec3, new_dir: Vec3 },
-    BodyHit { victim: EntityId, shooter: EntityId, part: BodyPart, pos: Vec3, dir: Vec3, damage: f32, energy_j: f32 },
+    BodyHit {
+        victim: EntityId,
+        shooter: EntityId,
+        part: BodyPart,
+        pos: Vec3,
+        dir: Vec3,
+        damage: f32,
+        energy_j: f32,
+        /// Tracked projectile id (BALLISTICS) when a bullet / pellet / fragment did it; None for blasts, fire, falls.
+        #[serde(default)]
+        projectile: Option<u32>,
+    },
     Killed { victim: EntityId, killer: EntityId, part: BodyPart },
     /// Anything audible. AI hearing and the visual onomatopoeia read this.
     Noise { pos: Vec3, loudness: f32, kind: NoiseKind, source: EntityId },
@@ -32,6 +43,8 @@ pub enum GameEvent {
     NearMiss { victim: EntityId, shooter: EntityId, distance: f32, pos: Vec3 },
     /// A bot reached an alarm interactive (AI lane). MISSIONS/HUD react.
     AlarmRaised { by: EntityId, pos: Vec3, interactive: u32 },
+    /// A smoke screen starts here (radius m, seconds). COMBAT emits; FX draws, AI sight treats it as opaque.
+    SmokeDeployed { pos: Vec3, radius: f32, seconds: f32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

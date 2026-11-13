@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Build the sealed jury inputs from the CURRENT binary, one game instance at a time.
+
+  python3 tools/jury/reel.py --round V1 [--maps 0-10] [--skip-features]
+
+Writes docs/jury/<round>/inputs/{full,sheets,features}/ + INDEX.md. Frame numbers come from
+the harness metrics.jsonl of the same run (never typed by hand).
+"""
+import argparse, json, os, shutil, subprocess, sys, time
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+BIN = os.path.join(ROOT, "target", "debug", "combat_operation")
+
+# (feature name, scenario, extra args, env, max frames kept)
+FEATURES = [
+    ("thermal", "render_thermal", [], {}, 2),
+    ("flash_night", "render_flash", ["--night"], {"CO_RENDER_TEST_FLASH": "1"}, 3),
+    ("night", "render_night", ["--night"], {}, 2),
+    ("headshot_panels", "fxhud2_clutter", [], {"CO_FXHUD_TEST_PANELS": "6"}, 3),
+    ("hands_weapons", "gear_weapons", [], {}, 4),
+    ("grip_front", "motion2_grip", [], {}, 3),
+    ("body_lineup", "body_lineup", ["--no-hud"], {}, 2),
+    ("settings_screen", "input_settings", [], {"CO_INPUT_TEST": "open_settings,azerty"}, 3),
+    ("mission_intro_m1", "camera_intro", ["--mission", "1"], {"CO_CAMERA_INTRO": "1"}, 3),
+    ("smoke", "fxhud2_smoke", [], {}, 2),
+]
+
+
+def others_running():
+    r = subprocess.run(["pgrep", "-x", "combat_operation"], capture_output=True, text=True)
+    return [p for p in r.stdout.split() if p]
+
+
+def run(scenario, out, extra, env):
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    while others_running():
+        print("[reel] waiting for another game instance to exit...", flush=True)
+        time.sleep(10)
+    e = dict(os.environ)
+    e.update(env)
+    t0 = time.time()
+    p = subprocess.run([BIN, "--scenario", scenario, "--shots", out] + extra, env=e, capture_output=True, text=True)
+    print(f"[reel] {scenario} {' '.join(extra)} exit={p.returncode} {time.time()-t0:.0f}s", flush=True)
+    lines = []
+    mp = os.path.join(out, "metrics.jsonl")
+    if os.path.exists(mp):
+        for l in open(mp):
+            try:
+                lines.append(json.loads(l))
+            except Exception:
+                pass
+    summ = {}
+    sp = os.path.join(out, "summary.json")
+    if os.path.exists(sp):
+        summ = json.load(open(sp))
+    return lines, summ
+
+
+def fmt(m):
+    p = m.get("player") or {}
+    w = m.get("window") or {}
+    lv = m.get("level") or {}
+    c = m.get("counters") or {}
+    bits = [
+        f"t={m.get('t', 0):.1f}s",
+        f"frame p50 {w.get('ms_p50', 0):.1f} ms / p95 {w.get('ms_p95', 0):.1f} ms" if w else "frame n/a",
+        f"{p.get('gait')}/{p.get('stance')}",
+        f"weapon {p.get('weapon')}",
+        f"spread {p.get('spread_deg') or 0:.2f}°",
+        f"hp {p.get('hp') or 0:.0f}",
+        f"bots alive {m.get('bots_alive')}",
+        f"shots fired {int(c.get('projectiles_fired', 0))}, body hits {int(c.get('body_hits', 0))}",
+    ]
+    if lv:
+        bits.insert(0, f"{lv.get('name')} {lv.get('year')}{' night' if lv.get('night') else ''}")
+    return " · ".join(bits)
+
+
+def sips(src, dst, width):
+    subprocess.run(["sips", "-Z", str(width), src, "--out", dst], capture_output=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--round", default="V1")
+    ap.add_argument("--maps", default="0-10")
+    ap.add_argument("--skip-features", action="store_true")
+    a = ap.parse_args()
+    base = os.path.join(ROOT, "docs", "jury", a.round, "inputs")
+    for d in ("full", "sheets", "features"):
+        os.makedirs(os.path.join(base, d), exist_ok=True)
+    lo, hi = (int(x) for x in a.maps.split("-"))
+    index = ["# INDEX — what each frame shows (labels from the scenario) + measured numbers (harness metrics)\n"]
+    index.append("Frames J1..J9 per level: J1 briefing · J2 idle over-shoulder · J3 walk · J4 sprint · J5 crouched sneak · "
+                 "J6 aim+return fire · J7 sustained fire · J8 pan · J9 look up.\n")
+    for m in range(lo, hi + 1):
+        out = os.path.join(ROOT, "artifacts", "shots", f"jury{a.round}", f"m{m}")
+        lines, summ = run("jury_reel", out, ["--mission", str(m)], {})
+        index.append(f"\n## M{m}  (run summary: {json.dumps((summ or {}).get('frame_time', {}))[:200]})\n")
+        smalls = []
+        for k, l in enumerate(lines, start=1):
+            png = os.path.join(out, l.get("png", ""))
+            if not os.path.exists(png):
+                index.append(f"- J{k}: MISSING PNG ({l.get('png')})\n")
+                continue
+            dst = os.path.join(base, "full", f"M{m}_J{k}.png")
+            shutil.copy(png, dst)
+            sm = os.path.join(out, f"_s{k}.png")
+            sips(png, sm, 800)
+            smalls.append(sm)
+            index.append(f"- M{m}_J{k} — {l.get('label')} — {fmt(l)}\n")
+        if smalls:
+            subprocess.run([sys.executable, os.path.join(ROOT, "tools", "qa", "sheet.py"), os.path.join(base, "sheets", f"M{m}.png"),
+                            *smalls, "--cols", "3", "--width", "800", "--title", f"M{m}"], capture_output=True)
+    if not a.skip_features:
+        index.append("\n## Features\n")
+        for name, scen, extra, env, keep in FEATURES:
+            out = os.path.join(ROOT, "artifacts", "shots", f"jury{a.round}", f"f_{name}")
+            lines, _ = run(scen, out, extra, env)
+            have = [l for l in lines if os.path.exists(os.path.join(out, l.get("png", "")))]
+            if not have:
+                index.append(f"- {name}: NO FRAMES\n")
+                continue
+            step = max(1, len(have) // keep)
+            for i, l in enumerate(have[::step][:keep], start=1):
+                dst = os.path.join(base, "features", f"{name}_{i}.png")
+                shutil.copy(os.path.join(out, l["png"]), dst)
+                index.append(f"- features/{name}_{i}.png — {l.get('label')} — {fmt(l)}\n")
+    with open(os.path.join(base, "INDEX.md"), "w") as f:
+        f.writelines(index)
+    print("[reel] wrote", base)
+
+
+if __name__ == "__main__":
+    main()

@@ -80,7 +80,9 @@ pub fn build() -> Kit {
     k.wall(hx0 + 0.1, hz0 + 0.2, hx0 + 0.1, hz1 - 0.2, hy, 2.4, 0.2, Wood, wcol, &[]);
     k.wall(hx1 - 0.1, hz0 + 0.2, hx1 - 0.1, hz1 - 0.2, hy, 2.4, 0.2, Wood, wcol, &[window(2.8, 1.2)]);
     k.slab(hx0 - 0.5, hz0 - 0.5, hx1 + 0.5, hz1 + 0.5, hy + 2.7, 0.3, Fabric, "thatch");
-    k.ladder(v(-46.0, 0.0, hz1 + 6.0 * 0.4), Dir::N, hy);
+    // 5 steps x 0.4 m run (rise 2.4 / 0.5 max) end flush with the floor slab edge at hz1
+    // (was 6 x 0.4: a 0.4 m gap the agent fell through, CAMPAIGN r10m7).
+    k.ladder(v(-46.0, 0.0, hz1 + 5.0 * 0.4), Dir::N, hy);
 
     // --- fuel depot + generator, sandbags, watchtowers
     k.cbx(v(40.0, 0.0, -20.0), v(46.0, 4.0, -14.0), Steel, [0.25, 0.35, 0.22], "fuel tank");

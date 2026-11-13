@@ -417,7 +417,7 @@ fn blast_actors(pos: Vec3, energy_j: f32, radius: f32, solids: &WorldSolids, act
         if d < lethal {
             let k = (1.0 - d / lethal).powi(2);
             let dmg = 160.0 * k * (energy_j / 1.6e6).sqrt();
-            bus.emit(GameEvent::BodyHit { victim: a.id, shooter: SELF_SOURCE, part: BodyPart::Abdomen, pos: chest, dir, damage: dmg, energy_j: energy_j * 0.002 * k });
+            bus.emit(GameEvent::BodyHit { victim: a.id, shooter: SELF_SOURCE, part: BodyPart::Abdomen, pos: chest, dir, damage: dmg, energy_j: energy_j * 0.002 * k, projectile: None });
         } else {
             bus.emit(GameEvent::NearMiss { victim: a.id, shooter: SELF_SOURCE, distance: d - lethal, pos });
         }

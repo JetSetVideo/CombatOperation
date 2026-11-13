@@ -249,7 +249,12 @@ fn move_player(
             k.grounded = false;
         }
     }
-    k.velocity.y += co_core::GRAVITY.y * dt;
+    // C7: no gravity while standing on the ground. On slow frames (0.1-0.3 s) gravity
+    // dipped the feet 0.1-0.9 m below the step top before `collide`, so 0.5 m steps and
+    // 1.2 m platforms turned into walls. Walking off a ledge clears `grounded` below.
+    if !k.grounded {
+        k.velocity.y += co_core::GRAVITY.y * dt;
+    }
     let height = match k.stance {
         Stance::Stand => HEIGHT,
         Stance::Crouch => 1.2,

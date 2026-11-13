@@ -111,6 +111,10 @@ pub struct Key {
     pub thermal: bool,
     #[serde(default)]
     pub aim_at: Option<String>,
+    /// Return fire: aim at the nearest live bot whose head the camera can see within this range (m),
+    /// hold aim, fire while the aim error is under 1.5 degrees. Ignored while `aim_at` is set.
+    #[serde(default)]
+    pub engage: Option<f32>,
     /// Scripted camera: {"pos":[x,y,z], "look_at":[x,y,z], "fov": 60}. Holds until a key without it.
     #[serde(default)]
     pub cam: Option<CamKey>,
@@ -193,6 +197,8 @@ pub struct HarnessState {
     pub wait_spent: f32,
     pub god_saves: u32,
     pub waiting_now: bool,
+    /// `engage` key: fire was pressed last frame (re-press edge for semi-auto).
+    pub engage_fired: bool,
     /// PERF: other game instances + GPU utilisation when the harness started (see `contention_probe`).
     pub contention_start: serde_json::Value,
     /// PERF: wall time spent in each CoSet (stamps between the chained sets), µs per frame.
@@ -261,6 +267,7 @@ impl Plugin for HarnessPlugin {
             wait_spent: 0.0,
             god_saves: 0,
             waiting_now: false,
+            engage_fired: false,
             contention_start: contention_probe(),
             set_last: None,
             set_us: BTreeMap::new(),
@@ -339,6 +346,7 @@ fn script_intent(
     player: Query<(&AimState, &GlobalTransform), With<Player>>,
     cam: Query<&GlobalTransform, With<MainCamera>>,
     bots: Query<(&HitboxSet, &Health, &GlobalTransform), With<Bot>>,
+    solids: Res<WorldSolids>,
 ) {
     let dt = time.delta_secs();
     let real_dt = real.delta_secs();
@@ -422,10 +430,51 @@ fn script_intent(
             }
         }
     }
+    if let (Some(range), None) = (k.engage, &k.aim_at) {
+        if let (Ok((aim, _)), Ok(ctf)) = (player.single(), cam.single()) {
+            let eye = ctf.translation();
+            let mut best: Option<(f32, Vec3)> = None;
+            for (hb, hp, _) in &bots {
+                if !hp.alive {
+                    continue;
+                }
+                let Some((_, c)) = hb.parts.iter().find(|(bp, _)| *bp == co_core::BodyPart::Head) else { continue };
+                let head = (c.a + c.b) * 0.5;
+                let d = head.distance(eye);
+                if d > range || best.is_some_and(|(bd, _)| d >= bd) {
+                    continue;
+                }
+                let ray = co_core::Ray::new(eye, head - eye);
+                let blocked = solids.raycast(&ray, d - 0.2).is_some_and(|(i, _)| solids.solids[i].material.props().transparency < 0.5);
+                if !blocked {
+                    best = Some((d, head));
+                }
+            }
+            if let Some((_, p)) = best {
+                let dir = (p - eye).normalize_or_zero();
+                let want_yaw = (-dir.x).atan2(-dir.z);
+                let want_pitch = dir.y.clamp(-1.0, 1.0).asin();
+                let (ey, ep) = (wrap_pi(want_yaw - aim.yaw), want_pitch - aim.pitch);
+                let rate = (12.0 * dt).min(1.0);
+                it.look_delta.x = -ey * rate;
+                it.look_delta.y = ep * rate;
+                it.aim_held = true;
+                let on_target = ey.hypot(ep).to_degrees() < 1.5;
+                it.fire_pressed = on_target && !h.engage_fired;
+                it.fire_held = on_target;
+                // Re-press every other frame so semi-auto weapons keep firing (cooldown limits the rate).
+                h.engage_fired = it.fire_pressed;
+            } else {
+                h.engage_fired = false;
+            }
+        }
+    }
     if let (Some(g), Ok((aim, ptf))) = (k.goto, player.single()) {
         let to = Vec3::from(g) - ptf.translation();
         let flat = Vec2::new(to.x, to.z);
-        if flat.length() > 0.5 {
+        // C5: arrival also needs the right floor (stacked stair flights share xz).
+        let reached = flat.length() <= 0.5 && to.y.abs() <= 1.2;
+        if !reached {
             if k.wait && h.frame > 30 {
                 if h.wait_key != ki {
                     h.wait_key = ki;

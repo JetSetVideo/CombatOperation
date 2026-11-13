@@ -153,8 +153,9 @@ pub enum Gait {
     Landing,
 }
 
-/// Writer: MOTION (player: everything; bots: balance/foot_contact) and AI (bots'
-/// velocity/gait/body_yaw/stance/grounded + Transform).
+/// Writer: MOTION (player: everything; bots: balance/foot_contact), AI (bots'
+/// velocity/gait/body_yaw/stance/grounded + Transform), NET (remote players' Transform,
+/// Kinematics, AimState, Health; the local player's position on a joining client).
 #[derive(Component, Clone, Debug, Default)]
 pub struct Kinematics {
     pub velocity: Vec3,
@@ -173,7 +174,8 @@ pub struct Kinematics {
     pub balance: f32,
 }
 
-/// Writer: COMBAT lane. Read by camera, HUD, ballistics.
+/// Writers: MOTION (yaw/pitch/shoulder = look), COMBAT (ads/spread/sway/target_point/recoil),
+/// CAMERA (cam_shoulder), NET (remote players). Read by camera, HUD, ballistics.
 #[derive(Component, Clone, Debug)]
 pub struct AimState {
     pub yaw: f32,
@@ -187,11 +189,14 @@ pub struct AimState {
     pub target_point: Vec3,
     /// Over-shoulder side: +1 right, -1 left.
     pub shoulder: f32,
+    /// The camera's EFFECTIVE shoulder after its auto-swap (smoothed -1..1). Writer: CAMERA.
+    /// GEAR/MOTION may move the weapon hand with it.
+    pub cam_shoulder: f32,
 }
 
 impl Default for AimState {
     fn default() -> Self {
-        Self { yaw: 0.0, pitch: 0.0, ads: 0.0, spread_deg: 2.0, sway_deg: Vec2::ZERO, target_point: Vec3::ZERO, shoulder: 1.0 }
+        Self { yaw: 0.0, pitch: 0.0, ads: 0.0, spread_deg: 2.0, sway_deg: Vec2::ZERO, target_point: Vec3::ZERO, shoulder: 1.0, cam_shoulder: 1.0 }
     }
 }
 
@@ -233,7 +238,8 @@ pub struct HitboxSet {
     pub parts: Vec<(BodyPart, Capsule)>,
 }
 
-/// How detectable an actor is right now. Writer: MOTION lane (+ light level from RENDER).
+/// How detectable an actor is right now. Writers: MOTION (visibility, noise), AI (light_level
+/// for player and bots, from WorldLights).
 #[derive(Component, Clone, Debug, Default)]
 pub struct StealthSignature {
     /// 0..1 how visible (silhouette, light, motion).
@@ -345,11 +351,14 @@ pub struct CameraFx {
     pub fov_kick: f32,
     /// 0..1 colour drain under sustained fire (COMBAT writes, RENDER reads). 0.8 * s^1.5, see co_combat::mind.
     pub desaturation: f32,
+    /// 0..1 cinematic camera active (mission intro fly-over, death orbit, kill-cam beat).
+    /// Writer: CAMERA. Readers: FXHUD (fade the HUD out), RENDER (optional letterbox/grade).
+    pub cinematic: f32,
 }
 
 impl Default for CameraFx {
     fn default() -> Self {
-        Self { trauma: 0.0, suppression: 0.0, flash: 0.0, eye_adaptation: 0.0, eye_target: 0.0, thermal: false, night_vision: false, fov_kick: 0.0, desaturation: 0.0 }
+        Self { trauma: 0.0, suppression: 0.0, flash: 0.0, eye_adaptation: 0.0, eye_target: 0.0, thermal: false, night_vision: false, fov_kick: 0.0, desaturation: 0.0, cinematic: 0.0 }
     }
 }
 
@@ -376,8 +385,9 @@ impl Default for LevelInfo {
 #[derive(Component)]
 pub struct MainCamera;
 
-/// What an actor holds right now. Writer: GEAR (from LoadoutView for the player,
-/// from the bot's weapon for bots), in `CoSet::Movement`. Readers: MOTION (two-hand
+/// What an actor holds right now. Writer: GEAR (from LoadoutView for the player; `name` is
+/// seeded at spawn by AI for bots and by NET for remote players). `muzzle_world` is written in
+/// `CoSet::Rig`, the rest in `CoSet::Movement`. Readers: MOTION (two-hand
 /// arm IK along the aim), BODY rig, CAMERA (muzzle framing), FXHUD (muzzle point).
 #[derive(Component, Clone, Debug, Default)]
 pub struct WeaponGrip {
@@ -472,6 +482,43 @@ pub struct MissionStatus {
     pub finished: bool,
     /// Briefing screen is up (sim paused for the player).
     pub briefing_open: bool,
+}
+
+/// Front-end screens over the simulation. Writers: CAMPAIGN (`pause_open`, `settings_requested`),
+/// INPUT (`settings_open`, clears `settings_requested` when it opens). Readers: everyone (HUD hides, input gates).
+/// The simulation (`Time<Virtual>`) is paused by CAMPAIGN while any of briefing / debrief / pause / settings is up.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct UiFlow {
+    pub pause_open: bool,
+    pub settings_requested: bool,
+    pub settings_open: bool,
+}
+
+/// Player settings other lanes may read (settings.json via the INPUT settings screen).
+/// Writer: INPUT (input.rs, on change). Readers: CAMERA, FXHUD, RENDER, PERF.
+#[derive(Resource, Clone, Debug)]
+pub struct SettingsView {
+    pub fov_deg: f32,
+    /// 0..1 multiplier on camera shake / trauma.
+    pub camera_shake: f32,
+    pub hud_scale: f32,
+    pub comic_panels: bool,
+    pub onomatopoeia: bool,
+    pub ink_outlines: bool,
+    pub fullscreen: bool,
+    pub vsync: bool,
+    /// Placeholder, always false unless the player enables it.
+    pub aim_assist: bool,
+    /// true = AZERTY labels (keys are physical; this only matters for on-screen prompts).
+    pub azerty: bool,
+    /// Last device used: true = gamepad (HUD prompts switch glyphs).
+    pub pad_active: bool,
+}
+
+impl Default for SettingsView {
+    fn default() -> Self {
+        Self { fov_deg: 70.0, camera_shake: 1.0, hud_scale: 1.0, comic_panels: true, onomatopoeia: true, ink_outlines: true, fullscreen: false, vsync: false, aim_assist: false, azerty: false, pad_active: false }
+    }
 }
 
 /// Read-only view of every tracked projectile this frame. Writer: BALLISTICS.
@@ -579,6 +626,8 @@ impl Plugin for StatePlugin {
             .init_resource::<HitboxHistoryRes>()
             .init_resource::<CameraOverride>()
             .init_resource::<MissionStatus>()
+            .init_resource::<UiFlow>()
+            .init_resource::<SettingsView>()
             .configure_sets(
                 Update,
                 (

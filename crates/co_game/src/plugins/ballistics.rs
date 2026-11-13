@@ -439,7 +439,7 @@ fn step_projectiles(
                     tel.add("ricochets", 1.0);
                 }
                 BallisticEvent::BodyHit { victim, part, pos, dir, damage, energy_j, armour_stopped, .. } => {
-                    out.write(SimEvent(GameEvent::BodyHit { victim, shooter: p.shooter, part, pos, dir, damage, energy_j }));
+                    out.write(SimEvent(GameEvent::BodyHit { victim, shooter: p.shooter, part, pos, dir, damage, energy_j, projectile: Some(p.id) }));
                     tel.add("body_hits", 1.0);
                     tel.add(&format!("body_hits_{}", format!("{:?}", part.region()).to_lowercase()), 1.0);
                     if armour_stopped {

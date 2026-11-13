@@ -193,6 +193,7 @@ fn weapons(
     mut q: Query<(&Actor, &mut Weapons, &mut LoadoutView, &mut AimState, &Kinematics, &Stress, &CombatBody), With<Player>>,
     mut events: EventWriter<SimEvent>,
     mut tel: ResMut<Telemetry>,
+    mut queued: Local<Option<usize>>,
 ) {
     let _span = Span::start();
     let dt = time.delta_secs();
@@ -203,10 +204,21 @@ fn weapons(
     }
     // --- switching: holster(from) + stow(from, long guns) + draw(to); both directions count.
     let active = w.loadout.active;
-    let req = intent
+    let mut req = intent
         .weapon_slot
         .map(|s| s as usize)
         .or_else(|| (intent.weapon_cycle != 0).then(|| (active as i32 + intent.weapon_cycle as i32).rem_euclid(n as i32) as usize));
+    // BUG-001: a request made during a switch is queued (latest wins) and starts when it ends.
+    if w.pending.is_some() {
+        if let Some(r) = req.filter(|&r| r < n) {
+            *queued = Some(r);
+        }
+        req = None;
+    } else if req.is_none() {
+        req = queued.take();
+    } else {
+        *queued = None;
+    }
     if let Some(next) = req {
         if next < n && next != active && w.pending.is_none() {
             let secs = cc::switch_time(&w.loadout.slots[active], &w.loadout.slots[next]);
@@ -472,7 +484,7 @@ fn throws(
                     }
                     if d < 7.0 {
                         let dmg = 120.0 * (1.0 - d / 7.0).powi(2);
-                        events.write(SimEvent(GameEvent::BodyHit { victim: a.id, shooter: t.owner, part: BodyPart::Abdomen, pos: chest, dir, damage: dmg, energy_j: dmg * 10.0 }));
+                        events.write(SimEvent(GameEvent::BodyHit { victim: a.id, shooter: t.owner, part: BodyPart::Abdomen, pos: chest, dir, damage: dmg, energy_j: dmg * 10.0, projectile: None }));
                     } else {
                         events.write(SimEvent(GameEvent::NearMiss { victim: a.id, shooter: t.owner, distance: d - 7.0, pos: t.pos }));
                     }
@@ -486,6 +498,7 @@ fn throws(
             }
             Throwable::Smoke => {
                 events.write(SimEvent(GameEvent::Noise { pos: t.pos, loudness: 0.3, kind: NoiseKind::Impact, source: t.owner }));
+                events.write(SimEvent(GameEvent::SmokeDeployed { pos: t.pos, radius: 3.0, seconds: 8.0 }));
                 tadd(&mut tel, "smoke_deployed", 1.0);
             }
         }
@@ -523,7 +536,7 @@ fn self_test(time: Res<Time>, mut st: ResMut<SelfTest>, player: Query<(&Actor, &
     ];
     while st.next < HITS.len() && t >= HITS[st.next].0 {
         let (_, part, dmg) = HITS[st.next];
-        events.write(SimEvent(GameEvent::BodyHit { victim: me, shooter: EntityId(0), part, pos, dir: Vec3::NEG_Z, damage: dmg, energy_j: dmg * 10.0 }));
+        events.write(SimEvent(GameEvent::BodyHit { victim: me, shooter: EntityId(0), part, pos, dir: Vec3::NEG_Z, damage: dmg, energy_j: dmg * 10.0, projectile: None }));
         st.next += 1;
     }
     tset(&mut tel, "selftest_t", t as f64);
@@ -557,8 +570,14 @@ fn apply_damage(
                         drive.0.hit(damage);
                         tadd(&mut tel, "player_hits_taken", 1.0);
                     }
-                    tadd(&mut tel, "body_hits", 1.0);
-                    tel.add(&format!("hit_{part:?}"), 1.0);
+                    // BUG-003: BALLISTICS owns `body_hits` (bullets only); this counts every applied hit
+                    // (bullets, blasts, self-test) and splits parts by victim.
+                    tadd(&mut tel, "body_hits_applied", 1.0);
+                    if is_player {
+                        tel.add(&format!("hit_taken_{part:?}"), 1.0);
+                    } else {
+                        tel.add(&format!("hit_{part:?}"), 1.0);
+                    }
                     if ev == VitalEvent::Died {
                         tadd(&mut tel, "kills", 1.0);
                         bus.emit(GameEvent::Killed { victim, killer: shooter, part });
