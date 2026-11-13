@@ -1,0 +1,12 @@
+{
+  "duration": 13.0,
+  "mission": 0,
+  "god": true,
+  "shot_every": 0.35,
+  "keys": [
+    {"t": 0.0, "label": "idle at the range"},
+    {"t": 1.0, "slot": 2, "aim_at": "nearest_bot_head", "aim": true, "label": "aim at the nearest bot"},
+    {"t": 2.5, "slot": 2, "aim_at": "nearest_bot_head", "aim": true, "fire": true, "label": "fire: inked muzzle star, impacts"},
+    {"t": 4.5, "aim_at": "nearest_bot_head", "aim": true, "label": "hold aim (QA hook CO_FXHUD_TEST_PANELS opens the strip)"}
+  ]
+}

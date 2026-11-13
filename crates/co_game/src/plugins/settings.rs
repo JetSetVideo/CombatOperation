@@ -1,4 +1,5 @@
-//! INPUT lane (client side). Settings screen in the comic style (Bevy UI):
+//! FXHUD3 lane (wave 2; written by INPUT in wave 1b). Settings screen in the comic style
+//! (Bevy UI), lettered in the HUD's one hand-lettered family (Shantell Sans Informal):
 //! tabs CONTROLS / MOUSE & PAD / VIDEO, click-or-press rebinding with conflict moves,
 //! QWERTY/AZERTY label switch, reset, save to settings.json.
 //!
@@ -12,6 +13,9 @@
 //!
 //! Test hook (harness-independent): `CO_INPUT_TEST=open_settings|azerty|tour|help`, or a
 //! scenario named `input_*` (tour: drives the screen with injected key / virtual-pad input).
+//! Every string on the screen is player-facing (no units like deg/count, no paths, no env
+//! names): `screen_text_is_player_facing` checks them against `hud::dev_string`.
+//! Also the writer of `SettingsView` (on change) for CAMERA / RENDER / FXHUD.
 use super::input::{from_bevy_key, read_devices, InputConfig, InputRuntime, InputTest, INK, PAPER};
 use crate::state::*;
 use bevy::input::gamepad::{Gamepad, GamepadButton, GamepadConnection, GamepadConnectionEvent, GamepadInput};
@@ -28,6 +32,73 @@ const BLUE: Color = Color::srgb(0.15, 0.35, 0.65);
 const WHITE: Color = Color::srgb(1.0, 0.99, 0.95);
 const GREY: Color = Color::srgb(0.55, 0.53, 0.50);
 const PINK: Color = Color::srgb(1.0, 0.80, 0.76);
+/// The HUD's one lettering family (same files as hud.rs).
+const FONT_TEXT: &str = "fonts/ShantellSans-InformalBold.ttf";
+const FONT_HEAD: &str = "fonts/ShantellSans-InformalExtraBold.ttf";
+
+/// The player-facing line for the settings loader's note (the raw note names files,
+/// env hooks and run modes: never shown).
+pub fn load_message(note: &str) -> String {
+    let n = note.to_ascii_lowercase();
+    if n.contains("default") {
+        "DEFAULT SETTINGS".into()
+    } else if n.contains("fail") || n.contains("error") || n.contains("invalid") {
+        "YOUR SAVED SETTINGS COULD NOT BE READ - DEFAULTS IN USE".into()
+    } else {
+        "YOUR SETTINGS".into()
+    }
+}
+
+/// The player-facing layout hint (the detection source is internal).
+pub fn layout_hint(detected: Option<Layout>) -> String {
+    match detected {
+        Some(l) => format!("YOUR KEYBOARD LOOKS {}", l.name()),
+        None => "PRESS A LETTER KEY AND WE'LL GUESS YOUR KEYBOARD".into(),
+    }
+}
+
+/// `SettingsView` from the saved settings + the last device used.
+pub fn settings_view(s: &Settings, pad_active: bool) -> SettingsView {
+    SettingsView {
+        fov_deg: s.video.fov_deg,
+        camera_shake: s.video.camera_shake,
+        hud_scale: s.video.hud_scale,
+        comic_panels: s.video.comic_panels,
+        onomatopoeia: s.video.onomatopoeia,
+        ink_outlines: s.video.ink_outlines,
+        fullscreen: s.video.fullscreen,
+        vsync: s.video.vsync,
+        aim_assist: s.pad.aim_assist,
+        azerty: s.layout == Layout::Azerty,
+        pad_active,
+    }
+}
+
+fn same_view(a: &SettingsView, b: &SettingsView) -> bool {
+    a.fov_deg == b.fov_deg
+        && a.camera_shake == b.camera_shake
+        && a.hud_scale == b.hud_scale
+        && a.comic_panels == b.comic_panels
+        && a.onomatopoeia == b.onomatopoeia
+        && a.ink_outlines == b.ink_outlines
+        && a.fullscreen == b.fullscreen
+        && a.vsync == b.vsync
+        && a.aim_assist == b.aim_assist
+        && a.azerty == b.azerty
+        && a.pad_active == b.pad_active
+}
+
+/// Writer of `SettingsView` (wave 2): only when a value changed (readers can use
+/// `is_changed()`); telemetry `settings_view_writes`.
+fn publish_settings_view(cfg: Res<InputConfig>, rt: Res<InputRuntime>, mut view: ResMut<SettingsView>, mut tel: ResMut<Telemetry>, mut writes: Local<u32>) {
+    let want = settings_view(&cfg.settings, rt.builder.last_device == co_input::Device::Gamepad);
+    if !same_view(&view, &want) {
+        *view = want;
+        *writes += 1;
+    }
+    tel.set("settings_view_writes", *writes as f64);
+    tel.set("settings_fov", view.fov_deg as f64);
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -123,7 +194,7 @@ fn on_off(b: bool) -> String {
 
 pub fn v_text(s: &Settings, v: V) -> String {
     match v {
-        V::MouseSens => format!("x{:.2}  ({:.3} deg/count)", s.mouse.sensitivity, (co_input::MOUSE_BASE_RAD_PER_COUNT * s.mouse.sensitivity).to_degrees()),
+        V::MouseSens => format!("x{:.2}", s.mouse.sensitivity),
         V::MouseAds => format!("x{:.2}", s.mouse.ads_multiplier),
         V::MouseInvert => on_off(s.mouse.invert_y),
         V::CrouchMode => s.modes.crouch.name().into(),
@@ -131,7 +202,7 @@ pub fn v_text(s: &Settings, v: V) -> String {
         V::SprintMode => s.modes.sprint.name().into(),
         V::SneakMode => s.modes.sneak.name().into(),
         V::LayoutAuto => on_off(s.layout_auto),
-        V::PadLook => format!("{:.0} deg/s", s.pad.look_speed_deg),
+        V::PadLook => format!("{:.0}", s.pad.look_speed_deg),
         V::PadAds => format!("x{:.2}", s.pad.ads_multiplier),
         V::PadInvert => on_off(s.pad.invert_y),
         V::PadLookDz => format!("{:.0} %", s.pad.look_deadzone * 100.0),
@@ -143,7 +214,7 @@ pub fn v_text(s: &Settings, v: V) -> String {
         V::AimAssist => on_off(s.pad.aim_assist),
         V::Fullscreen => on_off(s.video.fullscreen),
         V::Vsync => on_off(s.video.vsync),
-        V::Fov => format!("{:.0} deg", s.video.fov_deg),
+        V::Fov => format!("{:.0}\u{b0}", s.video.fov_deg),
         V::Shake => format!("{:.0} %", s.video.camera_shake * 100.0),
         V::HudScale => format!("x{:.1}", s.video.hud_scale),
         V::Panels => on_off(s.video.comic_panels),
@@ -289,15 +360,16 @@ impl Plugin for SettingsPlugin {
         app.init_resource::<SettingsUi>()
             .add_systems(Startup, load_fonts)
             .add_systems(PreUpdate, tour_inject.after(InputSystem))
-            .add_systems(Update, (settings_input, rebuild_screen, style_items).chain().in_set(CoSet::Input).before(read_devices));
+            .add_systems(Update, (settings_input, rebuild_screen, style_items).chain().in_set(CoSet::Input).before(read_devices))
+            .add_systems(Update, publish_settings_view.in_set(CoSet::Input).after(read_devices));
     }
 }
 
 fn load_fonts(mut commands: Commands, assets: Res<AssetServer>, test: Res<InputTest>, mut ui: ResMut<SettingsUi>) {
     commands.insert_resource(UiFonts {
-        title: assets.load("fonts/Bangers-Regular.ttf"),
-        bold: assets.load("fonts/ComicNeue-Bold.ttf"),
-        body: assets.load("fonts/ComicNeue-Regular.ttf"),
+        title: assets.load(FONT_HEAD),
+        bold: assets.load(FONT_TEXT),
+        body: assets.load(FONT_TEXT),
     });
     if test.open_settings {
         ui.pending.push(Cmd::Open);
@@ -429,22 +501,23 @@ fn activate(id: ItemId, ui: &mut SettingsUi, cfg: &mut InputConfig) -> bool {
 
 fn save(ui: &mut SettingsUi, cfg: &InputConfig) {
     let Some(p) = &cfg.path else {
-        ui.message = "NOT SAVED: NO SETTINGS PATH".into();
+        ui.message = "COULD NOT SAVE YOUR SETTINGS".into();
         return;
     };
     match cfg.settings.save(p) {
         Ok(()) => {
             ui.dirty = false;
-            ui.message = format!("SAVED TO {}", p.display()).to_uppercase();
+            ui.message = "SAVED!".into();
             info!("[input] settings saved to {}", p.display());
         }
         Err(e) => {
-            ui.message = format!("SAVE FAILED: {e}").to_uppercase();
+            warn!("[settings] save failed: {e}");
+            ui.message = "COULD NOT SAVE YOUR SETTINGS".into();
             // Fallback next to the binary.
             if let Some(alt) = co_input::settings_paths().last() {
                 if alt != p && cfg.settings.save(alt).is_ok() {
                     ui.dirty = false;
-                    ui.message = format!("SAVED TO {} (FALLBACK)", alt.display()).to_uppercase();
+                    ui.message = "SAVED!".into();
                 }
             }
         }
@@ -459,12 +532,15 @@ fn finish_capture(ui: &mut SettingsUi, cfg: &mut InputConfig, cap: Capture, b: B
             let mut m = format!("{} -> {}", b.label(layout, style), cap.action.label());
             if !moved.is_empty() {
                 let names: Vec<&str> = moved.iter().map(|(a, _)| a.label()).collect();
-                m.push_str(&format!("   (MOVED FROM {} - NOW UNBOUND THERE)", names.join(", ")));
+                m.push_str(&format!("   (TAKEN FROM {})", names.join(", ")));
             }
             ui.message = m;
             ui.dirty = true;
         }
-        Err(e) => ui.message = format!("REFUSED: {e}").to_uppercase(),
+        Err(e) => {
+            info!("[settings] rebind refused: {e}");
+            ui.message = "THAT CONTROL CAN'T GO THERE".into();
+        }
     }
     ui.capture = None;
     ui.rebuild = true;
@@ -496,7 +572,7 @@ fn settings_input(
         rt.ui_open = true;
         ui.rebuild = true;
         ui.capture = None;
-        ui.message = cfg.load_note.to_uppercase();
+        ui.message = load_message(&cfg.load_note);
         ui.items.clear();
         // Solo only: pausing virtual time on a host would freeze the server for everyone.
         let networked = args.host.is_some() || args.join.is_some();
@@ -535,7 +611,7 @@ fn settings_input(
         } else if keys.just_pressed(KeyCode::Delete) || keys.just_pressed(KeyCode::Backspace) {
             cfg.settings.bindings.clear(cap.action, cap.slot);
             ui.capture = None;
-            ui.message = format!("{} SLOT CLEARED", cap.action.label());
+            ui.message = format!("{} CLEARED", cap.action.label());
             ui.dirty = true;
             ui.rebuild = true;
         } else if !is_pad_slot {
@@ -950,17 +1026,14 @@ fn rebuild_screen(
                         Tab::MousePad => {
                             c.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(4.0), ..default() }).with_children(|cc| {
                                 value_rows(cc, &mut items, s, "MOUSE  &  HOLD / TOGGLE", &MOUSE_COL, 1.5, f);
-                                let hint = match &cfg.detected {
-                                    Some((l, src)) => format!("LAYOUT HINT: {} (from {src})", l.name()),
-                                    None => "LAYOUT HINT: none yet - press a letter key".to_string(),
-                                };
+                                let hint = layout_hint(cfg.detected.as_ref().map(|d| d.0));
                                 label(cc, hint, &f.body, 15.0, INK, Some(560.0));
-                                let pads = if rt.pads.is_empty() { "PADS: none connected (hot-plug any time)".to_string() } else { format!("PADS: {}", rt.pads.iter().map(|p| p.1.clone()).collect::<Vec<_>>().join(", ")) };
+                                let pads = if rt.pads.is_empty() { "NO PAD CONNECTED - PLUG ONE IN ANY TIME".to_string() } else { format!("PAD: {}", rt.pads.iter().map(|p| p.1.to_uppercase()).collect::<Vec<_>>().join(", ")) };
                                 label(cc, pads, &f.body, 15.0, INK, Some(560.0));
                             });
                             c.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(4.0), ..default() }).with_children(|cc| {
                                 value_rows(cc, &mut items, s, "GAMEPAD", &PAD_COL, 5.5, f);
-                                label(cc, "LOOK CURVE (dead zones included)", &f.body, 15.0, INK, None);
+                                label(cc, "HOW THE STICK RESPONDS", &f.body, 15.0, INK, None);
                                 cc.spawn(Node { flex_direction: FlexDirection::Row, align_items: AlignItems::FlexEnd, column_gap: Val::Px(3.0), height: Val::Px(62.0), ..default() }).with_children(|g| {
                                     for i in 0..32 {
                                         let m = i as f32 / 31.0;
@@ -973,7 +1046,7 @@ fn rebuild_screen(
                         Tab::Video => {
                             c.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(4.0), ..default() }).with_children(|cc| {
                                 value_rows(cc, &mut items, s, "VIDEO", &VIDEO_COL, 1.5, f);
-                                label(cc, "Placeholders: stored in settings.json; render / camera / HUD lanes read them in a later wave.", &f.body, 15.0, INK, Some(640.0));
+                                label(cc, "CHANGES APPLY AS SOON AS YOU MAKE THEM.", &f.body, 15.0, INK, Some(640.0));
                             });
                         }
                     });
@@ -984,14 +1057,14 @@ fn rebuild_screen(
                 panel.spawn(Node { flex_direction: FlexDirection::Row, justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() }).with_children(|ft| {
                     label(
                         ft,
-                        "MOUSE click  |  KEYS arrows, Enter, Tab = tabs, Del = clear, Esc = back  |  PAD D-pad, A select, B back, X clear, LB/RB tabs",
+                        "MOUSE: CLICK   \u{2022}   KEYS: ARROWS, ENTER, TAB = TABS, DEL = CLEAR, ESC = BACK   \u{2022}   PAD: D-PAD, A SELECT, B BACK, X CLEAR, LB/RB TABS",
                         &f.body,
                         14.0,
                         INK,
                         Some(900.0),
                     );
                     ft.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(10.0), ..default() }).with_children(|b| {
-                        button(b, &mut items, ItemId::Reset, "RESET DEFAULTS", (200.0, 40.0), (2.0, 50.0), &f.title, 24.0, Look::Normal);
+                        button(b, &mut items, ItemId::Reset, "RESET DEFAULTS", (250.0, 40.0), (2.0, 50.0), &f.title, 24.0, Look::Normal);
                         button(b, &mut items, ItemId::Save, "SAVE", (120.0, 40.0), (5.0, 50.0), &f.title, 24.0, Look::Normal);
                         button(b, &mut items, ItemId::Close, "CLOSE", (120.0, 40.0), (7.0, 50.0), &f.title, 24.0, Look::Normal);
                     });
@@ -1116,7 +1189,7 @@ fn tour_inject(
             Step::Ui(c) => ui.pending.push(c),
             Step::VirtualPad => {
                 let e = commands.spawn_empty().id();
-                conn.write(GamepadConnectionEvent::new(e, GamepadConnection::Connected { name: "CO virtual pad (tour)".into(), vendor_id: None, product_id: None }));
+                conn.write(GamepadConnectionEvent::new(e, GamepadConnection::Connected { name: "Virtual pad".into(), vendor_id: None, product_id: None }));
                 st.vpad = Some(e);
             }
             Step::Pad(b) => {
@@ -1155,3 +1228,58 @@ fn tour_inject(
 }
 
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plugins::hud::dev_string;
+
+    const ALL_V: [V; 26] = [
+        V::MouseSens, V::MouseAds, V::MouseInvert, V::CrouchMode, V::AimMode, V::SprintMode, V::SneakMode, V::LayoutAuto, V::PadLook, V::PadAds,
+        V::PadInvert, V::PadLookDz, V::PadMoveDz, V::PadOuter, V::PadCurve, V::PadExp, V::PadTrigger, V::AimAssist, V::Fullscreen, V::Vsync,
+        V::Fov, V::Shake, V::HudScale, V::Panels, V::Onomatopoeia, V::Ink,
+    ];
+
+    #[test]
+    fn screen_text_is_player_facing() {
+        // F7 closure: every label / value / message the screen can show passes the HUD's
+        // developer-string rule (no deg/count, CO_, slot, scripted run, file paths).
+        let mut s = Settings::default();
+        let mut texts: Vec<String> = Vec::new();
+        for _ in 0..3 {
+            for v in ALL_V {
+                texts.push(v_label(v).into());
+                texts.push(v_text(&s, v));
+                v_adjust(&mut s, v, 1);
+            }
+        }
+        for t in Tab::ALL {
+            texts.push(t.name().into());
+        }
+        for a in Action::ALL {
+            texts.push(a.label().into());
+        }
+        for note in ["defaults (scripted run)", "loaded /Users/x/settings.json", "parse error in settings.json: line 3", "defaults (no file)"] {
+            texts.push(load_message(note));
+        }
+        texts.push(layout_hint(Some(Layout::Azerty)));
+        texts.push(layout_hint(None));
+        for t in &texts {
+            assert_eq!(dev_string(t), None, "{t:?}");
+        }
+        assert!(!texts.iter().any(|t| t.contains("deg/count")));
+    }
+
+    #[test]
+    fn settings_view_mirrors_the_saved_settings() {
+        let mut s = Settings::default();
+        s.video.fov_deg = 82.0;
+        s.video.comic_panels = false;
+        s.layout = Layout::Azerty;
+        let v = settings_view(&s, true);
+        assert_eq!(v.fov_deg, 82.0);
+        assert!(!v.comic_panels && v.azerty && v.pad_active);
+        assert!(same_view(&v, &settings_view(&s, true)));
+        assert!(!same_view(&v, &settings_view(&s, false)));
+    }
+}

@@ -22,7 +22,7 @@
 use crate::state::*;
 use bevy::prelude::*;
 use co_body::gear::{self as cg, CarrySpot, DropBody, GunFamily, GunSpec, PartMat, Shape};
-use co_body::{pose_is_valid, rest_pose, Archetype, BodyDims, BodyFrame, Girth, Joint, Pose, Proportions};
+use co_body::{hitboxes_into, pose_is_valid, rest_pose, Archetype, BodyDims, BodyFrame, Girth, Joint, Pose, Proportions};
 use co_combat as cc;
 use std::collections::HashMap;
 
@@ -71,7 +71,16 @@ pub struct GearAssets {
     accent: Handle<StandardMaterial>,
     furn: [Handle<StandardMaterial>; 4],
     empty: Handle<Mesh>,
+    /// Sling strap: unit cube stretched per segment + webbing material.
+    strap_mesh: Handle<Mesh>,
+    strap_mat: Handle<StandardMaterial>,
 }
+
+/// Strap segments of the slung long gun (front swivel -> left shoulder -> across the chest -> right hip -> butt).
+pub const STRAP_SEGS: usize = 5;
+
+#[derive(Component)]
+pub struct StrapPiece;
 
 impl GearAssets {
     fn id(&self, id: &str) -> Option<usize> {
@@ -101,6 +110,12 @@ pub struct Gear {
     pub chest_depth: f32,
     pub belly_depth: f32,
     pub drop: Option<DropBody>,
+    pub props: Proportions,
+    /// Strap segment entities (player only; empty for bots).
+    pub strap: Vec<Entity>,
+    /// Loadout slots of the last / previous long gun held: the one shown on the back.
+    pub last_long: Option<usize>,
+    pub prev_long: Option<usize>,
 }
 
 #[derive(Component)]
@@ -188,7 +203,19 @@ fn init_gear_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mu
     }
     tel.set("gear_models", models.len() as f64);
     tel.set("gear_model_tris", tris as f64);
-    commands.insert_resource(GearAssets { models, by_id, by_name, names, metal, accent, furn: furn_mats, empty: meshes.add(Cuboid::new(0.001, 0.001, 0.001)) });
+    let strap_mat = flat(&mut mats, [0.30, 0.25, 0.15], 0.9);
+    commands.insert_resource(GearAssets {
+        models,
+        by_id,
+        by_name,
+        names,
+        metal,
+        accent,
+        furn: furn_mats,
+        empty: meshes.add(Cuboid::new(0.001, 0.001, 0.001)),
+        strap_mesh: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
+        strap_mat,
+    });
 }
 
 /// Mesh shown by child `i` of an item displaying `m` (None = child hidden).
@@ -312,6 +339,13 @@ fn attach_gear(
         let current = loadout[if is_player { 1.min(loadout.len() - 1) } else { 0 }];
         let hand = spawn_item(&mut commands, &a, current);
         let carried: Vec<Entity> = if is_player { loadout.iter().map(|&m| spawn_item(&mut commands, &a, m)).collect() } else { Vec::new() };
+        let strap: Vec<Entity> = if is_player {
+            (0..STRAP_SEGS)
+                .map(|_| commands.spawn((Name::new("GearStrap"), Mesh3d(a.strap_mesh.clone()), MeshMaterial3d(a.strap_mat.clone()), Transform::default(), Visibility::Hidden, StrapPiece)).id())
+                .collect()
+        } else {
+            Vec::new()
+        };
         if seeded.is_none() {
             commands.entity(e).insert(WeaponGrip::default());
         }
@@ -328,6 +362,10 @@ fn attach_gear(
                 chest_depth: 0.122 * s * g.torso,
                 belly_depth: 0.12 * s * g.torso,
                 drop: None,
+                props,
+                strap,
+                last_long: None,
+                prev_long: None,
             },
         ));
     }
@@ -381,6 +419,21 @@ fn to_world(frame: (Vec3, Quat), local: (Vec3, Quat)) -> (Vec3, Quat) {
     (frame.0 + frame.1 * local.0, (frame.1 * local.1).normalize())
 }
 
+/// Flat strap segment (unit cube) from `a` to `b`, `w` wide in the body surface (perpendicular to
+/// the strap and to `normal`), `t` thick.
+fn strap_tf(a: Vec3, b: Vec3, normal: Vec3, w: f32, t: f32) -> Transform {
+    let d = b - a;
+    let len = d.length();
+    let y = if len > 1e-6 { d / len } else { Vec3::Y };
+    let mut x = y.cross(normal);
+    if x.length_squared() < 1e-8 {
+        x = y.any_orthonormal_vector();
+    }
+    let x = x.normalize();
+    let z = x.cross(y);
+    Transform { translation: (a + b) * 0.5, rotation: Quat::from_mat3(&Mat3::from_cols(x, y, z)).normalize(), scale: Vec3::new(w, len + t, t) }
+}
+
 fn set_model(item: &mut GearItem, model: usize, a: &GearAssets, parts: &mut Query<(&mut Mesh3d, &mut Visibility), (With<GearMesh>, Without<GearItem>)>) {
     if item.model == model {
         return;
@@ -407,9 +460,11 @@ fn place_gear(
     mut actors: Query<(&Transform, &mut Gear, &mut WeaponGrip, Option<&PoseC>, Option<&AimState>, Option<&LoadoutView>, Option<&Health>, Has<Player>), Without<GearItem>>,
     mut items: Query<(&mut Transform, &mut GearItem, &mut Visibility), (Without<Gear>, Without<GearMesh>)>,
     mut parts: Query<(&mut Mesh3d, &mut Visibility), (With<GearMesh>, Without<GearItem>)>,
+    mut straps: Query<(&mut Transform, &mut Visibility), (With<StrapPiece>, Without<GearItem>, Without<Gear>, Without<GearMesh>)>,
     cost: Res<GearCost>,
     mut tel: ResMut<Telemetry>,
     mut test_drop: Local<Option<Option<f32>>>,
+    mut hb_buf: Local<Vec<(co_core::BodyPart, co_core::Capsule)>>,
 ) {
     let t0 = std::time::Instant::now();
     let Some(a) = assets else { return };
@@ -437,13 +492,18 @@ fn place_gear(
         let carry_world = |model: usize, spot: CarrySpot| -> (Vec3, Quat) {
             let spec = &a.models[model].spec;
             match spot {
-                CarrySpot::Back | CarrySpot::BackCross => to_world(chest, cg::carry_local(spec, spot, s, hip_half, chest_depth)),
+                CarrySpot::Back | CarrySpot::BackCross | CarrySpot::Stowed => to_world(chest, cg::carry_local(spec, spot, s, hip_half, chest_depth)),
                 _ => to_world(pelvis, cg::carry_local(spec, spot, s, hip_half, belly_depth)),
             }
         };
         let cur = gear.current;
         let spec = &a.models[cur].spec;
-        let cur_spot = gear.loadout.iter().position(|&x| x == cur).map(|i| gear.spots[i]).unwrap_or_else(|| cg::carry_spot(spec, 0));
+        let cur_slot = gear.loadout.iter().position(|&x| x == cur);
+        // A stowed long gun still travels to / from the back during its switch.
+        let cur_spot = match cur_slot.map(|i| gear.spots[i]).unwrap_or_else(|| cg::carry_spot(spec, 0)) {
+            CarrySpot::Stowed | CarrySpot::BackCross => CarrySpot::Back,
+            sp => sp,
+        };
 
         // 2. Held placement: grip in the right palm, bore along the aim.
         let wrist = wp.get(Joint::WristR);
@@ -466,13 +526,13 @@ fn place_gear(
         let hand_dir = (tip - wrist).normalize_or_zero();
         let from_motion = pose_c.is_some_and(|p| pose_is_valid(&p.pose) && !p.ragdoll);
         let (phase, prog) = lo.map(|l| (l.switch_phase, l.switch_progress)).unwrap_or((0, 0.0));
-        // Mid-switch MOTION2's right hand carries the gun to / from the sling or holster: follow its axis.
-        let dir = if from_motion && (phase != 0 || hand_dir.dot(aim_dir) > 0.5) && hand_dir != Vec3::ZERO { hand_dir } else { aim_dir };
+        // MOTION3-1: their hand axis IS the bore (low ready 26-35 deg down, sprint port-arms ~60 deg off the aim).
+        let dir = if from_motion && hand_dir != Vec3::ZERO { hand_dir } else { aim_dir };
         // The butt lands in the shoulder pocket by MOTION2's construction (their grip_targets).
         let held = cg::held_transform(spec, palm, dir, Vec3::Y, 0.0);
         // Transit control point outside the torso: over the right shoulder (slings), beside the hip (holster/belt).
         let via = match cur_spot {
-            CarrySpot::Back | CarrySpot::BackCross => wp.get(Joint::ShoulderR) + cf.right * (0.3 * s) + Vec3::Y * (0.22 * s),
+            CarrySpot::Back | CarrySpot::BackCross | CarrySpot::Stowed => wp.get(Joint::ShoulderR) + cf.right * (0.3 * s) + Vec3::Y * (0.22 * s),
             CarrySpot::HipR => pelvis.0 + pf.right * (hip_half + 0.2 * s) + pf.fwd * (0.12 * s) + Vec3::Y * (0.15 * s),
             CarrySpot::Belt => pelvis.0 - pf.right * (hip_half + 0.15 * s) + pf.fwd * (0.15 * s),
         };
@@ -541,9 +601,48 @@ fn place_gear(
             tel.set("gear_player_model", cur as f64);
         }
 
-        // 5. The other slots ride on the body (skip the one shown in the hand).
+        // 5. The other slots ride on the body (skip the one shown in the hand). At most ONE long gun
+        // on the back (F8): the last long gun held (or the previous one while a long gun is in the
+        // hands), pushed off the torso capsules by `sling_clear`, with a strap across the chest.
+        let n_slots = gear.carried.len().min(gear.spots.len());
+        let is_long = |sp: CarrySpot| matches!(sp, CarrySpot::Back | CarrySpot::BackCross | CarrySpot::Stowed);
+        if let Some(cs) = cur_slot.filter(|&i| i < n_slots && is_long(gear.spots[i])) {
+            if gear.last_long != Some(cs) {
+                gear.prev_long = gear.last_long;
+                gear.last_long = Some(cs);
+            }
+        }
+        let cur_long = cur_slot.is_some_and(|i| i < n_slots && is_long(gear.spots[i]));
+        let back_slot = if cur_long && phase == 1 {
+            // The held long gun is on its way to the back: nothing else there.
+            None
+        } else {
+            let pref = if cur_long { gear.prev_long } else { gear.last_long };
+            pref.filter(|&i| Some(i) != cur_slot).or_else(|| (0..n_slots).find(|&i| is_long(gear.spots[i]) && Some(i) != cur_slot))
+        };
+        let mut back_place: Option<(usize, (Vec3, Quat))> = None;
+        if let Some(bs) = back_slot.filter(|_| !gear.carried.is_empty()) {
+            let m = gear.loadout[bs];
+            let place = carry_world(m, CarrySpot::Back);
+            hitboxes_into(&wp, &gear.props, &mut hb_buf);
+            let mut caps = [co_core::Capsule::new(Vec3::ZERO, Vec3::ZERO, 0.0); 11];
+            let mut nc = 0;
+            for (bp, c) in hb_buf.iter() {
+                if nc < caps.len() && cg::SLING_TORSO.contains(bp) {
+                    caps[nc] = *c;
+                    nc += 1;
+                }
+            }
+            let (cleared, push) = cg::sling_clear(&a.models[m].spec, place, &caps[..nc], -cf.fwd, 0.01 * s);
+            if is_player {
+                tel.set("gear_sling_push_cm", (push * 100.0) as f64);
+                tel.set("gear_sling_clip_cm", (cg::sling_penetration(&a.models[m].spec, cleared, &caps[..nc], 0.0).max(0.0) * 100.0) as f64);
+            }
+            back_place = Some((bs, cleared));
+        }
         let mut skipped = false;
-        for i in 0..gear.carried.len() {
+        let mut n_back = 0u32;
+        for i in 0..n_slots {
             let m = gear.loadout[i];
             let Ok((mut t, _, mut vis)) = items.get_mut(gear.carried[i]) else { continue };
             if m == cur && !skipped {
@@ -551,11 +650,54 @@ fn place_gear(
                 *vis = Visibility::Hidden;
                 continue;
             }
-            let (p, r) = carry_world(m, gear.spots[i]);
+            let (p, r) = if is_long(gear.spots[i]) {
+                match back_place {
+                    Some((bs, pl)) if bs == i => pl,
+                    _ => {
+                        *vis = Visibility::Hidden;
+                        continue;
+                    }
+                }
+            } else {
+                carry_world(m, gear.spots[i])
+            };
+            if is_long(gear.spots[i]) {
+                n_back += 1;
+            }
             t.translation = p;
             t.rotation = r;
             *vis = Visibility::Inherited;
             n_items += 1;
+        }
+        // Strap: front swivel -> over the left shoulder -> across the chest -> right hip -> butt swivel.
+        if !gear.strap.is_empty() {
+            let shown = back_place.filter(|_| n_back > 0);
+            let pts = shown.map(|(bs, (o, r))| {
+                let (fs, rs) = cg::sling_swivels(&a.models[gear.loadout[bs]].spec);
+                let up = cf.up;
+                [
+                    o + r * fs,
+                    wp.get(Joint::ShoulderL) + up * (0.075 * s) - cf.fwd * (0.01 * s),
+                    chest.0 + up * (0.11 * s) - cf.right * (0.075 * s) + cf.fwd * (chest_depth + 0.012 * s),
+                    chest.0 - up * (0.03 * s) + cf.right * (0.05 * s) + cf.fwd * (chest_depth + 0.014 * s),
+                    pelvis.0 + pf.right * (hip_half + 0.012 * s) + pf.fwd * (0.02 * s) + Vec3::Y * (0.03 * s),
+                    o + r * rs,
+                ]
+            });
+            for (k, e) in gear.strap.iter().enumerate() {
+                let Ok((mut t, mut vis)) = straps.get_mut(*e) else { continue };
+                match pts {
+                    Some(p) => {
+                        *t = strap_tf(p[k], p[k + 1], cf.fwd, 0.034 * s, 0.006 * s);
+                        *vis = Visibility::Inherited;
+                    }
+                    None => *vis = Visibility::Hidden,
+                }
+            }
+            if is_player {
+                tel.set("gear_slung", n_back as f64);
+                tel.set("gear_strap_segs", if pts.is_some() { STRAP_SEGS as f64 } else { 0.0 });
+            }
         }
     }
     let us = cost.us + t0.elapsed().as_secs_f64() * 1e6;

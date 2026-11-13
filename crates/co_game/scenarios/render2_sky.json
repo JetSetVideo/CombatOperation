@@ -1,0 +1,8 @@
+{
+  "duration": 6,
+  "shot_every": 0,
+  "shots_at": [3.0, 5.0],
+  "keys": [
+    {"t": 0.0, "cam": {"pos": [0.0, 3.0, 0.0], "look_at": [9.0, 27.0, -60.0], "fov": 60}, "label": "R2 sky north: moon disc, round stars, falling snow (M1)"}
+  ]
+}

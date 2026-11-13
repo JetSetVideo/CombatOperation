@@ -1,0 +1,26 @@
+{
+ "duration": 16,
+ "mission": 10,
+ "god": true,
+ "shot_every": 100,
+ "shots_at": [
+  2.0,
+  5.0,
+  8.0,
+  10.5,
+  13.0,
+  15.5
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "aim_at": "point:0.5,1.4,62.0",
+   "label": "stand at the medina spawn looking down the lane through the cloud spot at the guard (CO_AI_PASSIVE=1 CO_AI_TEST_SMOKE=1,0.5,66.5 -> cloud r 3 m t 1..9; control: no CO_AI_TEST_SMOKE)"
+  },
+  {
+   "t": 9.2,
+   "aim_at": "point:0.5,1.4,62.0",
+   "label": "cloud gone: the guard can see the player again"
+  }
+ ]
+}

@@ -19,6 +19,11 @@ const REST_SPEED: f32 = 0.06;
 const REST_TIME: f32 = 0.6;
 const SLOW_SPEED: f32 = 0.25;
 const SLOW_TIME: f32 = 1.5;
+/// MOTION3: a body whose pelvis hangs more than this above the floor without lying on top of a
+/// box is "draped" over an edge (cover, trough, railing): it gets no static friction, a slide-off
+/// push away from the edge, and is never declared at rest, so it ends on the floor.
+pub const DRAPE_H: f32 = 0.4;
+const DRAPE_ACCEL: f32 = 8.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Link {
@@ -48,6 +53,8 @@ pub struct Ragdoll {
     pub rest_timer: f32,
     pub at_rest: bool,
     pub time: f32,
+    /// MOTION3: pelvis draped over an edge this substep (see `DRAPE_H`).
+    pub draped: bool,
     acc: f32,
 }
 
@@ -147,7 +154,7 @@ impl Ragdoll {
             radius[j.index()] = radius_of(j);
         }
         let prev = joints.map(|p| p - velocity * SUBSTEP);
-        Self { pos: *joints, prev, radius, inv_mass, links, mins, colliders: Vec::new(), rest_timer: 0.0, at_rest: false, time: 0.0, acc: 0.0 }
+        Self { pos: *joints, prev, radius, inv_mass, links, mins, colliders: Vec::new(), rest_timer: 0.0, at_rest: false, time: 0.0, draped: false, acc: 0.0 }
     }
 
     /// Velocity change `dv` (m/s) at world point `at`, falling off over 0.6 m. Wakes the body.
@@ -176,14 +183,48 @@ impl Ragdoll {
         }
     }
 
+    /// Pelvis draped over an edge: high above the floor and not lying on top of a collider.
+    /// Returns the horizontal push direction (away from the closest collider) when draped.
+    fn drape(&self, ground: &dyn Fn(f32, f32) -> f32) -> Option<Vec3> {
+        let pel = self.pos[Joint::Pelvis.index()];
+        if pel.y - ground(pel.x, pel.z) <= DRAPE_H {
+            return None;
+        }
+        let mut best: Option<(f32, Vec3)> = None;
+        for b in &self.colliders {
+            let inside_xz = pel.x >= b.min.x && pel.x <= b.max.x && pel.z >= b.min.z && pel.z <= b.max.z;
+            if inside_xz && pel.y >= b.max.y - 0.05 && pel.y - b.max.y <= DRAPE_H {
+                return None; // lying on top of the box: that is its floor
+            }
+            let c = pel.clamp(b.min, b.max);
+            let d = Vec3::new(pel.x - c.x, 0.0, pel.z - c.z);
+            let dist = d.length();
+            if best.is_none_or(|(bd, _)| dist < bd) {
+                let dir = if dist > 1e-4 { d / dist } else { Vec3::new(pel.x - b.center().x, 0.0, pel.z - b.center().z).normalize_or(Vec3::X) };
+                best = Some((dist, dir));
+            }
+        }
+        // Hanging with no collider near (e.g. on a floor edge between two heights): push nowhere,
+        // only drop static friction.
+        Some(best.filter(|(d, _)| *d < 0.6).map_or(Vec3::ZERO, |(_, dir)| dir))
+    }
+
     fn substep(&mut self, ground: &dyn Fn(f32, f32) -> f32) {
         let h = SUBSTEP;
         let g = co_core::GRAVITY * h * h;
+        let drape = self.drape(ground);
+        self.draped = drape.is_some();
         for i in 0..Joint::COUNT {
             let p = self.pos[i];
             let v = (p - self.prev[i]) * DAMP;
             self.prev[i] = p;
             self.pos[i] = p + v + g;
+        }
+        if let Some(dir) = drape {
+            use Joint::*;
+            for j in [Pelvis, HipL, HipR, SpineLower, SpineMid, KneeL, KneeR] {
+                self.pos[j.index()] += dir * (DRAPE_ACCEL * h * h);
+            }
         }
         for it in 0..ITERATIONS {
             for m in &self.mins {
@@ -230,7 +271,7 @@ impl Ragdoll {
         self.time += h;
         // Settled = everything nearly still for REST_TIME, or only contact micro-jitter
         // (< SLOW_SPEED, e.g. a head wedged against a box edge) for SLOW_TIME.
-        if vmax < SLOW_SPEED {
+        if vmax < SLOW_SPEED && !self.draped {
             self.rest_timer += h;
             if (vmax < REST_SPEED && self.rest_timer > REST_TIME) || self.rest_timer > SLOW_TIME {
                 self.at_rest = true;
@@ -269,7 +310,7 @@ impl Ragdoll {
                 // Inelastic contact (no normal velocity) + friction on the tangential motion.
                 self.prev[i].y = self.pos[i].y;
                 let mv = self.pos[i] - self.prev[i];
-                let f = if mv.x * mv.x + mv.z * mv.z < STATIC_SLIP * STATIC_SLIP { 1.0 } else { FRICTION };
+                let f = if !self.draped && mv.x * mv.x + mv.z * mv.z < STATIC_SLIP * STATIC_SLIP { 1.0 } else { FRICTION };
                 self.prev[i].x += mv.x * f;
                 self.prev[i].z += mv.z * f;
             }
@@ -293,7 +334,7 @@ impl Ragdoll {
                 let mv = self.pos[i] - self.prev[i];
                 let normal = mv.dot(n);
                 let tangential = mv - n * normal;
-                let f = if tangential.length_squared() < STATIC_SLIP * STATIC_SLIP { 1.0 } else { FRICTION };
+                let f = if !self.draped && tangential.length_squared() < STATIC_SLIP * STATIC_SLIP { 1.0 } else if self.draped { 0.2 } else { FRICTION };
                 self.prev[i] += n * normal + tangential * f;
             }
         }

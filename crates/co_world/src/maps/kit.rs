@@ -562,3 +562,527 @@ impl Kit {
         self.l.objectives.push(ObjectiveDef { id, kind, pos, radius: 2.0, label: format!("PLACEHOLDER {label}"), optional, score });
     }
 }
+
+// ------------------------------------------------------------ set dressing (SETS-A, wave 2)
+// Decorative helpers built on `PropDef` (no collision). Colours in sRGB like the rest of the kit.
+// SETS-B / SETS-C may use them; ask SETS-A on its board for new ones (existing signatures never change).
+
+/// Outward normal of a house side.
+pub fn side_normal(s: Side) -> Vec3 {
+    match s {
+        Side::N => v(0.0, 0.0, -1.0),
+        Side::S => v(0.0, 0.0, 1.0),
+        Side::W => v(-1.0, 0.0, 0.0),
+        Side::E => v(1.0, 0.0, 0.0),
+    }
+}
+
+/// Deterministic pseudo-random value in [0, 1) for scatter (no Rng state needed).
+pub fn jitter(i: u32) -> f32 {
+    let mut x = i.wrapping_mul(2_654_435_761).wrapping_add(0x9E37_79B9);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x2C1B_3C6D);
+    x ^= x >> 12;
+    (x % 10_000) as f32 / 10_000.0
+}
+
+/// One window opening of a `House` (same placement rules as `Kit::house`).
+#[derive(Clone, Copy, Debug)]
+pub struct WinSlot {
+    /// Centre of the opening on the wall's OUTER face.
+    pub c: Vec3,
+    pub side: Side,
+    pub w: f32,
+    pub h: f32,
+    pub floor: u32,
+}
+
+/// Window openings of a house, computed with the exact rules of `Kit::house` (door skip, widths, sill 0.9, top 2.2).
+pub fn house_windows(h: &House) -> Vec<WinSlot> {
+    let mut out = vec![];
+    if h.windows == 0 {
+        return out;
+    }
+    for f in 0..h.floors.min(6) {
+        let y = h.y0 + f as f32 * h.floor_h;
+        for side in [Side::N, Side::S, Side::W, Side::E] {
+            let len = if matches!(side, Side::N | Side::S) { h.x1 - h.x0 } else { h.z1 - h.z0 };
+            let mut doors = vec![];
+            if f == 0 {
+                for (s, p) in &h.doors {
+                    if *s == side {
+                        doors.push(len * p);
+                    }
+                }
+            }
+            for k in 0..h.windows {
+                let at = len * (k as f32 + 0.5) / h.windows as f32;
+                if doors.iter().any(|d| (d - at).abs() < 1.8) {
+                    continue;
+                }
+                let w = (len / h.windows as f32 * 0.45).clamp(0.8, 2.4);
+                let cy = y + (0.9 + 2.2) * 0.5;
+                let c = match side {
+                    Side::N => v(h.x0 + at, cy, h.z0),
+                    Side::S => v(h.x0 + at, cy, h.z1),
+                    Side::W => v(h.x0, cy, h.z0 + at),
+                    Side::E => v(h.x1, cy, h.z0 + at),
+                };
+                out.push(WinSlot { c, side, w, h: 1.3, floor: f });
+            }
+        }
+    }
+    out
+}
+
+impl Kit {
+    /// Axis-aligned prop box from two corners.
+    pub fn pbx(&mut self, a: Vec3, b: Vec3, col: [f32; 3], m: MaterialId, tag: &str) -> usize {
+        let (lo, hi) = (a.min(b), a.max(b));
+        self.prop(PropShape::Box, (lo + hi) * 0.5, hi - lo, Vec3::ZERO, col, m, tag)
+    }
+    /// Axis-aligned glowing box from two corners.
+    pub fn gbx(&mut self, a: Vec3, b: Vec3, col: [f32; 3], glow: f32, tag: &str) -> usize {
+        let (lo, hi) = (a.min(b), a.max(b));
+        self.glow(PropShape::Box, (lo + hi) * 0.5, hi - lo, Vec3::ZERO, col, glow, tag)
+    }
+    /// Shape stretched from `a` to `b` (its local Y axis), cross-section `w` x `d` (cables, poles, struts, ropes).
+    #[allow(clippy::too_many_arguments)]
+    pub fn span(&mut self, shape: PropShape, a: Vec3, b: Vec3, w: f32, d: f32, col: [f32; 3], m: MaterialId, tag: &str) -> usize {
+        let dv = b - a;
+        let len = dv.length().max(0.001);
+        let n = dv / len;
+        let pitch = n.y.clamp(-1.0, 1.0).acos();
+        let yaw = n.x.atan2(n.z);
+        self.prop(shape, (a + b) * 0.5, v(w, len, d), v(yaw, pitch, 0.0), col, m, tag)
+    }
+    /// Cylinder rod from `a` to `b`, diameter `d`.
+    pub fn rod(&mut self, a: Vec3, b: Vec3, d: f32, col: [f32; 3], m: MaterialId, tag: &str) -> usize {
+        self.span(PropShape::Cylinder, a, b, d, d, col, m, tag)
+    }
+    /// Gable roof (two wedges) over the rectangle, eaves at `y`, ridge `rise` higher, `over` overhang.
+    /// Ridge along X when `along_x`, else along Z.
+    #[allow(clippy::too_many_arguments)]
+    pub fn gable_roof(&mut self, x0: f32, z0: f32, x1: f32, z1: f32, y: f32, rise: f32, over: f32, along_x: bool, col: [f32; 3], tag: &str) {
+        use std::f32::consts::FRAC_PI_2;
+        let (x0, z0, x1, z1) = (x0 - over, z0 - over, x1 + over, z1 + over);
+        let cy = y + rise * 0.5;
+        if along_x {
+            let half = (z1 - z0) * 0.5;
+            let zm = (z0 + z1) * 0.5;
+            // wedge: high at local -X, low at +X; yaw -90 deg sends local +X to +Z
+            self.prop(PropShape::Wedge, v((x0 + x1) * 0.5, cy, zm + half * 0.5), v(half, rise, x1 - x0), v(-FRAC_PI_2, 0.0, 0.0), col, MaterialId::Brick, tag);
+            self.prop(PropShape::Wedge, v((x0 + x1) * 0.5, cy, zm - half * 0.5), v(half, rise, x1 - x0), v(FRAC_PI_2, 0.0, 0.0), col, MaterialId::Brick, tag);
+        } else {
+            let half = (x1 - x0) * 0.5;
+            let xm = (x0 + x1) * 0.5;
+            self.prop(PropShape::Wedge, v(xm + half * 0.5, cy, (z0 + z1) * 0.5), v(half, rise, z1 - z0), Vec3::ZERO, col, MaterialId::Brick, tag);
+            self.prop(PropShape::Wedge, v(xm - half * 0.5, cy, (z0 + z1) * 0.5), v(half, rise, z1 - z0), v(std::f32::consts::PI, 0.0, 0.0), col, MaterialId::Brick, tag);
+        }
+    }
+    /// Merlons (crenellations) along an axis-aligned segment: blocks `w` wide every `every` m, `h` high, `t` thick.
+    #[allow(clippy::too_many_arguments)]
+    pub fn merlons(&mut self, ax: f32, az: f32, bx: f32, bz: f32, y: f32, t: f32, h: f32, w: f32, every: f32, col: [f32; 3]) {
+        let a = v(ax, y, az);
+        let b = v(bx, y, bz);
+        let len = (b - a).length();
+        let n = (len / every).floor().max(1.0) as usize;
+        let d = (b - a) / len.max(0.001);
+        let along_x = d.x.abs() > d.z.abs();
+        for i in 0..n {
+            let c = a + d * (every * (i as f32 + 0.5)) + Vec3::Y * (h * 0.5);
+            let s = if along_x { v(w, h, t) } else { v(t, h, w) };
+            self.prop(PropShape::Box, c, s, Vec3::ZERO, col, MaterialId::Brick, "merlon");
+        }
+    }
+    /// Round tower: drum from `y0` to `y0 + h`, radius `r`, conical roof `roof_h` (0 = crenellated flat top).
+    #[allow(clippy::too_many_arguments)]
+    pub fn round_tower(&mut self, x: f32, z: f32, y0: f32, r: f32, h: f32, roof_h: f32, wall: [f32; 3], roof: [f32; 3]) {
+        self.prop(PropShape::Cylinder, v(x, y0 + h * 0.5, z), v(r * 2.0, h, r * 2.0), Vec3::ZERO, wall, MaterialId::Brick, "tower drum");
+        // string course just under the top
+        self.prop(PropShape::Cylinder, v(x, y0 + h - 0.6, z), v(r * 2.0 + 0.5, 0.35, r * 2.0 + 0.5), Vec3::ZERO, [wall[0] * 0.8, wall[1] * 0.8, wall[2] * 0.8], MaterialId::Brick, "tower course");
+        if roof_h > 0.0 {
+            self.prop(PropShape::Cone, v(x, y0 + h + roof_h * 0.5, z), v(r * 2.0 + 0.9, roof_h, r * 2.0 + 0.9), Vec3::ZERO, roof, MaterialId::Wood, "tower roof");
+        } else {
+            let n = ((r * std::f32::consts::TAU) / 1.6).floor().max(6.0) as usize;
+            for i in 0..n {
+                let a = i as f32 * std::f32::consts::TAU / n as f32;
+                let p = v(x + a.sin() * (r - 0.25), y0 + h + 0.45, z + a.cos() * (r - 0.25));
+                self.prop(PropShape::Box, p, v(0.8, 0.9, 0.5), v(a, 0.0, 0.0), wall, MaterialId::Brick, "merlon");
+            }
+        }
+    }
+    /// Window dressing on a `WinSlot`: frame + sill; `lit` > 0 adds a glowing upper pane (lamp-lit blind);
+    /// `shutter` adds two open shutters beside the opening.
+    pub fn dress_window(&mut self, s: &WinSlot, frame: [f32; 3], lit: f32, glow_col: [f32; 3], shutter: Option<[f32; 3]>) {
+        let n = side_normal(s.side);
+        let along = v(n.z.abs(), 0.0, n.x.abs()); // unit along the wall
+        let c = s.c + n * 0.04;
+        let thin = |l: f32, h: f32, d: f32| along * l + Vec3::Y * h + v(n.x.abs(), 0.0, n.z.abs()) * d;
+        // sill + lintel
+        self.prop(PropShape::Box, c - Vec3::Y * (s.h * 0.5 + 0.06), thin(s.w + 0.3, 0.12, 0.22), Vec3::ZERO, frame, MaterialId::Concrete, "sill");
+        self.prop(PropShape::Box, c + Vec3::Y * (s.h * 0.5 + 0.08), thin(s.w + 0.2, 0.16, 0.12), Vec3::ZERO, frame, MaterialId::Concrete, "lintel");
+        if lit > 0.0 {
+            let top = c.y + s.h * 0.5;
+            let hh = s.h * 0.45;
+            self.glow(PropShape::Box, v(c.x, top - hh * 0.5, c.z) - n * 0.02, thin(s.w * 0.92, hh, 0.04), Vec3::ZERO, glow_col, lit, "lit window");
+        }
+        if let Some(sc) = shutter {
+            for sgn in [-1.0f32, 1.0] {
+                let p = c + along * (sgn * (s.w * 0.5 + s.w * 0.25 + 0.05)) + n * 0.03;
+                self.prop(PropShape::Box, p, thin(s.w * 0.5, s.h + 0.1, 0.06), Vec3::ZERO, sc, MaterialId::Wood, "shutter");
+            }
+        }
+    }
+    /// Mountain backdrop: cone of radius `r`, height `h` (base at y = -2), optional snow cap.
+    pub fn mountain(&mut self, x: f32, z: f32, r: f32, h: f32, col: [f32; 3], cap: Option<[f32; 3]>) {
+        self.prop(PropShape::Cone, v(x, h * 0.5 - 2.0, z), v(r * 2.0, h, r * 2.0), Vec3::ZERO, col, MaterialId::Concrete, "mountain");
+        if let Some(cc) = cap {
+            let f = 0.3;
+            self.prop(PropShape::Cone, v(x, h * (1.0 - f * 0.5) - 2.0 + 0.3, z), v(r * 2.0 * f * 1.04, h * f, r * 2.0 * f * 1.04), Vec3::ZERO, cc, MaterialId::Ice, "snow cap");
+        }
+    }
+    /// Mountain massif (4 props): dark forested foot + a tilted main peak and two shoulders in `peak` colour
+    /// (snow for Alpine, rock/green elsewhere). Asymmetric so it reads as a ridge, not a triangle.
+    #[allow(clippy::too_many_arguments)]
+    pub fn massif(&mut self, x: f32, z: f32, r: f32, h: f32, seed: u32, foot: [f32; 3], peak: [f32; 3]) {
+        let j = |k: u32| jitter(seed * 7 + k) - 0.5;
+        let face = (v(x, 0.0, z) * -1.0).normalize_or_zero(); // towards the map centre
+        let side = v(-face.z, 0.0, face.x);
+        self.prop(PropShape::Cone, v(x, h * 0.2 - 2.0, z), v(r * 2.4, h * 0.45, r * 2.1), v(j(1), 0.0, 0.0), foot, MaterialId::Concrete, "mountain");
+        let pk = [(0.0f32, 1.0f32, 0.62f32), (0.55, 0.72, 0.46), (-0.6, 0.62, 0.44)];
+        for (i, (o, hf, rf)) in pk.into_iter().enumerate() {
+            let c = v(x, 0.0, z) + side * (o * r * (1.0 + j(2 + i as u32) * 0.3)) - face * (r * 0.1 * i as f32);
+            let hh = h * hf * (1.0 + j(5 + i as u32) * 0.25);
+            let tint = 1.0 - i as f32 * 0.07;
+            self.prop(PropShape::Cone, v(c.x, hh * 0.5 + h * 0.05 - 2.0, c.z), v(r * 2.0 * rf, hh, r * 1.7 * rf), v(j(8 + i as u32), j(11 + i as u32) * 0.25, j(14 + i as u32) * 0.25), [peak[0] * tint, peak[1] * tint, peak[2] * tint], MaterialId::Ice, "mountain peak");
+        }
+    }
+    /// Mangrove: arching prop roots from the water (`y` = water level) + low dense crown. Decoration only.
+    pub fn mangrove(&mut self, x: f32, y: f32, z: f32, h: f32, seed: u32) {
+        let top = v(x, y + h * 0.45, z);
+        for i in 0..4u32 {
+            let a = (i as f32 + jitter(seed * 5 + i) * 0.6) * std::f32::consts::TAU / 4.0;
+            let foot = v(x + a.sin() * h * 0.32, y - 0.2, z + a.cos() * h * 0.32);
+            self.rod(foot, top, 0.14, [0.36, 0.28, 0.22], MaterialId::Wood, "mangrove root");
+        }
+        self.rod(top, top + v(0.0, h * 0.25, 0.0), 0.25, [0.36, 0.28, 0.22], MaterialId::Wood, "mangrove trunk");
+        let g = [0.20, 0.38, 0.20];
+        self.prop(PropShape::Sphere, top + v(0.0, h * 0.35, 0.0), v(h * 0.9, h * 0.38, h * 0.8), v(jitter(seed) * 3.0, 0.0, 0.0), g, MaterialId::Wood, "mangrove crown");
+        self.prop(PropShape::Sphere, top + v(h * 0.25, h * 0.45, -h * 0.1), v(h * 0.5, h * 0.3, h * 0.5), Vec3::ZERO, [0.26, 0.45, 0.24], MaterialId::Wood, "mangrove crown");
+    }
+    /// Volcano backdrop: wide jungle foot, truncated rock cone, dark crater lip and a smoke plume.
+    pub fn volcano(&mut self, x: f32, z: f32, r: f32, h: f32) {
+        self.prop(PropShape::Cone, v(x, h * 0.18 - 2.0, z), v(r * 2.6, h * 0.4, r * 2.4), Vec3::ZERO, [0.20, 0.38, 0.22], MaterialId::Dirt, "volcano foot");
+        self.prop(PropShape::Cone, v(x, h * 0.5 - 2.0, z), v(r * 2.0, h, r * 2.0), Vec3::ZERO, [0.40, 0.36, 0.34], MaterialId::Concrete, "volcano");
+        // truncation: a flat dark crater lip hides the apex
+        self.prop(PropShape::Cylinder, v(x, h * 0.82 - 2.0, z), v(r * 0.42, h * 0.06, r * 0.42), Vec3::ZERO, [0.22, 0.20, 0.20], MaterialId::Concrete, "crater");
+        self.prop(PropShape::Cone, v(x, h * 0.84 - 2.0, z), v(r * 0.46, h * 0.36, r * 0.46), Vec3::ZERO, [0.30, 0.28, 0.27], MaterialId::Concrete, "volcano summit");
+        for i in 0..4 {
+            let k = i as f32;
+            self.prop(PropShape::Sphere, v(x + k * r * 0.12, h * (1.08 + k * 0.14) - 2.0, z + k * r * 0.04), v(r * (0.35 + k * 0.1), h * 0.12, r * (0.3 + k * 0.08)), Vec3::ZERO, [0.78, 0.78, 0.76], MaterialId::Fabric, "smoke");
+        }
+    }
+    /// F12 helper: put a ~1 m cover block (solid, tag `set cover post`) 1.3-1.6 m from a bot stop `p`, on a direction
+    /// that keeps clear of every bot patrol leg already placed (>= 1.25 m) and of existing solids, standing on the
+    /// ground or on a solid top at `p.y`. Returns false when no direction fits. Call after the bots are placed.
+    pub fn post_cover(&mut self, p: Vec3, col: [f32; 3], m: MaterialId) -> bool {
+        let mut legs: Vec<(Vec3, Vec3)> = vec![];
+        for b in &self.l.bots {
+            if b.patrol.is_empty() {
+                continue;
+            }
+            let mut pts = vec![b.pos];
+            pts.extend(b.patrol.iter().copied());
+            pts.push(b.pos);
+            for w in pts.windows(2) {
+                legs.push((w[0], w[1]));
+            }
+        }
+        let seg_d = |q: Vec3, a: Vec3, b: Vec3| -> f32 {
+            let (q, a, b) = (q.with_y(0.0), a.with_y(0.0), b.with_y(0.0));
+            let ab = b - a;
+            let t = if ab.length_squared() < 1e-6 { 0.0 } else { ((q - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0) };
+            (a + ab * t - q).length()
+        };
+        let (hx, hh, hz) = (0.5f32, 1.05f32, 0.5f32);
+        for r in [1.3f32, 1.6] {
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::FRAC_PI_4;
+                let c = v(p.x + a.sin() * r, p.y, p.z + a.cos() * r);
+                if legs.iter().any(|(a, b)| (a.y - p.y).abs() < 1.0 && seg_d(c, *a, *b) < 1.25) {
+                    continue;
+                }
+                let lo = v(c.x - hx, p.y, c.z - hz);
+                let hi = v(c.x + hx, p.y + hh, c.z + hz);
+                let blocked = self.l.solids.iter().any(|s| {
+                    let (sl, sh) = (s.center - s.size * 0.5, s.center + s.size * 0.5);
+                    sl.x < hi.x + 0.3 && sh.x > lo.x - 0.3 && sl.z < hi.z + 0.3 && sh.z > lo.z - 0.3 && sl.y < hi.y && sh.y > lo.y + 0.05
+                });
+                let supported = p.y < 0.05
+                    || self.l.solids.iter().any(|s| {
+                        let (sl, sh) = (s.center - s.size * 0.5, s.center + s.size * 0.5);
+                        (sh.y - p.y).abs() < 0.06 && sl.x <= lo.x && sh.x >= hi.x && sl.z <= lo.z && sh.z >= hi.z
+                    });
+                if blocked || !supported || !self.l.bounds.contains(c + Vec3::Y * 0.5) {
+                    continue;
+                }
+                let i = self.bx(lo, hi, m, "set cover post");
+                self.l.solids[i].color = Some(srgb(col[0], col[1], col[2]));
+                self.pbx(lo + v(0.1, hh, 0.1), v(c.x, p.y + hh + 0.45, c.z + hz - 0.1), col, m, "crate");
+                return true;
+            }
+        }
+        false
+    }
+    /// Snowy conifer: pine + white snow caps on the tiers.
+    pub fn snowy_pine(&mut self, x: f32, z: f32, h: f32, snow: [f32; 3]) {
+        self.pine(x, z, h);
+        for (i, f) in [(0, 0.55f32), (1, 0.42), (2, 0.28)] {
+            let y = h * (0.35 + 0.22 * i as f32) + h * 0.08;
+            self.prop(PropShape::Cone, v(x, y, z), v(h * f * 0.62, h * 0.2, h * f * 0.62), Vec3::ZERO, snow, MaterialId::Ice, "pine snow");
+        }
+    }
+    /// Conifer standing at height `y`: trunk + 3 tiers (+ 2 snow caps when `snow` is set). 4 or 6 props.
+    pub fn conifer(&mut self, x: f32, y: f32, z: f32, h: f32, snow: Option<[f32; 3]>) {
+        self.prop(PropShape::Cylinder, v(x, y + h * 0.15, z), v(0.3, h * 0.3, 0.3), Vec3::ZERO, [0.35, 0.25, 0.18], MaterialId::Wood, "pine trunk");
+        for (i, f) in [(0, 0.55f32), (1, 0.42), (2, 0.28)] {
+            let yy = y + h * (0.35 + 0.22 * i as f32);
+            self.prop(PropShape::Cone, v(x, yy, z), v(h * f, h * 0.38, h * f), v(i as f32 * 0.7, 0.0, 0.0), [0.13, 0.27, 0.21], MaterialId::Wood, "pine crown");
+            if let (Some(sc), true) = (snow, i != 1) {
+                self.prop(PropShape::Cone, v(x, yy + h * 0.1, z), v(h * f * 0.6, h * 0.19, h * f * 0.6), Vec3::ZERO, sc, MaterialId::Ice, "pine snow");
+            }
+        }
+    }
+    /// Cheap far-forest conifer (one tall cone + optional snow tip, no trunk): 1-2 props.
+    pub fn far_pine(&mut self, x: f32, y: f32, z: f32, h: f32, snow: Option<[f32; 3]>) {
+        self.prop(PropShape::Cone, v(x, y + h * 0.45, z), v(h * 0.42, h * 0.9, h * 0.42), Vec3::ZERO, [0.11, 0.22, 0.18], MaterialId::Wood, "pine crown");
+        if let Some(sc) = snow {
+            self.prop(PropShape::Cone, v(x, y + h * 0.78, z), v(h * 0.17, h * 0.26, h * 0.17), Vec3::ZERO, sc, MaterialId::Ice, "pine snow");
+        }
+    }
+    /// Umbrella (stone) pine: leaning trunk + flat wide crown clumps.
+    pub fn umbrella_pine(&mut self, x: f32, z: f32, h: f32, lean_yaw: f32) {
+        let (sy, cy) = lean_yaw.sin_cos();
+        let top = v(x + sy * h * 0.25, h * 0.82, z + cy * h * 0.25);
+        self.rod(v(x, 0.0, z), top, 0.4, [0.42, 0.30, 0.22], MaterialId::Wood, "pine trunk");
+        let g = [0.22, 0.38, 0.20];
+        self.prop(PropShape::Sphere, top + v(0.0, h * 0.08, 0.0), v(h * 0.95, h * 0.22, h * 0.85), v(lean_yaw, 0.0, 0.0), g, MaterialId::Wood, "pine crown");
+        self.prop(PropShape::Sphere, top + v(sy * h * 0.18, h * 0.16, cy * h * 0.18), v(h * 0.6, h * 0.16, h * 0.55), v(lean_yaw, 0.0, 0.0), [0.27, 0.45, 0.24], MaterialId::Wood, "pine crown");
+        self.prop(PropShape::Sphere, top + v(-sy * h * 0.22, h * 0.02, -cy * h * 0.22), v(h * 0.5, h * 0.14, h * 0.5), v(lean_yaw, 0.0, 0.0), [0.18, 0.33, 0.18], MaterialId::Wood, "pine crown");
+    }
+    /// Italian cypress: narrow dark spindle.
+    pub fn cypress(&mut self, x: f32, z: f32, h: f32) {
+        self.prop(PropShape::Cylinder, v(x, 0.6, z), v(0.25, 1.2, 0.25), Vec3::ZERO, [0.38, 0.28, 0.20], MaterialId::Wood, "cypress trunk");
+        self.prop(PropShape::Sphere, v(x, h * 0.55, z), v(h * 0.2, h * 0.95, h * 0.2), Vec3::ZERO, [0.13, 0.27, 0.17], MaterialId::Wood, "cypress");
+    }
+    /// Bush / shrub clump.
+    pub fn bush(&mut self, x: f32, y: f32, z: f32, r: f32, col: [f32; 3]) {
+        self.prop(PropShape::Sphere, v(x, y + r * 0.45, z), v(r * 2.0, r * 1.1, r * 1.8), Vec3::ZERO, col, MaterialId::Wood, "bush");
+    }
+    /// String of glowing bulbs from `a` to `b` with a catenary sag; colours cycle through `cols`.
+    pub fn string_lights(&mut self, a: Vec3, b: Vec3, n: usize, sag: f32, cols: &[[f32; 3]], glow: f32) {
+        let n = n.max(2);
+        let mut prev = a;
+        for i in 0..=n {
+            let t = i as f32 / n as f32;
+            let p = a.lerp(b, t) - Vec3::Y * (sag * 4.0 * t * (1.0 - t));
+            if i > 0 {
+                self.rod(prev, p, 0.025, [0.08, 0.08, 0.08], MaterialId::Rubber, "light wire");
+            }
+            if i > 0 && i < n {
+                let c = cols[i % cols.len().max(1)];
+                self.glow(PropShape::Sphere, p - Vec3::Y * 0.15, Vec3::splat(0.34), Vec3::ZERO, c, glow, "bulb");
+            }
+            prev = p;
+        }
+    }
+    /// Decorative lamp post (no light): base, fluted post, lantern glow, cap. Returns the lantern centre.
+    pub fn lamp_post(&mut self, x: f32, y: f32, z: f32, h: f32, col: [f32; 3], glow: f32) -> Vec3 {
+        let iron = [0.10, 0.11, 0.12];
+        self.prop(PropShape::Cylinder, v(x, y + 0.35, z), v(0.45, 0.7, 0.45), Vec3::ZERO, iron, MaterialId::Steel, "lamp base");
+        self.prop(PropShape::Cylinder, v(x, y + h * 0.5, z), v(0.16, h, 0.16), Vec3::ZERO, iron, MaterialId::Steel, "lamp post");
+        let l = v(x, y + h + 0.3, z);
+        self.glow(PropShape::Box, l, v(0.38, 0.5, 0.38), Vec3::ZERO, col, glow, "lantern");
+        self.prop(PropShape::Cone, l + Vec3::Y * 0.4, v(0.6, 0.3, 0.6), Vec3::ZERO, iron, MaterialId::Steel, "lantern cap");
+        l
+    }
+    /// Balusters (+ top rail) along an axis-aligned segment, base at `y`, height 0.95.
+    #[allow(clippy::too_many_arguments)]
+    pub fn balusters(&mut self, ax: f32, az: f32, bx: f32, bz: f32, y: f32, every: f32, col: [f32; 3]) {
+        let a = v(ax, y, az);
+        let b = v(bx, y, bz);
+        let len = (b - a).length();
+        let d = (b - a) / len.max(0.001);
+        let n = (len / every).floor().max(1.0) as usize;
+        for i in 0..=n {
+            let p = a + d * (len * i as f32 / n as f32);
+            self.prop(PropShape::Capsule, p + Vec3::Y * 0.45, v(0.22, 0.75, 0.22), Vec3::ZERO, col, MaterialId::Plaster, "baluster");
+        }
+        let along_x = d.x.abs() > d.z.abs();
+        let s = |l: f32, h: f32, t: f32| if along_x { v(l, h, t) } else { v(t, h, l) };
+        self.prop(PropShape::Box, (a + b) * 0.5 + Vec3::Y * 0.95, s(len + 0.2, 0.14, 0.3), Vec3::ZERO, col, MaterialId::Plaster, "balustrade rail");
+        self.prop(PropShape::Box, (a + b) * 0.5 + Vec3::Y * 0.05, s(len + 0.2, 0.1, 0.28), Vec3::ZERO, col, MaterialId::Plaster, "balustrade plinth");
+    }
+    /// 1950s-60s mahogany runabout (Riva-like) floating at `y` (waterline), heading `yaw` (0 = bow to -Z).
+    pub fn runabout(&mut self, x: f32, y: f32, z: f32, yaw: f32, len: f32, deck: [f32; 3]) {
+        let (s, c) = yaw.sin_cos();
+        let fwd = v(-s, 0.0, -c);
+        let p = v(x, y, z);
+        let hull = [0.50, 0.24, 0.12];
+        let w = len * 0.3;
+        self.prop(PropShape::Box, p + Vec3::Y * 0.25 - fwd * (len * 0.1), v(w, 0.7, len * 0.8), v(yaw, 0.0, 0.0), hull, MaterialId::Wood, "riva hull");
+        // pointed bow: box rotated 45 deg
+        let b = w * 0.7071;
+        self.prop(PropShape::Box, p + Vec3::Y * 0.25 + fwd * (len * 0.3), v(b, 0.7, b), v(yaw + std::f32::consts::FRAC_PI_4, 0.0, 0.0), hull, MaterialId::Wood, "riva bow");
+        // pale deck stripe + seats + windscreen + chrome
+        self.prop(PropShape::Box, p + Vec3::Y * 0.62 - fwd * (len * 0.1), v(w * 0.15, 0.04, len * 0.78), v(yaw, 0.0, 0.0), deck, MaterialId::Wood, "riva stripe");
+        self.prop(PropShape::Box, p + Vec3::Y * 0.75 - fwd * (len * 0.2), v(w * 0.85, 0.3, len * 0.25), v(yaw, 0.0, 0.0), [0.85, 0.82, 0.74], MaterialId::Fabric, "riva seats");
+        self.prop(PropShape::Box, p + Vec3::Y * 0.85 + fwd * (len * 0.02), v(w * 0.9, 0.35, 0.05), v(yaw, -0.4, 0.0), [0.70, 0.85, 0.95], MaterialId::Glass, "riva windscreen");
+    }
+    /// Irregular rock: a rotated box + an ellipsoid (crag, shoreline). `s` = rough size.
+    pub fn rock(&mut self, c: Vec3, s: Vec3, yaw: f32, col: [f32; 3]) {
+        self.prop(PropShape::Box, c, s, v(yaw, 0.12, 0.08), col, MaterialId::Concrete, "rock");
+        self.prop(PropShape::Sphere, c + v(s.x * 0.2, s.y * 0.25, -s.z * 0.15), s * 0.9, v(yaw + 0.7, 0.0, 0.0), [col[0] * 0.85, col[1] * 0.85, col[2] * 0.85], MaterialId::Concrete, "rock");
+    }
+    /// Flat horizontal plane prop (sea beyond the map, snowfields): `y` = top surface.
+    pub fn sheet(&mut self, x0: f32, z0: f32, x1: f32, z1: f32, y: f32, col: [f32; 3], m: MaterialId, tag: &str) -> usize {
+        self.pbx(v(x0, y - 0.05, z0), v(x1, y, z1), col, m, tag)
+    }
+}
+
+#[cfg(test)]
+mod sets_a_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    /// Print solids / props per tag for M1-M4 (`cargo test -p co_world sets_a_counts -- --nocapture`).
+    #[test]
+    fn sets_a_counts() {
+        for id in 1..=4u32 {
+            let l = crate::maps::level(id).unwrap();
+            let mut tags: BTreeMap<String, usize> = BTreeMap::new();
+            for s in &l.solids {
+                *tags.entry(s.tag.clone()).or_default() += 1;
+            }
+            println!("M{id} {}: solids {} props {} lights {} | {:?}", l.name, l.solids.len(), l.props.len(), l.lights.len(), tags);
+            let mut pt: BTreeMap<String, usize> = BTreeMap::new();
+            for p in &l.props {
+                *pt.entry(p.tag.clone()).or_default() += 1;
+            }
+            println!("M{id} props by tag: {:?}", pt);
+        }
+    }
+
+    /// Goto waypoints of the CAMPAIGN scenario `mission_<id>_run.json` (deduplicated).
+    fn route(id: u32) -> Vec<Vec3> {
+        let p = format!("{}/../co_game/scenarios/mission_{id}_run.json", env!("CARGO_MANIFEST_DIR"));
+        let Ok(txt) = std::fs::read_to_string(&p) else { return vec![] };
+        let j: serde_json::Value = serde_json::from_str(&txt).unwrap();
+        let mut out: Vec<Vec3> = vec![];
+        for key in j["keys"].as_array().unwrap() {
+            if let Some(g) = key.get("goto").and_then(|g| g.as_array()) {
+                let q = v(g[0].as_f64().unwrap() as f32, g[1].as_f64().unwrap() as f32, g[2].as_f64().unwrap() as f32);
+                if out.last() != Some(&q) {
+                    out.push(q);
+                }
+            }
+        }
+        out
+    }
+
+    /// New set-dressing solids (tag "set ...") never block the scripted mission routes (M1 and M4 must still
+    /// complete `mission_<id>_run`; M2/M3 routes are kept clear too).
+    #[test]
+    fn sets_a_solids_keep_mission_routes_clear() {
+        let mut bad = vec![];
+        for id in 1..=4u32 {
+            let l = crate::maps::level(id).unwrap();
+            let r = route(id);
+            for w in r.windows(2) {
+                let n = ((w[1] - w[0]).length() / 0.2).ceil().max(1.0) as usize;
+                for k in 0..=n {
+                    let p = w[0].lerp(w[1], k as f32 / n as f32);
+                    for s in l.solids.iter().filter(|s| s.tag.starts_with("set ")) {
+                        let h = s.size * 0.5 + v(0.4, 0.0, 0.4);
+                        let lo = s.center.y - s.size.y * 0.5;
+                        let hi = s.center.y + s.size.y * 0.5;
+                        if (p.x - s.center.x).abs() < h.x && (p.z - s.center.z).abs() < h.z && lo < p.y + 1.8 && hi > p.y + 0.3 {
+                            bad.push(format!("M{id} route {:?} blocked by {} at {:?}", p, s.tag, s.center));
+                        }
+                    }
+                }
+            }
+        }
+        bad.dedup();
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
+    /// F12 closure number: along the scripted route of the pistol levels (M2, M4), the longest stretch with no
+    /// cover solid (0.8-3.2 m tall, >= 0.2 m thick, base within 0.6 m of the walker's floor, within 4 m of the path)
+    /// must stay under 15 m.
+    #[test]
+    fn sets_a_pistol_levels_have_mid_cover() {
+        let mut fails = vec![];
+        for id in [2u32, 4] {
+            let l = crate::maps::level(id).unwrap();
+            let r = route(id);
+            let covers: Vec<&SolidDef> = l.solids.iter().filter(|s| (0.8..=3.2).contains(&s.size.y) && s.size.x.min(s.size.z) >= 0.2 && s.size.x.max(s.size.z) >= 0.8).collect();
+            let (mut gap, mut worst, mut walked) = (0.0f32, 0.0f32, 0.0f32);
+            let mut at = Vec3::ZERO;
+            for w in r.windows(2) {
+                let d = (w[1] - w[0]).length();
+                let n = (d / 0.5).ceil().max(1.0) as usize;
+                for k in 1..=n {
+                    let p = w[0].lerp(w[1], k as f32 / n as f32);
+                    let step = d / n as f32;
+                    walked += step;
+                    let near = covers.iter().any(|s| {
+                        let lo = s.center.y - s.size.y * 0.5;
+                        let dx = ((p.x - s.center.x).abs() - s.size.x * 0.5).max(0.0);
+                        let dz = ((p.z - s.center.z).abs() - s.size.z * 0.5).max(0.0);
+                        (lo - p.y).abs() < 0.6 && (dx * dx + dz * dz).sqrt() < 4.0
+                    });
+                    if near {
+                        gap = 0.0;
+                    } else {
+                        gap += step;
+                        if gap > worst {
+                            worst = gap;
+                            at = p;
+                        }
+                    }
+                }
+            }
+            println!("M{id}: route {walked:.0} m, longest stretch without cover {worst:.1} m (ends near {at:?})");
+            if worst >= 15.0 {
+                fails.push(format!("M{id}: {worst:.1} m without cover near {at:?}"));
+            }
+        }
+        assert!(fails.is_empty(), "{}", fails.join("\n"));
+    }
+}
+
+#[cfg(test)]
+mod sets_a_probe {
+    /// Debug aid: `SETS_A_PROBE="4 1.5 3 -50 3 5 -48.5"` prints the solids/interactives overlapping a box (mission x0 y0 z0 x1 y1 z1).
+    #[test]
+    fn sets_a_probe_box() {
+        let Ok(q) = std::env::var("SETS_A_PROBE") else { return };
+        let n: Vec<f32> = q.split_whitespace().map(|t| t.parse().unwrap()).collect();
+        let l = crate::maps::level(n[0] as u32).unwrap();
+        let (lo, hi) = (co_core::Vec3::new(n[1], n[2], n[3]), co_core::Vec3::new(n[4], n[5], n[6]));
+        for s in &l.solids {
+            let (a, b) = (s.center - s.size * 0.5, s.center + s.size * 0.5);
+            if a.x < hi.x && b.x > lo.x && a.y < hi.y && b.y > lo.y && a.z < hi.z && b.z > lo.z {
+                println!("solid {} {:?} {:?}..{:?}", s.tag, s.material, a, b);
+            }
+        }
+        for i in &l.interactives {
+            let (a, b) = (i.center - i.size * 0.5, i.center + i.size * 0.5);
+            if a.x < hi.x && b.x > lo.x && a.y < hi.y && b.y > lo.y && a.z < hi.z && b.z > lo.z {
+                println!("inter {} {:?} {:?}..{:?}", i.id, i.kind, a, b);
+            }
+        }
+    }
+}

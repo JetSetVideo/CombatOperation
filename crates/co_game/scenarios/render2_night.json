@@ -1,0 +1,13 @@
+{
+  "duration": 12.5,
+  "shot_every": 0,
+  "shots_at": [2.8, 4.6, 6.6, 9.0, 11.8],
+  "keys": [
+    {"t": 0.0, "label": "R2 idle over-the-shoulder (J2)"},
+    {"t": 3.6, "move": [0, 1], "label": "R2 walking (J3: player silhouette vs background)"},
+    {"t": 5.6, "move": [0, 1], "sprint": true, "label": "R2 sprinting (J4)"},
+    {"t": 7.4, "move": [0, 0], "look": [1.1, 0.05], "label": "R2 pan across the level (lamps, spotted blacks)"},
+    {"t": 9.4, "look": [-0.3, 0.22], "label": "R2 look up: sky, moon, stars"},
+    {"t": 10.8, "look": [0.0, 0.0], "label": "R2 hold on the sky"}
+  ]
+}

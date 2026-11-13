@@ -1,0 +1,33 @@
+{
+ "duration": 25,
+ "god": true,
+ "shot_every": 100,
+ "shots_at": [
+  22.0,
+  23.0,
+  24.0
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "M6 art: bot0 walks its patrol to the stop-1 cover post (-10.3, 56.9) and holds it 5 s (CO_AI_PASSIVE=1 --mission 6)"
+  },
+  {
+   "t": 20.0,
+   "cam": {
+    "pos": [
+     -3.0,
+     3.2,
+     64.0
+    ],
+    "look_at": [
+     -10.3,
+     0.9,
+     56.9
+    ],
+    "fov": 55
+   },
+   "label": "side camera on the stop-1 post: bot0 on the cover line, facing the player's entry (NW)"
+  }
+ ]
+}

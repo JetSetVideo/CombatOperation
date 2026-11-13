@@ -31,6 +31,12 @@ pub fn apply_canon(k: &mut Kit) {
     k.l.ink = ink;
     k.l.accents = acc;
     apply_sky(k, tod, weather);
+    // Per-set overrides (SETS-A, wave 2): the landmark must read from the start zone.
+    if id == 1 {
+        // Werfen: snow-night fog 25/130 hid the castle 105-150 m from the start; keep a long, clear night.
+        k.l.fog_start = 60.0;
+        k.l.fog_end = 520.0;
+    }
 }
 
 pub fn apply_sky(k: &mut Kit, tod: TimeOfDay, weather: Weather) {

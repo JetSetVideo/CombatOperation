@@ -19,12 +19,15 @@ pub mod mind;
 pub mod nav;
 pub mod senses;
 pub mod skill;
+pub mod smoke;
 pub mod table;
+pub mod tactics;
 
 pub use behaviour::{Activity, BrainIn};
 pub use light::{light_level_at, LightSrc};
 pub use mind::{Alert, Cause, Mind, MindParams, Stimuli};
-pub use senses::{audible_radius, footstep_loudness, hear, see, Gait, Sight, Stance, TargetView, VisionParams};
+pub use senses::{audible_radius, footstep_loudness, hear, see, see_smoked, Gait, Sight, Stance, TargetView, VisionParams};
+pub use smoke::{SmokeCloud, SmokeField};
 
 /// Anything that can answer "what is the first solid along this ray".
 /// The client implements it on top of `WorldSolids::raycast`; tests use [`SolidList`].

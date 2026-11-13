@@ -3,7 +3,12 @@
 //! (stairs up, 15 m span) or the stepping-stone ford in the east ridge gap
 //! (1 m jumps). North: the compound — command hut (2 floors), stilt hut with
 //! the hostage, barracks, fuel depot, two ladder watchtowers, helipad (end).
+//! Wave 2 (SETS-B): a LAYERED jungle — dark ground fronds and banana plants in front, mid trees
+//! (bark trunk solids, buttress roots, clumped crowns, vines), a pale hazy far canopy ring outside
+//! the bounds — plus thatched watchtowers, stilt huts, an old coffee plantation (drying sheds,
+//! sacks, a secadero patio), mud and puddles (rainy season), and a UH-1 on the marked helipad.
 use super::kit::*;
+use super::kit_b as kb;
 use crate::def::*;
 use co_core::MaterialId::*;
 use std::f32::consts::PI;
@@ -50,14 +55,15 @@ pub fn build() -> Kit {
     }
     k.inter(InteractiveKind::Zipline, v(-40.0, r + 2.0, 27.5), v(0.1, 0.1, 15.0), Steel, vec![]);
 
-    // --- south jungle
-    for (x, z) in [(-70.0, 80.0), (-50.0, 65.0), (-30.0, 75.0), (-12.0, 60.0), (12.0, 70.0), (30.0, 58.0), (50.0, 78.0), (72.0, 60.0), (-75.0, 50.0), (40.0, 46.0), (-40.0, 47.0), (80.0, 48.0)] {
-        k.tree(x, z, 10.0, 4.0, if (x as i32) % 2 == 0 { JUNGLE } else { DARK });
+    // --- south jungle (mid layer: solid bark trunks, prop crowns; was cube trees)
+    for (i, (x, z)) in [(-70.0f32, 80.0f32), (-50.0, 65.0), (-30.0, 75.0), (-12.0, 60.0), (12.0, 70.0), (30.0, 58.0), (50.0, 78.0), (72.0, 60.0), (-75.0, 50.0), (40.0, 46.0), (-40.0, 47.0), (80.0, 48.0)].into_iter().enumerate() {
+        kb::jungle_tree(&mut k, x, z, 11.0 + 3.0 * kb::h01(i as u32 + 40), i as u32 + 1, true);
     }
     // --- compound trees (north edge + east)
-    for (x, z) in [(-80.0, -20.0), (-75.0, -60.0), (80.0, -30.0), (75.0, -70.0), (70.0, 5.0), (-70.0, 5.0)] {
-        k.tree(x, z, 10.0, 4.0, DARK);
+    for (i, (x, z)) in [(-80.0f32, -20.0f32), (-75.0, -60.0), (80.0, -30.0), (75.0, -70.0), (70.0, 5.0), (-70.0, 5.0)].into_iter().enumerate() {
+        kb::jungle_tree(&mut k, x, z, 12.0 + 2.0 * kb::h01(i as u32 + 70), i as u32 + 30, true);
     }
+    let _ = (JUNGLE, DARK);
 
     // --- command hut (2 floors + roof), barracks, stilt hut
     let cmd = k.house(&House { x0: -10.0, z0: -50.0, x1: 10.0, z1: -38.0, floors: 2, floor_h: 3.2, wall: Wood, slab: Wood, color: Some(WOOD), doors: vec![(Side::S, 0.5)], windows: 2, glass: false, roof_access: true, tag: "command hut", ..Default::default() });
@@ -133,5 +139,187 @@ pub fn build() -> Kit {
     k.bot(v(-50.0, 0.0, -55.0), PI, "guard", 2, &[v(-50.0, 0.0, -55.0), v(-20.0, 0.0, -60.0)]);
     k.bot(v(0.0, 0.3, -76.0), PI, "guard", 2, &[v(-8.0, 0.3, -76.0), v(8.0, 0.3, -76.0)]);
     k.bot(v(17.0, 0.0, -10.0), PI, "dog", 0, &[v(17.0, 0.0, -10.0), v(17.0, 0.0, -50.0)]);
+    dress(&mut k, t1, t2, hy);
     k
+}
+
+/// SETS-B wave 2 set dressing. Props everywhere; solids only for trunks, logs, rocks, the drying
+/// tables, sandbag nests and the Huey cabin (cover lines, F12). Checked with artifacts/sets-b/lvlcheck.
+fn dress(k: &mut Kit, t1: f32, t2: f32, hy: f32) {
+    // --- more mid trees (prop crowns; solid trunk where it stays off routes/patrols)
+    let extra = [(-20.0f32, 86.0f32), (22.0, 84.0), (-22.0, 54.0), (24.0, 55.0), (-85.0, -82.0), (85.0, -85.0), (86.0, -50.0), (-88.0, -45.0)];
+    for (i, (x, z)) in extra.into_iter().enumerate() {
+        kb::jungle_tree(k, x, z, 10.0 + 4.0 * kb::h01(i as u32 + 90), i as u32 + 50, true);
+    }
+    // --- far canopy ring (background layer, outside the bounds)
+    let mut seed = 200;
+    for i in 0..5 {
+        let t = -88.0 + i as f32 * 44.0;
+        for (x, z) in [(t, -108.0f32), (108.0, t), (-108.0, t)] {
+            kb::far_canopy(k, x, z, 46.0, 16.0 + 6.0 * kb::h01(seed), seed);
+            seed += 1;
+        }
+    }
+    // --- ground layer: fronds + banana plants along the paths and at tree feet
+    let fr = [(-4.5f32, 76.0f32), (4.0, 73.0), (-4.0, 64.0), (4.5, 58.0), (-4.5, 47.0), (4.0, 46.5), (-62.0, -40.0)];
+    for (i, (x, z)) in fr.into_iter().enumerate() {
+        kb::fronds(k, x, z, 0.8 + 0.6 * kb::h01(i as u32 + 300), i as u32 + 7);
+    }
+    for (i, (x, z)) in [(-7.0f32, 69.0f32), (6.5, 61.0), (-38.0, -24.0), (65.0, -2.0)].into_iter().enumerate() {
+        kb::banana(k, x, z, 2.6 + 1.2 * kb::h01(i as u32 + 400), i as u32);
+    }
+    // undergrowth mounds: the jungle floor south of the river (trail x≈0 kept clear) + compound edges
+    let mut n = 0u32;
+    for gz in 0..5 {
+        for gx in 0..12 {
+            let i = gz * 12 + gx;
+            let x = -88.0 + gx as f32 * 16.0 + (kb::h01(i + 700) - 0.5) * 9.0;
+            let z = 46.0 + gz as f32 * 10.0 + (kb::h01(i + 800) - 0.5) * 6.0;
+            if x.abs() < 6.0 {
+                continue;
+            }
+            kb::undergrowth(k, x, z, 5.0 + 4.0 * kb::h01(i + 900), 1.3 + 1.4 * kb::h01(i + 950), i);
+            n += 1;
+        }
+    }
+    for (i, (x, z, w)) in [(-84.0f32, -10.0f32, 8.0f32), (-86.0, 8.0, 7.0), (86.0, 2.0, 8.0), (86.0, -20.0, 7.0), (84.0, -70.0, 8.0), (70.0, -86.0, 9.0), (40.0, -87.0, 8.0), (20.0, -88.0, 7.0), (-66.0, -88.0, 7.0), (-86.0, -34.0, 6.0), (-62.0, 9.0, 6.0), (62.0, 8.0, 6.0), (-86.0, -86.0, 7.0), (56.0, -40.0, 6.0), (-24.0, 8.0, 5.0), (24.0, 8.0, 5.0)].into_iter().enumerate() {
+        kb::undergrowth(k, x, z, w, 1.8 + kb::h01(i as u32 + 990), n + i as u32);
+    }
+    // forest floor (leaf litter) sheets south of the river and on the ridge tops; the trail stays mud
+    let litter = [0.24, 0.27, 0.13];
+    kb::pbb(k, v(-90.0, -0.04, 40.0), v(-2.4, 0.01, 90.0), litter, Dirt, "leaf litter");
+    kb::pbb(k, v(2.4, -0.04, 40.0), v(90.0, 0.01, 90.0), litter, Dirt, "leaf litter");
+    for (x0, x1) in [(-90.0f32, 60.0f32), (66.0, 90.0)] {
+        for (z0, z1) in [(35.0f32, 40.0f32), (15.0, 20.0)] {
+            kb::pbb(k, v(x0, 4.0, z0), v(x1, 4.04, z1), [0.22, 0.34, 0.14], Dirt, "ridge moss");
+        }
+    }
+    // earthen banks on the four ridge faces (steep wedge props) so the gorge stops reading as a wall;
+    // gaps at the bridge stairs (x 0) and the ford (x 60..66)
+    let bank = [0.32, 0.33, 0.18];
+    for (x0, x1) in [(-90.0f32, -1.2f32), (1.2, 60.0), (66.0, 90.0)] {
+        for (z, yaw) in [(40.75f32, -kb::Q), (34.25, kb::Q), (20.75, -kb::Q), (14.25, kb::Q)] {
+            k.prop(kb::WEDGE, v((x0 + x1) * 0.5, 2.0, z), v(1.5, 4.0, x1 - x0), v(yaw, 0.0, 0.0), bank, Dirt, "earth bank");
+        }
+    }
+    // shrubs along both ridge faces so the gorge reads as overgrown banks, not walls
+    for i in 0..18 {
+        let x = -86.0 + i as f32 * 10.0 + (kb::h01(i + 1100) - 0.5) * 4.0;
+        if x.abs() < 4.0 || (58.0..68.0).contains(&x) {
+            continue;
+        }
+        kb::undergrowth(k, x, 40.8, 6.0 + 3.0 * kb::h01(i + 1200), 2.4 + 1.2 * kb::h01(i + 1300), i + 1400);
+        if (-6.0..38.0).contains(&(x + 5.0)) {
+            continue;
+        }
+        kb::undergrowth(k, x + 5.0, 14.2, 6.0 + 3.0 * kb::h01(i + 1250), 2.0 + 1.2 * kb::h01(i + 1350), i + 1500);
+    }
+    // emergent canopy trees overhanging the trail and the compound edges (canopy layer)
+    for (i, (x, z, h)) in [(-7.5f32, 75.0f32, 16.0f32), (8.0, 68.0, 17.0), (-8.0, 59.0, 15.0), (7.5, 50.0, 16.0), (-16.0, 84.0, 18.0), (17.0, 80.0, 15.0), (-36.0, 58.0, 18.0), (38.0, 66.0, 17.0), (-60.0, 52.0, 16.0), (58.0, 50.0, 18.0), (-80.0, 60.0, 17.0), (80.0, 84.0, 16.0), (-82.0, -60.0, 18.0), (82.0, -10.0, 17.0), (-60.0, -86.0, 16.0), (60.0, -60.0, 18.0)].into_iter().enumerate() {
+        kb::canopy_tree(k, x, z, h, i as u32 + 1000);
+    }
+    // river rocks + rope bridge posts and sagging hand ropes
+    for (i, (x, z)) in [(-30.0f32, 21.5f32), (-12.0, 33.5), (18.0, 22.0), (40.0, 33.0), (-55.0, 25.0), (75.0, 30.0)].into_iter().enumerate() {
+        k.prop(kb::SPH, v(x, 0.3, z), v(2.2, 1.2, 1.6), v(kb::h01(i as u32) * 3.0, 0.0, 0.0), [0.40, 0.40, 0.36], Concrete, "river rock");
+    }
+    for (z, y) in [(20.0f32, r_top()), (35.0, r_top())] {
+        for x in [-0.9f32, 0.9] {
+            kb::rod(k, v(x, y, z), v(x, y + 1.6, z), 0.08, WOOD, Wood, "bridge post");
+        }
+    }
+    for x in [-0.9f32, 0.9] {
+        kb::rod(k, v(x, r_top() + 1.4, 20.0), v(x, r_top() + 0.9, 27.5), 0.03, [0.55, 0.45, 0.30], Fabric, "hand rope");
+        kb::rod(k, v(x, r_top() + 0.9, 27.5), v(x, r_top() + 1.4, 35.0), 0.03, [0.55, 0.45, 0.30], Fabric, "hand rope");
+    }
+
+    // --- F12 cover: fallen logs, boulders, sandbag nests, drum stacks
+    for (x0, z0, x1, z1) in [(3.0f32, 63.0f32, 4.0f32, 69.0f32), (-4.2, 52.0, -3.2, 57.0), (-72.0, -55.0, -71.0, -49.0)] {
+        k.cbx(v(x0, 0.0, z0), v(x1, 0.9, z1), Wood, [0.36, 0.28, 0.20], "fallen log");
+        let along_z = (z1 - z0) > (x1 - x0);
+        let d = if along_z { v(0.0, 0.0, 1.0) } else { v(1.0, 0.0, 0.0) };
+        k.prop(kb::CYL, v((x0 + x1) * 0.5, 0.48, (z0 + z1) * 0.5), v(1.05, (z1 - z0).max(x1 - x0) + 0.3, 1.0), kb::orient(d), [0.36, 0.28, 0.20], Wood, "log");
+    }
+    k.cbx(v(-84.5, 0.0, -57.0), v(-82.5, 1.4, -55.0), Concrete, [0.42, 0.42, 0.38], "boulder");
+    // ammo crate stacks (US surplus olive crates)
+    for (x0, z0) in [(-21.3f32, -31.3f32), (-53.0, -84.0)] {
+        k.cbx(v(x0, 0.0, z0), v(x0 + 1.6, 1.0, z0 + 1.6), Wood, [0.32, 0.36, 0.22], "ammo crates");
+        kb::pb(k, v(x0 + 0.8, 1.3, z0 + 0.8), v(1.0, 0.6, 0.7), [0.30, 0.34, 0.20], Wood, "ammo crate");
+    }
+    // firewood piles by the huts (cover on the hut / barracks walk)
+    for (x0, z0, x1, z1) in [(-55.0f32, -34.0f32, -52.0f32, -32.5f32), (-66.0, -34.0, -63.5, -32.5), (-41.0, -25.0, -39.5, -23.0)] {
+        k.cbx(v(x0, 0.0, z0), v(x1, 1.1, z1), Wood, [0.42, 0.30, 0.18], "firewood");
+        let along_x = (x1 - x0) >= (z1 - z0);
+        let d = if along_x { v(1.0, 0.0, 0.0) } else { v(0.0, 0.0, 1.0) };
+        for (j, y) in [0.25f32, 0.6, 0.95].into_iter().enumerate() {
+            let off = if along_x { v(0.0, 0.0, (j as f32 - 1.0) * 0.4) } else { v((j as f32 - 1.0) * 0.4, 0.0, 0.0) };
+            k.prop(kb::CYL, v((x0 + x1) * 0.5, y, (z0 + z1) * 0.5) + off, v(0.4, (x1 - x0).max(z1 - z0) + 0.2, 0.4), kb::orient(d), [0.48, 0.34, 0.20], Wood, "firewood log");
+        }
+    }
+    k.prop(kb::SPH, v(-83.5, 0.6, -56.0), v(2.6, 1.9, 2.5), v(0.4, 0.0, 0.0), [0.42, 0.42, 0.38], Concrete, "boulder");
+    for (x, z, w) in [(-70.0f32, -78.5f32, 4.0f32), (-31.0, -82.9, 6.0)] {
+        k.cbx(v(x, 0.0, z), v(x + w, 1.0, z + 0.9), Sand, [0.55, 0.50, 0.35], "sandbags");
+    }
+    for (x0, z0) in [(33.5f32, 1.0f32), (-17.0, -84.5)] {
+        k.cbx(v(x0, 0.0, z0), v(x0 + 2.0, 1.0, z0 + 2.0), SheetMetal, [0.25, 0.32, 0.20], "drum stack");
+        for (dx, dz) in [(0.5f32, 0.5f32), (1.5, 0.5), (0.5, 1.5), (1.5, 1.5)] {
+            k.prop(kb::CYL, v(x0 + dx, 0.5, z0 + dz), v(0.9, 1.0, 0.9), v(0.0, 0.0, 0.0), [0.25, 0.32, 0.20], SheetMetal, "oil drum");
+        }
+    }
+    // --- plantation: two coffee drying sheds (solid tables) + secadero patio + stilt huts
+    kb::drying_shed(k, 22.0, -23.0, 34.0, -17.0, 3.2);
+    kb::drying_shed(k, -40.0, -31.0, -28.0, -27.0, 3.0);
+    kb::pbb(k, v(20.0, 0.0, -33.0), v(36.0, 0.04, -26.0), [0.72, 0.70, 0.64], Concrete, "secadero");
+    for i in 0..2 {
+        kb::pbb(k, v(21.0, 0.04, -31.0 + i as f32 * 2.8), v(35.0, 0.09, -30.2 + i as f32 * 2.8), [0.45, 0.22, 0.12], Wood, "drying beans");
+    }
+    kb::stilt_hut(k, -80.0, -8.0, 6.0, 5.0, 2.4, 1);
+    kb::stilt_hut(k, 80.0, -12.0, 5.0, 6.0, 2.6, 2);
+    let lm = k.l.props.len();
+    // hostage hut: thatch gable over its roof slab, plank lines, lit window
+    kb::gable(k, -51.0, -31.0, -41.0, -23.0, hy + 2.7, 1.8, false, [0.62, 0.52, 0.30], Fabric, "thatch");
+    for i in 0..3 {
+        let y = hy + 0.5 + i as f32 * 0.6;
+        kb::pbb(k, v(-50.05, y, -30.05), v(-41.95, y + 0.05, -23.95), [0.38, 0.28, 0.18], Wood, "plank line");
+    }
+    kb::tag_landmark(k, lm);
+    // watchtowers: thatch cone on the roof slab, X braces, searchlight
+    for (x, z, h) in [(-30.0f32, -5.0f32, t1), (30.0, -60.0, t2)] {
+        let lm = k.l.props.len();
+        kb::thatch_cone(k, x, z, h + 2.7, 2.4, 1.8);
+        for (a, b) in [((-1.2f32, -1.2f32), (1.2f32, -1.2f32)), ((-1.2, 1.2), (1.2, 1.2)), ((-1.2, -1.2), (-1.2, 1.2)), ((1.2, -1.2), (1.2, 1.2))] {
+            kb::beam(k, v(x + a.0, 0.3, z + a.1), v(x + b.0, h - 0.3, z + b.1), 0.1, WOOD, Wood, "tower brace");
+        }
+        k.prop(kb::CYL, v(x, h + 1.4, z - 1.3), v(0.5, 0.45, 0.5), kb::orient(v(0.0, 0.0, -1.0)), kb::INKY, Steel, "searchlight");
+        kb::tag_landmark(k, lm);
+    }
+    // --- TACTICS cover posts next to patrol stops (F12)
+    let olive = [0.32, 0.36, 0.22];
+    for (x, y, z) in [(-30.0f32, 0.0f32, 51.4f32), (30.0, 0.0, 51.4), (61.5, 0.0, -6.5), (-56.0, 0.0, -21.4), (-20.0, 0.0, -61.4), (-8.0, 0.3, -74.6), (8.0, 0.3, -74.6), (18.4, 0.0, -8.8), (18.4, 0.0, -50.0)] {
+        kb::cover_crate(k, x, y, z, 1.2, 1.2, 1.0, olive, false);
+    }
+    // a stilt hut in the spawn sightline + emergent canopy over the north ridge (layers read from J2/J3)
+    kb::stilt_hut(k, -15.0, 70.0, 5.0, 4.0, 2.2, 3);
+    for (i, (x, z, h)) in [(-24.0f32, 8.0f32, 19.0f32), (-46.0, 7.0, 18.0), (46.0, 8.0, 20.0)].into_iter().enumerate() {
+        kb::canopy_tree(k, x, z, h, i as u32 + 1100);
+    }
+
+    // --- mud and puddles (rainy season)
+    for (i, (x, z, rx, rz)) in [(0.0f32, 60.0f32, 3.0f32, 2.0f32), (1.0, 47.5, 2.0, 1.5), (18.0, 10.0, 4.0, 2.0), (40.0, 1.0, 2.5, 3.0), (-12.0, -25.0, 2.0, 3.5), (-30.0, -37.0, 4.0, 2.0), (-60.0, -38.0, 3.0, 1.8), (-76.0, -55.0, 1.8, 3.5), (-20.0, -86.0, 4.0, 1.5), (5.0, -60.0, 3.0, 2.5), (48.0, -9.0, 3.0, 1.5), (-40.0, -66.0, 2.5, 2.0)].into_iter().enumerate() {
+        kb::mud(k, x, z, rx, rz, i as u32);
+    }
+    // --- helipad: markings, Huey (cabin solid hides the Vehicle box), windsock
+    kb::helipad_marks(k, 0.0, 0.3, -80.0);
+    k.cbx(v(4.8, 0.3, -85.5), v(7.2, 2.5, -82.5), SheetMetal, [0.27, 0.30, 0.20], "huey");
+    let lm = k.l.props.len();
+    kb::huey(k, 6.0, 0.3, -84.0, std::f32::consts::PI);
+    kb::tag_landmark(k, lm);
+    kb::windsock(k, 12.5, -73.5);
+    // command hut: tin roof gable + radio antenna; barracks roof
+    kb::gable(k, -10.5, -50.5, 10.5, -37.5, 9.6, 1.5, false, [0.50, 0.42, 0.34], SheetMetal, "tin roof");
+    kb::rod(k, v(8.0, 9.6, -48.0), v(8.0, 15.0, -48.0), 0.04, [0.6, 0.6, 0.6], Steel, "radio antenna");
+    kb::gable(k, -60.5, -70.5, -39.5, -57.5, 3.4, 1.4, false, [0.50, 0.42, 0.34], SheetMetal, "tin roof");
+}
+
+fn r_top() -> f32 {
+    4.0
 }

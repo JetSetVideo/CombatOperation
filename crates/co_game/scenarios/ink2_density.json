@@ -1,0 +1,10 @@
+{
+ "duration": 7,
+ "shot_every": 0,
+ "shots_at": [2.5, 5.5],
+ "mission": 0,
+ "keys": [
+  {"t": 0.0, "cam": {"pos": [1.2, 1.9, 25.5], "look_at": [0.0, 1.2, 14.0], "fov": 40}, "label": "D1 player + crates + cover wall + palm/pine (density)"},
+  {"t": 3.5, "cam": {"pos": [-3.0, 1.7, -13.0], "look_at": [-12.0, 1.4, -21.0], "fov": 45}, "label": "D2 brick house + trough (architecture)"}
+ ]
+}

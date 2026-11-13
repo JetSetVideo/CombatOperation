@@ -1,0 +1,55 @@
+{
+ "duration": 5.199999999999999,
+ "shot_every": 1000,
+ "shots_at": [
+  3.4,
+  4.6
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "briefing",
+   "god": true,
+   "aim_at": "point:12.00,1.40,78.00",
+   "slot": 0
+  },
+  {
+   "t": 2.6,
+   "label": "bot2 uniform front",
+   "god": true,
+   "cam": {
+    "pos": [
+     -0.8,
+     1.95,
+     49.2
+    ],
+    "look_at": [
+     0.0,
+     1.5,
+     46.6
+    ],
+    "fov": 40
+   },
+   "aim_at": "point:12.00,1.40,78.00"
+  },
+  {
+   "t": 3.8,
+   "label": "bot0 uniform front",
+   "god": true,
+   "cam": {
+    "pos": [
+     6.88,
+     7.45,
+     16.48
+    ],
+    "look_at": [
+     8.0,
+     7.0,
+     14.0
+    ],
+    "fov": 40
+   },
+   "aim_at": "point:12.00,1.40,78.00"
+  }
+ ]
+}

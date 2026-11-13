@@ -11,6 +11,7 @@ pub mod hit;
 pub mod ik;
 pub mod locomotion;
 pub mod ragdoll;
+pub mod react;
 pub mod skeleton;
 
 pub use footstep::{landing_loudness, material_factor, material_name, step_loudness, Footfall, FootfallKind};
@@ -19,6 +20,7 @@ pub use hit::HitReactions;
 pub use ik::two_bone;
 pub use locomotion::{ang_diff, basis, foot_points, step, to_world, FootState, GripInput, MotionExtra, MotionInput, MotionState};
 pub use ragdoll::Ragdoll;
+pub use react::{idle_shift, shot_momentum, Recoil};
 pub use skeleton::{Skeleton, BONES};
 
 /// Takeoff wind-up (pre-jump crouch) in seconds. The player controller delays the launch by

@@ -16,12 +16,14 @@ FEATURES = [
     ("thermal", "render_thermal", [], {}, 2),
     ("flash_night", "render_flash", ["--night"], {"CO_RENDER_TEST_FLASH": "1"}, 3),
     ("night", "render_night", ["--night"], {}, 2),
-    ("headshot_panels", "fxhud2_clutter", [], {"CO_FXHUD_TEST_PANELS": "6"}, 3),
+    # FXHUD3 R1: panels from a REAL headshot (the strip is gated on a Head BodyHit), bots passive.
+    ("headshot_panels", "fxhud3_panels", [], {"CO_AI_PASSIVE": "1"}, 3),
     ("hands_weapons", "gear_weapons", [], {}, 4),
     ("grip_front", "motion2_grip", [], {}, 3),
     ("body_lineup", "body_lineup", ["--no-hud"], {}, 2),
     ("settings_screen", "input_settings", [], {"CO_INPUT_TEST": "open_settings,azerty"}, 3),
     ("mission_intro_m1", "camera_intro", ["--mission", "1"], {"CO_CAMERA_INTRO": "1"}, 3),
+    ("mission_intro_m6", "camera_intro", ["--mission", "6"], {"CO_CAMERA_INTRO": "1"}, 3),
     ("smoke", "fxhud2_smoke", [], {}, 2),
 ]
 

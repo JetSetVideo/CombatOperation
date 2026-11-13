@@ -58,6 +58,8 @@ pub struct MotionExtra {
     pub limp: f32,
     /// None = no `WeaponGrip` on the actor -> wave-1 arm pose (low-ready rifle hold).
     pub grip: Option<GripInput>,
+    /// MOTION3: non-player character (bots): idle look-around + fuller weight shift.
+    pub npc: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -122,6 +124,28 @@ pub struct MotionState {
     pub limp_sev: f32,
     /// 0..1 smoothed "weapon in the hands" blend (WeaponGrip.held).
     pub hold: f32,
+    /// MOTION3: per-shot body recoil spring (see `react.rs`).
+    pub recoil: crate::react::Recoil,
+    /// Seconds since this actor last fired, and the 0..1 "shouldered / at the eye line" blend
+    /// it drives (firing from the hip still shoulders the weapon).
+    pub since_shot: f32,
+    pub shoulder: f32,
+    /// Weight-shifted idle clock, 0..1 blend and per-actor seed in [0, 1).
+    pub idle_t: f32,
+    pub idle_w: f32,
+    pub idle_seed: f32,
+    /// Current weight side (-1 left .. +1 right) of the idle (telemetry / tests).
+    pub idle_side: f32,
+    /// Catch step after a heavy hit: foot index, character-local offset and seconds left.
+    pub catch_foot: usize,
+    pub catch_off: Vec3,
+    pub catch_t: f32,
+    /// Outputs: pose-level aim blend (max(ads, shoulder) minus flinch) and the bore direction
+    /// (character-local) used this frame.
+    pub pose_ads: f32,
+    pub bore: Vec3,
+    /// Eye point (character-local) this frame.
+    pub eye: Vec3,
 }
 
 impl MotionState {
@@ -159,7 +183,27 @@ impl MotionState {
             limp_side: 1,
             limp_sev: 0.0,
             hold: 1.0,
+            recoil: crate::react::Recoil::default(),
+            since_shot: 1e3,
+            shoulder: 0.0,
+            idle_t: 0.0,
+            idle_w: 0.0,
+            idle_seed: 0.0,
+            idle_side: 0.0,
+            catch_foot: 0,
+            catch_off: Vec3::ZERO,
+            catch_t: 0.0,
+            pose_ads: 0.0,
+            bore: Vec3::NEG_Z,
+            eye: Vec3::ZERO,
         }
+    }
+
+    /// MOTION3: this actor fired one shot carrying `momentum` N s (`react::shot_momentum`):
+    /// body recoil kick + the weapon comes up to the shoulder / eye line for `SHOULDER_HOLD` s.
+    pub fn apply_shot(&mut self, momentum: f32) {
+        self.recoil.kick(momentum);
+        self.since_shot = 0.0;
     }
 
     /// Hit reaction: `dir` is the WORLD projectile direction, `energy_j` delivered energy.
@@ -369,6 +413,11 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
     st.pel_v += st.hits.buckle_v;
     st.hits.buckle_v = 0.0;
     st.hits.step(dt);
+    // MOTION3: recoil spring + "shouldered while firing" blend (fast up, slow down).
+    st.recoil.step(dt);
+    st.since_shot = (st.since_shot + dt).min(1e3);
+    let fire_t = (st.since_shot < crate::react::SHOULDER_HOLD) as i32 as f32;
+    st.shoulder += (fire_t - st.shoulder) * (dt * if fire_t > st.shoulder { 14.0 } else { 3.0 }).min(1.0);
     let w = prm.tension;
     let target = 0.0;
     // Take-off wind-up: a fast kinematic dip (the spring is too slow for a 0.07 s wind-up).
@@ -425,6 +474,30 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
         }
     }
     st.moving = moving;
+    // ---- MOTION3 weight-shifted idle: pelvis over one leg, free hip drops (knee bends),
+    // breathing, slow look-around (NPCs); fades out when moving, aiming, firing or staggered.
+    st.idle_t += dt;
+    let idle_target = if !moving && inp.grounded && st.prone < 0.3 { (1.0 - inp.ads.clamp(0.0, 1.0)) * (1.0 - st.shoulder) } else { 0.0 };
+    st.idle_w += (idle_target - st.idle_w) * (dt * 1.5).min(1.0);
+    let (idle_side, breath, look) = crate::react::idle_shift(st.idle_t, st.idle_seed);
+    st.idle_side = idle_side;
+    let iw = smoothstep(st.idle_w) * (1.0 - st.hits.stagger).max(0.0);
+    let npc_k = if inp.extra.npc { 1.0 } else { 0.6 };
+    let shift = idle_side * 0.045 * s * iw * npc_k;
+    let hip_tilt = |side: f32| 0.025 * s * iw * npc_k * (-idle_side * side).max(0.0);
+    // ---- MOTION3 catch step: a heavy hit makes one foot step along the shot, then recover.
+    if let Some(off) = st.hits.step_req.take() {
+        if inp.grounded && !moving && st.prone < 0.02 && st.crouch < 0.5 {
+            let ow = Quat::from_rotation_y(yaw) * off;
+            let along = |f: &FootState| (f.ball - root).dot(ow);
+            st.catch_foot = if along(&st.feet[0]) <= along(&st.feet[1]) { 0 } else { 1 };
+            st.catch_off = off * s;
+            st.catch_t = 1.0;
+        }
+    }
+    st.catch_t = (st.catch_t - dt).max(0.0);
+    let (catch_foot, catch_t) = (st.catch_foot, st.catch_t);
+    let catch_w = if catch_t > 0.3 { Quat::from_rotation_y(yaw) * st.catch_off } else { Vec3::ZERO };
     // Limp: the clock runs faster while the injured foot is in stance (short, painful
     // stance) and slower otherwise, so the mean cadence is unchanged:
     //   w1 = 1 + 0.9 sev during injured stance, w2 = (1 - duty) / (1 - duty / w1) elsewhere.
@@ -493,7 +566,8 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
                     let (ty, tp) = plant_height(&sk, ground, tgt, tyaw);
                     tgt.y = ty;
                     f.progress = prog;
-                    f.ball = arc(f.from, tgt, prog, gs.clearance * s);
+                    // MOTION3 sprint knee drive: the swing foot rides higher (thigh near horizontal).
+                    f.ball = arc(f.from, tgt, prog, (gs.clearance + 0.14 * st.sprint) * s);
                     swing_pose(&mut f, tyaw, tp);
                 }
             } else {
@@ -505,17 +579,19 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
         } else if f.planted {
             f.heel_up += (0.0 - f.heel_up) * (dt * 10.0).min(1.0);
             f.weight = 1.0;
-            let rb = rest_ball(side);
+            let catching = i == catch_foot && catch_t > 0.0;
+            let rb = rest_ball(side) + if i == catch_foot { catch_w } else { Vec3::ZERO };
             let err = Vec3::new(f.ball.x - rb.x, 0.0, f.ball.z - rb.z).length();
             let yaw_err = ang_diff(f.yaw, tyaw).abs();
-            let needs = err > 0.16 * s || yaw_err > 0.45;
+            let needs = err > if catching { 0.05 * s } else { 0.16 * s } || yaw_err > 0.45;
             // Pick the foot with the larger error first; only one foot steps at a time.
             if needs && other_planted {
                 lift(&mut f);
             }
         } else {
-            f.progress = (f.progress + dt / 0.26).min(1.0);
-            let mut tgt = rest_ball(side);
+            let catching = i == catch_foot && catch_t > 0.0;
+            f.progress = (f.progress + dt / if catching { 0.18 } else { 0.26 }).min(1.0);
+            let mut tgt = rest_ball(side) + if i == catch_foot { catch_w } else { Vec3::ZERO };
             let (ty, tp) = plant_height(&sk, ground, tgt, tyaw);
             tgt.y = ty;
             f.ball = arc(f.from, tgt, f.progress, 0.05 * s);
@@ -550,9 +626,9 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
                 continue;
             }
             let (ankle, ..) = foot_points(&sk, f);
-            let hip = root + right * (side * sk.hip_half);
+            let hip = root + right * (side * sk.hip_half + shift);
             let dh = Vec3::new(ankle.x - hip.x, 0.0, ankle.z - hip.z).length();
-            let lim = if dh < reach { ankle.y + (reach * reach - dh * dh).sqrt() } else { ankle.y } + sk.hip_drop;
+            let lim = if dh < reach { ankle.y + (reach * reach - dh * dh).sqrt() } else { ankle.y } + sk.hip_drop + hip_tilt(side);
             if lim < nominal {
                 pel_y = pel_y.min(nominal + f.weight * (lim - nominal));
             }
@@ -565,7 +641,7 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
             if !f.planted {
                 continue;
             }
-            let hip = Vec3::new(root.x, pel_y - sk.hip_drop, root.z) + right * (side * sk.hip_half);
+            let hip = Vec3::new(root.x, pel_y - sk.hip_drop - hip_tilt(side), root.z) + right * (side * sk.hip_half + shift);
             let mut n = 0;
             while (foot_points(&sk, f).0 - hip).length() > sk.reach() * 0.999 && n < 24 {
                 f.heel_up += 0.05;
@@ -577,9 +653,12 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
     let inj_load = if inj_in_stance && inp.grounded { (PI * u_inj / duty.max(0.05)).sin().max(0.0) } else { 0.0 };
     let limp_lurch = 0.16 * sev * inj_load * if inj == 0 { -1.0 } else { 1.0 };
     pel_y -= 0.045 * sev * sk.leg * inj_load;
+    // MOTION3 flinch: the knees give a little under the hit.
+    let fl = st.hits.flinch.min(1.3);
+    pel_y -= 0.05 * s * fl;
     // Hit push: pelvis (and the upper body built on it) shoved along the shot, feet stay locked.
     let push_w = Quat::from_rotation_y(yaw) * Vec3::new(st.hits.push.x, 0.0, st.hits.push.z);
-    let pelvis_w = Vec3::new(root.x, pel_y, root.z) + push_w;
+    let pelvis_w = Vec3::new(root.x, pel_y, root.z) + push_w + right * shift;
     st.pelvis_world = pelvis_w;
 
     // ---- legs ------------------------------------------------------------------------------
@@ -593,7 +672,7 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
         (1, 1.0, Joint::HipR, Joint::KneeR, Joint::AnkleR, Joint::HeelR, Joint::BallR, Joint::ToeTipR),
     ];
     for (i, side, jh, jk, ja, jhe, jb, jt) in legs {
-        let hip = pelvis_w + right * (side * sk.hip_half) - Vec3::Y * sk.hip_drop;
+        let hip = pelvis_w + right * (side * sk.hip_half) - Vec3::Y * (sk.hip_drop + hip_tilt(side));
         if !inp.grounded {
             // Hanging legs: tucked on the way up, reaching for the ground on the way down.
             let f = &mut st.feet[i];
@@ -632,8 +711,12 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
     // ---- upper body (local space) ---------------------------------------------------------
     let pel_l = to_local(pelvis_w);
     pose.set(Joint::Pelvis, pel_l);
-    let lean_f = gs.lean + 0.35 * st.crouch + 0.1 * st.sneak + 0.08 * st.sprint;
-    let roll = 0.32 * st.lean + limp_lurch;
+    // MOTION3: a hit throws the torso along the shot (back when shot from the front), recoil
+    // rocks the chest back, the idle counter-tilts the spine over the shifted pelvis.
+    let fd = st.hits.flinch_dir;
+    let rk = st.recoil.x;
+    let lean_f = gs.lean + 0.35 * st.crouch + 0.1 * st.sneak + 0.36 * st.sprint - 0.30 * fl * fd.z - crate::react::ROCK * rk;
+    let roll = 0.32 * st.lean + limp_lurch + 0.22 * fl * fd.x - 0.03 * idle_side * iw * npc_k;
     let tw_aim = ang_diff(inp.aim_yaw, yaw).clamp(-1.5, 1.5);
     // Bladed stance with a long gun in both hands: the chest turns ~32 deg to the right of the
     // aim so the support shoulder comes forward toward the foregrip (head still faces the aim).
@@ -649,14 +732,29 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
         cur += rot(k) * Vec3::Y * sk.spine[l];
         pose.set(j, cur);
     }
-    let neck = cur;
+    // Breathing (idle): chest and everything above rise and fall ~6 mm.
+    let breath_off = Vec3::Y * (0.006 * s * breath * iw);
+    pose.set(Joint::Chest, pose.get(Joint::Chest) + breath_off * 0.6);
+    let neck = cur + breath_off;
+    pose.set(Joint::Neck, neck);
+    // Pose-level aim blend: ADS, or shouldered because this actor just fired; a flinch drops it.
+    let handgun = matches!(inp.extra.grip, Some(g) if !g.long_gun() && g.length_m > 0.0);
+    let pose_ads = (inp.ads.clamp(0.0, 1.0).max(st.shoulder) * (1.0 - 0.6 * fl.min(1.0))).clamp(0.0, 1.0);
+    st.pose_ads = pose_ads;
     // Head looks along the aim; at ADS with a long gun it tilts onto the stock (cheek weld).
     let cheek = match inp.extra.grip {
-        Some(g) if g.long_gun() => 0.16 * inp.ads.clamp(0.0, 1.0) * smoothstep(st.hold),
+        Some(g) if g.long_gun() => 0.26 * pose_ads * smoothstep(st.hold),
         _ => 0.0,
     };
-    let qh = Quat::from_rotation_y(tw_aim + st.hits.twist * 0.5) * Quat::from_rotation_z(-roll * 0.6 - cheek) * Quat::from_rotation_x(-lean_f * 0.3 + pa * 0.55 - 0.5 * cheek);
+    let look_yaw = if inp.extra.npc { look * iw } else { 0.0 };
+    let qh = Quat::from_rotation_y(tw_aim + st.hits.twist * 0.5 + look_yaw) * Quat::from_rotation_z(-roll * 0.6 - cheek) * Quat::from_rotation_x(-lean_f * 0.3 + pa * 0.55 - 1.7 * cheek);
+    // Head snap (MOTION3): the head is thrown along the shot (headshots: 20-45 deg in ~50 ms).
+    let sd = Vec3::new(st.hits.snap_dir.x, 0.0, st.hits.snap_dir.z).normalize_or(Vec3::Z);
+    let qh = Quat::from_axis_angle(Vec3::Y.cross(sd).normalize_or(Vec3::X), st.hits.snap) * qh;
     let head = neck + qh * Vec3::Y * sk.spine[4];
+    // Eyes: BODY/CHAR2's face puts them 55 % up the skull (Head joint = skull base), 0.4 head forward.
+    let eye = head + qh * Vec3::new(0.0, 0.55 * sk.spine[5], -0.4 * sk.spine[5]);
+    st.eye = eye;
     pose.set(Joint::Head, head);
     pose.set(Joint::HeadTop, head + qh * Vec3::Y * sk.spine[5]);
     let qc = rot(1.0);
@@ -664,16 +762,39 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
     // Shoulders follow the aim: the girdle takes the full aim twist (via rot) plus extra pitch.
     let qs = qc * Quat::from_rotation_x(0.25 * pa);
     let (rs, us) = (qs * Vec3::X, qs * Vec3::Y);
+    // Recoil kicks the firing shoulder back along the chest (ShoulderR = the body-recoil probe).
+    let kick = crate::react::BACK * rk * s;
     for (side, jc, js) in [(-1.0f32, Joint::ClavicleL, Joint::ShoulderL), (1.0, Joint::ClavicleR, Joint::ShoulderR)] {
-        pose.set(jc, neck - uc * sk.clav_drop + rc * (side * sk.clav_half) + fc * 0.01 * sk.height);
-        pose.set(js, neck - us * sk.shoulder_drop + rs * (side * sk.shoulder_half));
+        let k = if side > 0.0 { 0.6 * kick } else { 0.2 * kick };
+        // Cheek weld: the firing shoulder shrugs up into the stock while the head comes down.
+        let shrug = if side > 0.0 { cheek / 0.26 * 0.05 * s } else { 0.0 };
+        pose.set(jc, neck - uc * sk.clav_drop + rc * (side * sk.clav_half) + fc * 0.01 * sk.height - fc * k * 0.5 + us * shrug * 0.5);
+        pose.set(js, neck - us * sk.shoulder_drop + rs * (side * sk.shoulder_half) - fc * k + us * shrug);
     }
-    // Weapon held on the aim line (low-ready when not aiming, lowered further when sprinting).
-    let pw = (pa - (1.0 - inp.ads.clamp(0.0, 1.0)) * 0.15 - st.sprint * 0.75).clamp(-1.3, 1.2);
-    let d = Vec3::new(-tw_aim.sin() * pw.cos(), pw.sin(), -tw_aim.cos() * pw.cos());
+    // Weapon direction (MOTION3): low ready (long gun 27 deg / pistol 36 deg muzzle-down) at
+    // idle/walk, on the aim when aiming or firing, muzzle flips with recoil, dips with a flinch;
+    // sprint = port arms (long gun across the chest, muzzle up-left) / pistol one-hand carry.
+    let low = match inp.extra.grip {
+        None => -0.15,
+        Some(_) if handgun => -0.62,
+        Some(_) => -0.48,
+    };
+    let rise = rk * if handgun { crate::react::RISE_HANDGUN } else { crate::react::RISE_LONG };
+    let carry_drop = if inp.extra.grip.is_none() { st.sprint * 0.75 } else { 0.0 };
+    let pw = ((low + 0.35 * pa) * (1.0 - pose_ads) + pa * pose_ads - 0.35 * fl + rise - carry_drop + 0.02 * breath * iw).clamp(-1.3, 1.2);
+    let tw_w = tw_aim + 0.015 * breath * iw;
+    let mut d = Vec3::new(-tw_w.sin() * pw.cos(), pw.sin(), -tw_w.cos() * pw.cos());
+    let sprint_k = smoothstep(st.sprint) * (1.0 - pose_ads);
+    if let (Some(g), true) = (inp.extra.grip, sprint_k > 0.01) {
+        let fa = Vec3::new(-tw_aim.sin(), 0.0, -tw_aim.cos());
+        let ra = Vec3::new(tw_aim.cos(), 0.0, -tw_aim.sin());
+        let port = if g.long_gun() { (fa * 0.62 + Vec3::Y * 0.55 - ra * 0.45).normalize() } else { (fa * 0.64 - Vec3::Y * 0.77).normalize() };
+        d = d.lerp(port, sprint_k).normalize_or(d);
+    }
+    st.bore = d;
     let gr = d.cross(Vec3::Y).normalize_or(Vec3::X);
     let gu = gr.cross(d);
-    let ads = inp.ads.clamp(0.0, 1.0);
+    let ads = pose_ads;
     let sh_r = pose.get(Joint::ShoulderR);
     let sh_l = pose.get(Joint::ShoulderL);
     let anchor = sh_r + fc * 0.05 * s - rc * (0.05 + 0.05 * ads) * s - uc * 0.02 * s;
@@ -702,7 +823,7 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
             } else {
                 sh_l
             };
-            let arm = ArmFrame { sk: &sk, sh_r, sh_l, rc, uc, fc, pel: pel_l, d, gr, gu, ads, phase: st.phase, moving };
+            let arm = ArmFrame { sk: &sk, sh_r, sh_l, rc, uc, fc, pel: pel_l, d, gr, gu, ads, phase: st.phase, moving, eye, sprint: sprint_k, kick };
             let held = grip_targets(&arm, &g);
             let away = holster_targets(&arm, &g);
             let w = smoothstep(st.hold);
@@ -800,6 +921,10 @@ struct ArmFrame<'a> {
     ads: f32,
     phase: f32,
     moving: bool,
+    /// Eye point (sight line for the pistol isosceles), sprint port-arms blend, recoil push-back (m).
+    eye: Vec3,
+    sprint: f32,
+    kick: f32,
 }
 
 /// Palm targets, hand (finger) directions and elbow poles: index 0 = right, 1 = left.
@@ -827,8 +952,15 @@ fn grip_targets(a: &ArmFrame, g: &GripInput) -> ArmTargets {
         // Butt in the shoulder pocket; at ADS it rises to a cheek weld (bore ~5 cm under the eye,
         // stock comb at the right cheek; the head tilts onto it).
         let anchor = a.sh_r + a.fc * (0.05 - 0.04 * a.ads) * s - a.rc * (0.05 + 0.03 * a.ads) * s + a.uc * (0.08 * a.ads - 0.02) * s;
-        let butt = anchor + (d * 0.10 - gu * 0.04) * (1.0 - a.ads) * s;
-        let mut pr = butt + d * gfb - gu * 0.05 * s;
+        // MOTION3 cheek weld: at ADS / firing the bore runs 5.5 cm under the right eye and the butt
+        // plate sits 17 cm behind the eye along the bore (the head is tilted onto the comb).
+        let weld = a.eye + a.rc * 0.03 * s - gu * 0.05 * s - d * 0.17 * s;
+        let anchor = anchor.lerp(weld, smoothstep(a.ads));
+        // Sprint port arms: the butt drops to the right hip, the gun lies across the chest.
+        // Low ready keeps the butt tucked in the pocket (the support hand then reaches the fore-end).
+        let butt = anchor + (-d * 0.02 - gu * 0.03) * (1.0 - a.ads) * s + (-a.uc * 0.30 + a.fc * 0.10) * s * a.sprint;
+        // Palm 6.5 cm under the bore (GEAR's grip_drop 0.065-0.07).
+        let mut pr = butt + d * gfb - gu * 0.065 * s;
         let dir_l = (d * 0.55 + gr * 0.25 - gu * 0.55).normalize_or(d);
         let mut pl = pr + d * (ffb - gfb);
         // Out of reach: slide the weapon back into the shoulder (<= 8 cm), then the support
@@ -855,17 +987,36 @@ fn grip_targets(a: &ArmFrame, g: &GripInput) -> ArmTargets {
                 break;
             }
         }
+        // Recoil: the whole weapon (both hands) is driven back into the shoulder.
+        let (pr, pl) = (pr - d * a.kick, pl - d * a.kick);
         ArmTargets { palm: [pr, pl], dir: [d, dir_l], pole: [pole_r, pole_l] }
     } else {
-        let mid = (a.sh_l + a.sh_r) * 0.5 - a.uc * 0.07 * s;
-        let mut pr = mid + d * (0.34 + 0.14 * a.ads) * s - gu * 0.03 * s;
+        // Pistol (MOTION3): two-hand low ready = gun in front of the right hip (a hand right of the
+        // centre line so it reads from the over-the-shoulder camera), muzzle 36 deg down-forward,
+        // support hand cupping; ADS / firing = isosceles: both arms extended with soft elbows,
+        // sights on the eye line, centred under the eyes.
+        let low = a.pel + a.rc * (sk.hip_half + 0.04 * s) + a.fc * 0.30 * s + a.uc * 0.10 * s;
+        let base = a.eye - gu * 0.075 * s;
+        let w0 = base - d * half_hand - a.sh_r;
+        let b = w0.dot(d);
+        let c = w0.length_squared() - (reach * 0.96) * (reach * 0.96);
+        let t = -b + (b * b - c).max(0.0).sqrt();
+        let iso = base + d * t.max(0.1 * s);
+        let mut pr = low.lerp(iso, a.ads);
+        // Sprint: one-hand carry, the gun hand pumps with the stride.
+        let pump = if a.moving { (a.phase * TAU).sin() } else { 0.0 };
+        pr += a.fc * (0.08 * s * pump * a.sprint);
         let over = (pr - d * half_hand - a.sh_r).length() - reach;
         if over > 0.0 {
             pr -= d * over * 1.1;
         }
-        // Support hand cups the firing hand from below/left.
-        let pl = pr - gu * 0.045 * s - d * 0.01 * s - gr * 0.012 * s;
-        let dir_l = (d * 0.35 + gr * 0.55 - gu * 0.35).normalize_or(d);
+        let pr = pr - d * a.kick;
+        // Support hand cups the firing hand from below/left (low ready and aiming); lets go and
+        // pumps when sprinting (one-hand carry).
+        let cup = pr - gu * 0.045 * s - d * 0.01 * s - gr * 0.012 * s;
+        let pump_l = a.sh_l - a.uc * 0.36 * s + a.fc * (0.10 - 0.16 * pump) * s + a.rc * 0.04 * s;
+        let pl = cup.lerp(pump_l, a.sprint);
+        let dir_l = (d * 0.35 + gr * 0.55 - gu * 0.35).normalize_or(d).lerp(a.fc * 0.6 - a.uc * 0.4, a.sprint).normalize_or(d);
         ArmTargets { palm: [pr, pl], dir: [d, dir_l], pole: [a.rc * 0.5 - a.uc * 0.9, -a.rc * 0.5 - a.uc * 0.9] }
     }
 }

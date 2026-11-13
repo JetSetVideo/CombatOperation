@@ -217,6 +217,10 @@ fn build_level(
                     let col = Color::linear_rgb(p.color[0], p.color[1], p.color[2]);
                     let mut m = pbr(p.material, col);
                     if p.emissive > 0.0 {
+                        // unlit draws base_color only: push it into HDR so glows (windows, lanterns, neon) read
+                        // brighter than any lit surface after tonemapping.
+                        let g = p.emissive.clamp(1.0, 6.0);
+                        m.base_color = Color::linear_rgb(p.color[0] * g, p.color[1] * g, p.color[2] * g);
                         m.unlit = true;
                         m.emissive = LinearRgba::rgb(p.color[0] * p.emissive, p.color[1] * p.emissive, p.color[2] * p.emissive);
                     }

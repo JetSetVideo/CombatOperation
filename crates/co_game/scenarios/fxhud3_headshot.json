@@ -1,0 +1,29 @@
+{
+ "duration": 20.0,
+ "mission": 0,
+ "god": true,
+ "shot_every": 0.5,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "idle at the range: 0 hits -> 0 panels"
+  },
+  {
+   "t": 1.5,
+   "slot": 2,
+   "crouch": true,
+   "label": "rifle, crouch"
+  },
+  {
+   "t": 3.0,
+   "engage": 80,
+   "aim": true,
+   "label": "engage the nearest visible bot's head"
+  },
+  {
+   "t": 18.0,
+   "aim": true,
+   "label": "hold aim: XIII strip"
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+{
+  "duration": 9,
+  "shot_every": 0,
+  "shots_at": [2.8, 4.3, 4.5, 4.7, 4.9, 5.1, 6.5],
+  "keys": [
+    {"t": 0.0, "label": "R2 muzzle: before firing"},
+    {"t": 4.0, "fire": true, "aim": true, "label": "R2 muzzle: full auto at night (warm muzzle light pulse)"},
+    {"t": 5.6, "fire": false, "aim": false, "label": "R2 muzzle: after"}
+  ]
+}

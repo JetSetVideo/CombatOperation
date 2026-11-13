@@ -1,0 +1,75 @@
+{
+ "duration": 7.0,
+ "shot_every": 1000,
+ "shots_at": [
+  3.6,
+  5.0,
+  6.4
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "briefing",
+   "god": true,
+   "aim_at": "point:-32.00,1.40,75.00",
+   "slot": 0
+  },
+  {
+   "t": 2.6,
+   "label": "lineup wide",
+   "god": true,
+   "cam": {
+    "pos": [
+     -19.6,
+     1.7,
+     75.0
+    ],
+    "look_at": [
+     -16.0,
+     1.0,
+     75.0
+    ],
+    "fov": 64
+   },
+   "aim_at": "point:-32.00,1.40,75.00"
+  },
+  {
+   "t": 4.0,
+   "label": "lineup guard/heavy/officer",
+   "god": true,
+   "cam": {
+    "pos": [
+     -18.0,
+     1.55,
+     73.0
+    ],
+    "look_at": [
+     -16.0,
+     1.15,
+     73.0
+    ],
+    "fov": 46
+   },
+   "aim_at": "point:-32.00,1.40,75.00"
+  },
+  {
+   "t": 5.4,
+   "label": "lineup sniper/women/civilian",
+   "god": true,
+   "cam": {
+    "pos": [
+     -18.0,
+     1.55,
+     76.5
+    ],
+    "look_at": [
+     -16.0,
+     1.15,
+     76.5
+    ],
+    "fov": 50
+   },
+   "aim_at": "point:-32.00,1.40,75.00"
+  }
+ ]
+}

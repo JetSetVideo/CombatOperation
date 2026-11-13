@@ -256,17 +256,23 @@ fn hit_reaction_snaps_and_decays() {
     let g = flat;
     let inp = input(Vec3::ZERO, Vec3::ZERO, Gait::Idle, Stance::Stand, &g);
     let base = step(&mut st, &inp, DT);
+    // MOTION3: the idle breathes/shifts weight, so compare against an un-hit twin.
+    let mut twin = st.clone();
     st.apply_hit(BodyPart::Head, Vec3::Z, 1500.0); // shot from the front, pushes the head back (+Z)
     let mut peak: f32 = 0.0;
     for _ in 0..6 {
         let p = step(&mut st, &inp, DT);
-        peak = peak.max(p.get(Joint::HeadTop).z - base.get(Joint::HeadTop).z);
+        let b = step(&mut twin, &inp, DT);
+        peak = peak.max(p.get(Joint::HeadTop).z - b.get(Joint::HeadTop).z);
     }
+    let _ = base;
     let bal_hit = st.balance;
-    for _ in 0..120 {
+    for _ in 0..180 {
         step(&mut st, &inp, DT);
+        step(&mut twin, &inp, DT);
     }
     let after = step(&mut st, &inp, DT);
+    let base = step(&mut twin, &inp, DT);
     let residual = (after.get(Joint::HeadTop) - base.get(Joint::HeadTop)).length();
     println!("head snap peak {:.3} m back, balance after hit {:.2}, residual after 2 s {:.5} m", peak, bal_hit, residual);
     assert!(peak > 0.03);

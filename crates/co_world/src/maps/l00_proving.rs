@@ -76,5 +76,124 @@ pub fn build() -> Kit {
     k.l.paper = p;
     k.l.ink = i;
     k.l.accents = a;
+    dress(&mut k);
     k
 }
+
+/// 1965 desert training annex dressing (props only: the solids above stay 1:1 with wave 0 so
+/// every existing scenario still lines up): mesas, Quonset huts, water tower, range boards
+/// and flags, pop-up target silhouettes, jeeps, telephone line, perimeter fence, cacti,
+/// bleachers, fuel drums, the range office sign, a tower roof + searchlight.
+fn dress(k: &mut Kit) {
+    use super::kit_c::*;
+    use crate::def::PropShape::*;
+    use co_core::Vec3;
+    use std::f32::consts::FRAC_PI_2;
+    let tan = [0.78, 0.58, 0.40];
+    let rust = [0.70, 0.42, 0.28];
+    let olive = [0.36, 0.40, 0.24];
+    // mesas and buttes on the horizon (outside the bounds)
+    for (i, (x, z, w, h)) in [(-120.0f32, -140.0f32, 70.0f32, 38.0f32), (-30.0, -170.0, 90.0, 52.0), (70.0, -150.0, 60.0, 30.0), (140.0, -60.0, 50.0, 44.0), (-150.0, 10.0, 60.0, 34.0), (120.0, 80.0, 70.0, 26.0)].into_iter().enumerate() {
+        let col = if i % 2 == 0 { tan } else { rust };
+        k.prop(Box, v(x, h * 0.5, z), v(w, h, w * 0.6), v(i as f32 * 0.4, 0.0, 0.0), col, Sand, "mesa");
+        k.prop(Box, v(x, h + 1.2, z), v(w * 0.9, 2.4, w * 0.5), v(i as f32 * 0.4, 0.0, 0.0), [0.62, 0.40, 0.30], Sand, "mesa cap");
+        k.prop(Sphere, v(x + w * 0.4, 0.0, z + 8.0), v(w * 0.7, h * 0.9, w * 0.5), Vec3::ZERO, col, Sand, "talus");
+    }
+    // Quonset huts (west), half-buried corrugated half-cylinders with end walls and doors
+    for (i, z) in [10.0f32, -6.0, -40.0].into_iter().enumerate() {
+        let c = v(-44.0, 0.0, z);
+        k.prop(Cylinder, c, v(7.0, 12.0, 7.0), v(FRAC_PI_2, FRAC_PI_2, 0.0), [0.62, 0.64, 0.60], SheetMetal, "quonset hut");
+        k.prop(Box, c + v(6.02, 1.1, 0.0), v(0.1, 2.2, 1.4), Vec3::ZERO, [0.35, 0.30, 0.22], Wood, "hut door");
+        neon(k, &format!("{}", i + 1), c + v(6.05, 2.75, 0.0), FRAC_PI_2, 0.6, [0.1, 0.1, 0.1], 0.0, false, Some([0.95, 0.95, 0.9]));
+    }
+    // water tower (north-east)
+    let wt = v(40.0, 0.0, -55.0);
+    for (dx, dz) in [(-2.0f32, -2.0f32), (2.0, -2.0), (-2.0, 2.0), (2.0, 2.0)] {
+        k.prop(Box, wt + v(dx * 0.8, 6.0, dz * 0.8), v(0.3, 12.0, 0.3), v(0.0, dz * 0.04, -dx * 0.04), [0.45, 0.35, 0.25], Wood, "water tower leg");
+    }
+    k.prop(Cylinder, wt + Vec3::Y * 14.0, v(5.0, 4.0, 5.0), Vec3::ZERO, [0.55, 0.42, 0.30], Wood, "water tower");
+    k.prop(Cone, wt + Vec3::Y * 16.8, v(5.6, 1.6, 5.6), Vec3::ZERO, [0.40, 0.30, 0.22], Wood, "water tower");
+    // range distance boards + red range flags
+    for (txt, z) in [("25", -2.0f32), ("50", -27.0), ("75", -52.0)] {
+        neon(k, txt, v(-30.0, 2.4, z), FRAC_PI_2, 0.9, [0.08, 0.08, 0.08], 0.0, false, Some([0.95, 0.94, 0.88]));
+        k.prop(Box, v(-30.05, 1.0, z), v(0.15, 2.0, 0.15), Vec3::ZERO, [0.4, 0.3, 0.2], Wood, "board post");
+    }
+    for (x, z) in [(-28.0f32, -64.0f32), (28.0, -64.0), (-28.0, 8.0), (28.0, 8.0)] {
+        k.prop(Cylinder, v(x, 3.0, z), v(0.08, 6.0, 0.08), Vec3::ZERO, [0.85, 0.85, 0.85], Steel, "flagpole");
+        k.prop(Box, v(x + 0.75, 5.5, z), v(1.4, 0.9, 0.03), Vec3::ZERO, [0.85, 0.12, 0.10], Fabric, "range flag");
+    }
+    // pop-up target silhouettes at the far line
+    for i in 0..8 {
+        let x = -21.0 + i as f32 * 6.0;
+        let z = -58.0 - (i % 2) as f32 * 3.0;
+        k.prop(Box, v(x, 0.5, z), v(1.4, 1.0, 0.3), Vec3::ZERO, [0.76, 0.66, 0.46], Sand, "target berm");
+        k.prop(Box, v(x, 1.55, z), v(0.06, 1.1, 0.06), Vec3::ZERO, [0.4, 0.3, 0.2], Wood, "target post");
+        k.prop(Capsule, v(x, 1.75, z - 0.05), v(1.0, 1.4, 0.06), Vec3::ZERO, [0.15, 0.20, 0.12], Plywood, "target silhouette");
+        k.prop(Sphere, v(x, 2.75, z - 0.05), v(0.45, 0.5, 0.06), Vec3::ZERO, [0.15, 0.20, 0.12], Plywood, "target silhouette");
+    }
+    // two M151-style jeeps by the huts
+    for (x, z) in [(-36.0f32, 18.0f32), (-36.0, -16.0)] {
+        let c = v(x, 0.0, z);
+        k.prop(Box, c + v(0.0, 0.75, 0.0), v(1.6, 0.55, 3.4), Vec3::ZERO, olive, SheetMetal, "jeep");
+        k.prop(Box, c + v(0.0, 1.2, -1.0), v(1.5, 0.35, 1.3), Vec3::ZERO, olive, SheetMetal, "jeep hood");
+        k.prop(Box, c + v(0.0, 1.55, -0.3), v(1.5, 0.5, 0.05), v(0.0, -0.2, 0.0), [0.55, 0.65, 0.65], Glass, "jeep windshield");
+        for (dx, dz) in [(-0.8f32, -1.1f32), (0.8, -1.1), (-0.8, 1.1), (0.8, 1.1)] {
+            k.prop(Cylinder, c + v(dx, 0.4, dz), v(0.8, 0.25, 0.8), v(0.0, 0.0, FRAC_PI_2), [0.1, 0.1, 0.1], Rubber, "wheel");
+        }
+        k.prop(Box, c + v(0.0, 1.0, 1.65), v(0.9, 0.4, 0.1), Vec3::ZERO, [0.95, 0.95, 0.9], SheetMetal, "jeep star panel");
+    }
+    // telephone line along the east edge
+    let mut last: Option<Vec3> = None;
+    for i in 0..8 {
+        let p = v(50.0, 0.0, 70.0 - i as f32 * 20.0);
+        k.prop(Cylinder, p + Vec3::Y * 4.0, v(0.25, 8.0, 0.25), Vec3::ZERO, [0.38, 0.28, 0.18], Wood, "telephone pole");
+        k.prop(Box, p + Vec3::Y * 7.4, v(0.15, 0.15, 1.8), Vec3::ZERO, [0.38, 0.28, 0.18], Wood, "telephone pole");
+        let top = p + Vec3::Y * 7.5;
+        if let Some(a) = last {
+            beam(k, a, top, 0.03, [0.1, 0.1, 0.1], Steel, "telephone wire");
+        }
+        last = Some(top);
+    }
+    // perimeter fence (west and east): posts + two wire strands
+    for x in [-53.0f32, 53.0] {
+        for j in 0..15 {
+            k.prop(Box, v(x, 0.7, 70.0 - j as f32 * 10.0), v(0.1, 1.4, 0.1), Vec3::ZERO, [0.45, 0.35, 0.25], Wood, "fence post");
+        }
+        for y in [0.7f32, 1.25] {
+            k.prop(Box, v(x, y, 0.0), v(0.02, 0.02, 140.0), Vec3::ZERO, [0.35, 0.35, 0.35], Steel, "barbed wire");
+        }
+    }
+    // cacti, scrub, tumbleweeds
+    for i in 0..10u32 {
+        let x = -48.0 + hash(i * 3 + 1) * 96.0;
+        let z = -70.0 + hash(i * 5 + 2) * 140.0;
+        if x.abs() < 24.0 && z > -66.0 && z < 30.0 {
+            continue; // keep the firing lanes clean
+        }
+        let h = 1.6 + hash(i) * 1.6;
+        k.prop(Capsule, v(x, h * 0.5, z), v(0.5, h, 0.5), Vec3::ZERO, [0.30, 0.48, 0.28], Wood, "cactus");
+        k.prop(Capsule, v(x + 0.45, h * 0.6, z), v(0.28, h * 0.4, 0.28), v(0.0, 0.0, -0.3), [0.30, 0.48, 0.28], Wood, "cactus");
+        k.prop(Sphere, v(x - 2.0, 0.35, z + 1.5), v(0.9, 0.6, 0.9), Vec3::ZERO, [0.62, 0.55, 0.35], Wood, "scrub");
+    }
+    // observation bleachers behind the start line
+    for s in 0..3 {
+        k.prop(Box, v(18.0, 0.25 + s as f32 * 0.5, 30.0 + s as f32 * 0.8), v(8.0, 0.5 + s as f32 * 1.0, 0.8), Vec3::ZERO, [0.55, 0.42, 0.28], Wood, "bleachers");
+    }
+    k.prop(Box, v(18.0, 3.4, 31.0), v(8.6, 0.12, 3.0), v(0.0, -0.1, 0.0), [0.40, 0.42, 0.30], Fabric, "bleachers roof");
+    // fuel drums by the huts
+    for i in 0..8 {
+        let p = v(-38.5 + (i % 4) as f32 * 0.65, 0.45, 0.5 + (i / 4) as f32 * 0.65);
+        k.prop(Cylinder, p, v(0.58, 0.9, 0.58), Vec3::ZERO, if i % 3 == 0 { [0.65, 0.20, 0.15] } else { olive }, SheetMetal, "fuel drum");
+    }
+    // range office sign on the brick house, tower roof + searchlight
+    neon(k, "RANGE", v(-14.0, 2.75, -17.8), 0.0, 0.45, [0.1, 0.1, 0.1], 0.0, false, Some([0.92, 0.88, 0.70]));
+    k.prop(Wedge, v(4.0, 8.0, -46.0), v(3.4, 0.8, 3.4), v(FRAC_PI_2, 0.0, 0.0), [0.45, 0.35, 0.25], Wood, "tower roof");
+    k.prop(Cylinder, v(5.2, 7.6, -45.0), v(0.5, 0.5, 0.5), v(0.0, FRAC_PI_2, 0.0), [0.25, 0.25, 0.27], Steel, "searchlight");
+    for (dx, dz) in [(-1.2f32, -1.2f32), (1.2, -1.2), (-1.2, 1.2), (1.2, 1.2)] {
+        k.prop(Box, v(4.0 + dx, 7.3, -46.0 + dz), v(0.12, 1.6, 0.12), Vec3::ZERO, [0.45, 0.35, 0.25], Wood, "tower roof post");
+    }
+    // windsock at the platform
+    k.prop(Cylinder, v(18.0, 3.5, -27.5), v(0.07, 3.0, 0.07), Vec3::ZERO, [0.8, 0.8, 0.8], Steel, "windsock pole");
+    k.prop(Cone, v(18.7, 4.8, -27.5), v(0.4, 1.3, 0.4), v(0.0, 0.0, FRAC_PI_2 + 0.25), [1.0, 0.45, 0.1], Fabric, "windsock");
+}
+

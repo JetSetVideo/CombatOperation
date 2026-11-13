@@ -208,6 +208,20 @@ pub fn yaw_toward(dir: Vec3) -> f32 {
 
 /// One vision sample. Rays are only cast when the target is inside the field and range.
 pub fn see<O: Occluder + ?Sized>(eye: Vec3, gaze_yaw: f32, p: &VisionParams, t: &TargetView, occ: &O) -> Sight {
+    see_with(eye, gaze_yaw, p, t, occ, &|_, _| 1.0)
+}
+
+/// [`see`] with smoke clouds: each LOS ray is also attenuated by the clouds it crosses at `now`
+/// (`SmokeField::transmission`), so a target behind or inside a dense cloud scores 0.
+pub fn see_smoked<O: Occluder + ?Sized>(eye: Vec3, gaze_yaw: f32, p: &VisionParams, t: &TargetView, occ: &O, smoke: &crate::smoke::SmokeField, now: f32) -> Sight {
+    if smoke.is_empty() {
+        return see(eye, gaze_yaw, p, t, occ);
+    }
+    see_with(eye, gaze_yaw, p, t, occ, &|a, b| smoke.transmission(a, b, now))
+}
+
+/// [`see`] with an extra per-ray transmission term (smoke, foliage...).
+pub fn see_with<O: Occluder + ?Sized>(eye: Vec3, gaze_yaw: f32, p: &VisionParams, t: &TargetView, occ: &O, extra: &dyn Fn(Vec3, Vec3) -> f32) -> Sight {
     let to = t.center - eye;
     let d = to.length();
     let range = p.range(t.light);
@@ -225,7 +239,10 @@ pub fn see<O: Occluder + ?Sized>(eye: Vec3, gaze_yaw: f32, p: &VisionParams, t: 
     }
     let mut sum = 0.0;
     for &pt in t.points {
-        sum += visual_transmission(occ, eye, pt);
+        let e = extra(eye, pt);
+        if e > 0.0 {
+            sum += visual_transmission(occ, eye, pt) * e;
+        }
         s.rays += 1;
     }
     s.los_fraction = if t.points.is_empty() { 0.0 } else { sum / t.points.len() as f32 };
@@ -315,6 +332,48 @@ mod tests {
         let wall = SolidList(vec![(Aabb::from_center_half(Vec3::new(0.0, 1.5, -5.0), Vec3::new(4.0, 1.5, 0.15)), MaterialId::Concrete)]);
         assert_eq!(see(eye, 0.0, &VisionParams::default(), &view(&pts, 1.0, 0.0), &wall).score, 0.0);
     }
+
+    #[test]
+    fn smoke_cloud_hides_the_target_for_its_lifetime() {
+        // F12 closure: a guard staring at a running, lit player 12 m away; a 3 m cloud between them
+        // (SmokeDeployed radius 3, 8 s) -> 0 detections while it lasts, normal sight afterwards.
+        use crate::smoke::SmokeField;
+        use crate::{Mind, MindParams, Stimuli};
+        let pts = body_points(Vec3::new(0.0, 0.0, -12.0), Stance::Stand);
+        let eye = Vec3::new(0.0, 1.62, 0.0);
+        let p = VisionParams::default();
+        let s = SolidList::default();
+        let mut smoke = SmokeField::default();
+        smoke.add(Vec3::new(0.0, 0.0, -6.0), 3.0, 8.0, 0.0);
+        let clear = see(eye, 0.0, &p, &view(&pts, 1.0, 4.6), &s);
+        assert!(clear.score > 0.2, "clear {}", clear.score);
+        let mut mind = Mind::default();
+        let mp = MindParams::default();
+        let mut detections = 0;
+        let mut t = SMOKE_DT;
+        // Bloom first 0.8 s: thin cloud lets some light through, count from full density on.
+        while t < 8.0 - crate::smoke::SMOKE_FADE_S {
+            let sg = see_smoked(eye, 0.0, &p, &view(&pts, 1.0, 4.6), &s, &smoke, t);
+            if t >= crate::smoke::SMOKE_BLOOM_S {
+                assert_eq!(sg.score, 0.0, "seen through smoke at t={t}");
+                mind.step(SMOKE_DT, &Stimuli { sight: sg.score, sight_pos: Some(pts[1]), ..Default::default() }, &mp);
+                if sg.score > mp.sight_floor {
+                    detections += 1;
+                }
+            }
+            t += SMOKE_DT;
+        }
+        assert_eq!(detections, 0);
+        assert_eq!(mind.level, 0.0, "awareness never rises behind smoke");
+        // After the cloud is gone the same view is back to the clear score.
+        let after = see_smoked(eye, 0.0, &p, &view(&pts, 1.0, 4.6), &s, &smoke, 9.0);
+        assert!((after.score - clear.score).abs() < 1e-6);
+        // A target beside the cloud is still seen.
+        let side = body_points(Vec3::new(9.0, 0.0, -12.0), Stance::Stand);
+        assert!(see_smoked(eye, -0.64, &p, &view(&side, 1.0, 4.6), &s, &smoke, 4.0).score > 0.05);
+    }
+
+    const SMOKE_DT: f32 = 1.0 / 60.0;
 
     #[test]
     fn behind_is_never_seen_and_no_rays_cast() {

@@ -31,6 +31,10 @@ struct CelParams {
     // water box (world AABB) for foam lines
     bmin: vec4<f32>,
     bmax: vec4<f32>,
+    // x = actor (0/1), y = night actor floor (display), z = night rim strength, w = night (0/1)
+    p2: vec4<f32>,
+    // rgb = night rim / inner-line colour (display linear)
+    rim: vec4<f32>,
 }
 
 @group(2) @binding(100) var<uniform> cel: CelParams;
@@ -51,8 +55,16 @@ fn hard(t: f32, edge: f32) -> f32 {
 fn cel_tone(t: f32, bands: f32) -> f32 {
     var tone = 0.08 + 0.22 * hard(t, 0.05) + 0.25 * hard(t, 0.30) + 0.45 * hard(t, 0.62);
     if (bands > 3.5) {
-        // 4th "hot" band: lamp pools / sun glare keep their real intensity.
-        tone = mix(tone, max(t, 1.0), hard(t, 1.35));
+        // Night lamp pools: concentric FLAT rings (BD cut-out light shapes) on a geometric ladder
+        // 1.35 x 1.8^k (k = 0..6), unbounded enough that a lamp/muzzle pool keeps its real punch.
+        // Mirror: render::cel_tone.
+        var hot = tone;
+        var e = 1.35;
+        for (var k = 0; k < 7; k++) {
+            hot = mix(hot, e, hard(t, e));
+            e = e * 1.8;
+        }
+        tone = hot;
     }
     return tone;
 }
@@ -138,9 +150,21 @@ fn fragment(
 
     // Light ratio actually received (shadow maps, point lights, NdotL included).
     let t = lum(lit.rgb) / max(lum(albedo), 0.02) / key;
+    // Band input: DIRECT light share + 55 % of the ambient share, so a cast shadow (ambient only)
+    // drops out of the lit band (day: mid band = halftone; night: shadow band) even under a strong
+    // sky ambient. Mirror: render::band_input (unit tested). Hot rings / silhouettes use raw t.
+    let amb_share = clamp(lum(lights.ambient_color.rgb) * view.exposure / key, 0.0, 0.95);
+    let tb = 0.55 * amb_share + max(t - amb_share, 0.0) / (1.0 - amb_share);
     let bands = cel.p0.x;
-    let tone = cel_tone(t, bands);
+    let tone = cel_tone(tb, bands);
     var col = albedo * tone * key;
+    // hot band (lamp pools, muzzle light): keep the HUE of the received light (sodium orange,
+    // warm muzzle) — the band ladder alone only carries luminance
+    if (bands > 3.5) {
+        let rec = lit.rgb / max(albedo, vec3<f32>(0.02));
+        let hue = clamp(rec / max(lum(rec), 1e-6), vec3<f32>(0.0), vec3<f32>(3.0));
+        col = col * mix(vec3<f32>(1.0), hue, hard(t, 1.35));
+    }
 
     // stamped specular blob (hard-edged, only in lit areas)
     let rough = pbr_input.material.perceptual_roughness;
@@ -158,12 +182,32 @@ fn fragment(
     // keep emissive (muzzle flashes, lamps) on top of the bands
     col += pbr_input.material.emissive.rgb * view.exposure;
 
+    // ---- night characters (F1): Sin-City silhouette + light inner ink line ----
+    // Moonlit/unlit parts of a figure become a designed dark mass in the costume's hue (the sets
+    // are lifted by the grade pass, so the figure separates by value); a level-coloured inner
+    // line just inside the silhouette draws the form. In a lamp pool (hot band) the costume shows.
+    var sil = 0.0;
+    var rim_ln = 0.0;
+    if (cel.p2.x > 0.5 && cel.p2.w > 0.5) {
+        let a_l = max(lum(albedo), 0.03);
+        let hue = clamp(mix(vec3<f32>(a_l), albedo, 0.7) / a_l, vec3<f32>(0.0), vec3<f32>(2.5));
+        sil = 1.0 - smoothstep(1.25, 1.6, t);
+        col = mix(col, hue * cel.p2.y, sil * 0.9);
+        let rimv = 1.0 - clamp(dot(N, V), 0.0, 1.0);
+        rim_ln = clamp(hard(rimv, 0.62) * cel.p2.z * mix(0.5, 1.0, sil), 0.0, 1.0);
+        col = mix(col, cel.rim.rgb * 1.2, rim_ln * 0.9);
+    }
+
     // Opaque surfaces carry their cel band in alpha (bloom, volumetric fog and
     // tonemapping all preserve alpha) so the ink pass can put halftone/hatching
     // on SHADOW bands rather than on dark albedo. 1 = lit, 0.25 = deepest.
     var a = lit.a;
     if (lit.a > 0.999) {
         a = 0.25 + 0.75 * clamp(tone, 0.0, 1.0);
+        // night silhouette marker for the grade pass (no lift) — the inner line stays "lit"
+        if (sil > 0.5) {
+            a = select(0.2, 1.0, rim_ln > 0.5);
+        }
     }
     out.color = vec4<f32>(col, a);
 #ifdef DISTANCE_FOG

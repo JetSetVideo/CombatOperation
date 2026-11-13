@@ -1,0 +1,14 @@
+{
+ "duration": 2.6,
+ "shot_every": 1000,
+ "shots_at": [
+  2.4
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "probe",
+   "god": true
+  }
+ ]
+}

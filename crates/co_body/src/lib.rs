@@ -113,6 +113,7 @@ pub mod cloth;
 pub mod gear;
 pub mod hitbox;
 pub mod skeleton;
+pub mod wardrobe;
 
 pub use archetype::{Archetype, Era, Headgear, HairStyle, Jacket, OutfitHint, Sex};
 pub use cloth::{Chain, ChainParams};

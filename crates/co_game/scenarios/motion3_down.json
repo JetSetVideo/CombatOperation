@@ -1,0 +1,63 @@
+{
+ "duration": 32.0,
+ "mission": 0,
+ "god": true,
+ "shot_every": 100,
+ "shots_at": [
+  8.0,
+  10.0,
+  12.0,
+  13.0,
+  14.0,
+  15.0,
+  16.0,
+  18.0,
+  20.0,
+  22.0,
+  24.0,
+  26.0,
+  28.0,
+  30.0,
+  31.6
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "slot": 1,
+   "goto": [
+    2.0,
+    0.0,
+    2.0
+   ],
+   "wait": true,
+   "wait_max": 15,
+   "label": "walk to 14 m from the patrolling guard"
+  },
+  {
+   "t": 0.5,
+   "slot": 1,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "aimed fire at the guard until he drops"
+  },
+  {
+   "t": 9.0,
+   "slot": 1,
+   "cam": {
+    "pos": [
+     4.0,
+     7.5,
+     -6.5
+    ],
+    "look_at": [
+     0.5,
+     0.3,
+     -13.5
+    ],
+    "fov": 48
+   },
+   "label": "high cam on the guard's patrol line: the body must stay on the floor (pelvis < 0.4 m) >= 5 s"
+  }
+ ]
+}

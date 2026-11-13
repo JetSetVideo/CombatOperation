@@ -228,10 +228,27 @@ impl B {
         self.raw(PartTag::Grip, mat, Shape::Box, c, Vec3::new(w, len, d), rot)
     }
     /// Box magazine below the bore; `curve` > 0 = bottom toward the muzzle.
+    /// `curve` >= 0.2 rad builds a real banana arc (CHAR2, F8): 4 overlapping
+    /// segments whose tilt grows from 0.25 to 1.6 x `curve`, so the magazine bends.
     fn mag(&mut self, mat: PartMat, z: f32, top: f32, len: f32, w: f32, d: f32, curve: f32) -> &mut Self {
-        let rot = Quat::from_rotation_x(curve);
-        let c = Vec3::new(0.0, top, -z) + rot * Vec3::new(0.0, -len * 0.5, 0.0);
-        self.raw(PartTag::Magazine, mat, Shape::Box, c, Vec3::new(w, len, d), rot)
+        if curve < 0.2 {
+            let rot = Quat::from_rotation_x(curve);
+            let c = Vec3::new(0.0, top, -z) + rot * Vec3::new(0.0, -len * 0.5, 0.0);
+            return self.raw(PartTag::Magazine, mat, Shape::Box, c, Vec3::new(w, len, d), rot);
+        }
+        const N: usize = 4;
+        let seg = len / N as f32;
+        let mut p = Vec3::new(0.0, top, -z);
+        for i in 0..N {
+            let a = curve * (0.25 + 1.35 * i as f32 / (N - 1) as f32);
+            let rot = Quat::from_rotation_x(a);
+            let c = p + rot * Vec3::new(0.0, -seg * 0.5, 0.0);
+            // Front-to-back depth tapers a little toward the floor plate like the real magazine.
+            let dd = d * (1.0 - 0.06 * i as f32);
+            self.raw(PartTag::Magazine, mat, Shape::Box, c, Vec3::new(w, seg + 0.008, dd), rot);
+            p += rot * Vec3::new(0.0, -seg, 0.0);
+        }
+        self
     }
     /// Post sight (accent) at butt-distance `z`, standing on height `y`.
     fn sight(&mut self, z: f32, y: f32, h: f32) -> &mut Self {
@@ -567,6 +584,8 @@ pub enum CarrySpot {
     BackCross,
     /// Belt pouch front-left (grenades).
     Belt,
+    /// Not shown: at most ONE long gun rides on the back (jury V1, F8); the others are stowed.
+    Stowed,
 }
 
 pub fn carry_spot(spec: &GunSpec, nth_long: usize) -> CarrySpot {
@@ -576,7 +595,7 @@ pub fn carry_spot(spec: &GunSpec, nth_long: usize) -> CarrySpot {
         if nth_long == 0 {
             CarrySpot::Back
         } else {
-            CarrySpot::BackCross
+            CarrySpot::Stowed
         }
     } else {
         CarrySpot::HipR
@@ -597,11 +616,11 @@ pub fn carry_local(spec: &GunSpec, spot: CarrySpot, s: f32, half_w: f32, depth: 
             // Put the grip/rear of the slide at the belt line, muzzle hanging down.
             (grip_at - rot * Vec3::new(0.0, 0.0, -spec.grip_from_butt * 0.3), rot)
         }
-        CarrySpot::Back | CarrySpot::BackCross => {
+        CarrySpot::Back | CarrySpot::BackCross | CarrySpot::Stowed => {
             let tilt = if spot == CarrySpot::Back { 0.62 } else { -0.62 };
             // Muzzle up, lying flat against the back (weapon +X -> +Z back), then tilted across.
             let rot = Quat::from_rotation_z(tilt) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2);
-            let centre = Vec3::new(0.0, -0.05 * s, depth + 0.05 * s + if spot == CarrySpot::BackCross { 0.035 * s } else { 0.0 });
+            let centre = Vec3::new(0.0, -0.05 * s, depth + SLING_OFFSET * s + if spot == CarrySpot::BackCross { 0.035 * s } else { 0.0 });
             (centre - rot * Vec3::new(0.0, 0.0, -l * 0.5), rot)
         }
         CarrySpot::Belt => {
@@ -611,6 +630,68 @@ pub fn carry_local(spec: &GunSpec, spot: CarrySpot, s: f32, half_w: f32, depth: 
             (at - rot * Vec3::new(0.0, 0.0, -l * 0.5), rot)
         }
     }
+}
+
+/// Spine offset of the slung gun's bore axis behind the back surface (jury: 4-6 cm).
+pub const SLING_OFFSET: f32 = 0.05;
+
+/// Torso parts a slung long gun must never enter (arms swing freely, they are excluded).
+pub const SLING_TORSO: [co_core::BodyPart; 11] = {
+    use co_core::BodyPart::*;
+    [Neck, Chest, Abdomen, UpperBack, MiddleBack, LowerBack, Hips, Buttocks, ShoulderL, ShoulderR, Groin]
+};
+
+/// Sample points of a placed gun (every part's centre and 8 box corners), in the placement's space.
+pub fn gun_samples(spec: &GunSpec, place: (Vec3, Quat), mut f: impl FnMut(Vec3)) {
+    for p in &spec.parts {
+        let h = p.size * 0.5;
+        f(place.0 + place.1 * p.center);
+        for sx in [-1.0f32, 1.0] {
+            for sy in [-1.0f32, 1.0] {
+                for sz in [-1.0f32, 1.0] {
+                    f(place.0 + place.1 * (p.center + p.rot * Vec3::new(sx * h.x, sy * h.y, sz * h.z)));
+                }
+            }
+        }
+    }
+}
+
+/// Deepest penetration (m, > 0 = inside) of a placed gun into the capsules grown by `margin`.
+pub fn sling_penetration(spec: &GunSpec, place: (Vec3, Quat), caps: &[co_core::Capsule], margin: f32) -> f32 {
+    let mut worst = f32::MIN;
+    gun_samples(spec, place, |q| {
+        for c in caps {
+            let d = (q - c.closest_on_segment(q)).length();
+            worst = worst.max(c.radius + margin - d);
+        }
+    });
+    worst
+}
+
+/// Push a slung gun along `out` (the back normal) until no sample is within
+/// `margin` of a torso capsule. Returns the cleared placement and the push (m).
+pub fn sling_clear(spec: &GunSpec, place: (Vec3, Quat), caps: &[co_core::Capsule], out: Vec3, margin: f32) -> ((Vec3, Quat), f32) {
+    let out = out.normalize_or(Vec3::Z);
+    let mut p = place;
+    let mut pushed = 0.0;
+    for _ in 0..8 {
+        let pen = sling_penetration(spec, p, caps, margin);
+        if pen <= 0.0 {
+            break;
+        }
+        // The contact normal is rarely the back normal: overshoot a little so it converges.
+        let step = pen * 1.25 + 0.002;
+        p.0 += out * step;
+        pushed += step;
+    }
+    (p, pushed)
+}
+
+/// Sling swivels of a gun, weapon-local: (front = under the handguard, rear = under the butt).
+pub fn sling_swivels(spec: &GunSpec) -> (Vec3, Vec3) {
+    let front = Vec3::new(0.0, -0.035, -(spec.foregrip_from_butt.max(spec.grip_from_butt + 0.1)).min(spec.length * 0.85));
+    let rear = Vec3::new(0.0, -0.05, -0.04);
+    (front, rear)
 }
 
 /// Smoothstep ease used for every holster/draw blend.
@@ -831,7 +912,7 @@ mod tests {
         let nade = gun_spec(GunFamily::FragGrenade, 0.12, false, 1950);
         assert_eq!(carry_spot(&pistol, 0), CarrySpot::HipR);
         assert_eq!(carry_spot(&rifle, 0), CarrySpot::Back);
-        assert_eq!(carry_spot(&rifle, 1), CarrySpot::BackCross);
+        assert_eq!(carry_spot(&rifle, 1), CarrySpot::Stowed, "at most one long gun on the back");
         assert_eq!(carry_spot(&nade, 0), CarrySpot::Belt);
         // Pistol: right of the hip, muzzle pointing down.
         let (o, r) = carry_local(&pistol, CarrySpot::HipR, s, 0.16, 0.12);
@@ -846,6 +927,77 @@ mod tests {
         assert!((r * Vec3::X).z.abs() > 0.9, "{}", r * Vec3::X);
         let (o2, r2) = carry_local(&rifle, CarrySpot::BackCross, s, 0.2, 0.12);
         assert!((o2 + r2 * rifle.muzzle()).x > o2.x);
+    }
+
+    #[test]
+    fn ak_magazine_is_a_curved_banana() {
+        let ak = gun_spec(GunFamily::ClassicAssault, 0.88, false, 1955);
+        let mags: Vec<&GunPart> = ak.parts.iter().filter(|p| p.tag == PartTag::Magazine).collect();
+        assert!(mags.len() >= 4, "segments {}", mags.len());
+        let tilt = |p: &GunPart| (p.rot * Vec3::NEG_Y).z.atan2(-(p.rot * Vec3::NEG_Y).y).abs();
+        let bend = tilt(mags[mags.len() - 1]) - tilt(mags[0]);
+        assert!(bend > 0.35, "AK magazine bends only {bend} rad");
+        // The floor plate sits forward of the magazine catch (toward the muzzle, -Z).
+        assert!(mags[mags.len() - 1].center.z < mags[0].center.z - 0.04);
+        // Straight-ish M16 magazine stays one box.
+        let m16 = gun_spec(GunFamily::ModernAssault, 0.99, false, 1970);
+        assert_eq!(m16.parts.iter().filter(|p| p.tag == PartTag::Magazine).count(), 1);
+    }
+
+    /// F8 closure: a back-slung long gun never intersects the torso capsules (+1 cm skin), for every
+    /// archetype x sex, standing and with the chest leaned forward/back and twisted, and it rides
+    /// 4-6 cm off the back before clearance.
+    #[test]
+    fn slung_long_guns_never_enter_the_torso() {
+        use crate::{hitboxes, rest_pose, Archetype, BodyFrame, Girth, Joint, Sex};
+        let longs = [
+            gun_spec(GunFamily::ClassicAssault, 0.88, false, 1955),
+            gun_spec(GunFamily::BattleRifle, 1.09, false, 1954),
+            gun_spec(GunFamily::ModernAssault, 0.99, false, 1970),
+            gun_spec(GunFamily::PumpShotgun, 1.0, false, 1960),
+            gun_spec(GunFamily::BoltSniper, 1.12, false, 1960),
+            gun_spec(GunFamily::HeavySniper, 1.45, false, 1990),
+            gun_spec(GunFamily::CompactSmg, 0.68, false, 1966),
+        ];
+        let lean = |pose: &mut crate::Pose, ax: Vec3, ang: f32| {
+            let pivot = pose.get(Joint::SpineMid);
+            let q = Quat::from_axis_angle(ax, ang);
+            for j in [Joint::Chest, Joint::Neck, Joint::Head, Joint::HeadTop, Joint::ClavicleL, Joint::ClavicleR, Joint::ShoulderL, Joint::ShoulderR, Joint::ElbowL, Joint::ElbowR, Joint::WristL, Joint::WristR, Joint::FingerTipL, Joint::FingerTipR] {
+                pose.set(j, pivot + q * (pose.get(j) - pivot));
+            }
+        };
+        let (mut worst_before, mut worst_after, mut max_push) = (f32::MIN, f32::MIN, 0.0f32);
+        for a in Archetype::ALL {
+            for sex in [Sex::Male, Sex::Female] {
+                let props = a.proportions(sex);
+                let s = props.height / 1.8;
+                let depth = 0.122 * s * Girth::from(&props).torso;
+                for (ax, ang) in [(Vec3::X, 0.0), (Vec3::X, -0.35), (Vec3::X, 0.25), (Vec3::Y, 0.5), (Vec3::Y, -0.5), (Vec3::Z, 0.25)] {
+                    let mut pose = rest_pose(&props);
+                    lean(&mut pose, ax, ang);
+                    let caps: Vec<co_core::Capsule> = hitboxes(&pose, &props).into_iter().filter(|(bp, _)| SLING_TORSO.contains(bp)).map(|(_, c)| c).collect();
+                    let cf = BodyFrame::chest(&pose);
+                    let rot = Quat::from_mat3(&glam::Mat3::from_cols(cf.right, cf.up, -cf.fwd)).normalize();
+                    for g in &longs {
+                        assert_eq!(carry_spot(g, 0), CarrySpot::Back);
+                        let (o, r) = carry_local(g, CarrySpot::Back, s, 0.2, depth);
+                        // Spine offset before any clearance: bore 4-6 cm behind the back surface.
+                        let spine = o.z + (r * Vec3::new(0.0, 0.0, -g.length * 0.5)).z - depth;
+                        assert!((0.04 * s - 1e-4..=0.06 * s + 1e-4).contains(&spine), "{a:?} offset {spine}");
+                        let place = (pose.get(Joint::Chest) + rot * o, rot * r);
+                        worst_before = worst_before.max(sling_penetration(g, place, &caps, 0.01));
+                        let (cleared, push) = sling_clear(g, place, &caps, -cf.fwd, 0.01);
+                        let after = sling_penetration(g, cleared, &caps, 0.01);
+                        worst_after = worst_after.max(after);
+                        max_push = max_push.max(push);
+                        assert!(after <= 1e-4, "{a:?} {sex:?} {:?} lean {ax}/{ang}: still {after} m inside", g.family);
+                    }
+                }
+            }
+        }
+        // The clearance stays a nudge, not a gun floating off the back.
+        assert!(max_push < 0.12, "push {max_push}");
+        println!("sling: worst penetration before {:.1} cm, after {:.2} cm, max push {:.1} cm", worst_before * 100.0, worst_after * 100.0, max_push * 100.0);
     }
 
     #[test]

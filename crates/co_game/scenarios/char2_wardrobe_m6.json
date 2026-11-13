@@ -1,0 +1,96 @@
+{
+ "duration": 9.2,
+ "shot_every": 1000,
+ "shots_at": [
+  3.7,
+  5.3,
+  7.3,
+  8.6
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "briefing",
+   "god": true,
+   "aim_at": "point:-8.00,1.40,75.00",
+   "slot": 0
+  },
+  {
+   "t": 2.0,
+   "label": "agent front 3/4",
+   "god": true,
+   "cam": {
+    "pos": [
+     -17.5,
+     1.35,
+     75.9
+    ],
+    "look_at": [
+     -20.0,
+     1.0,
+     75.0
+    ],
+    "fov": 40
+   },
+   "aim_at": "point:-8.00,1.40,75.00",
+   "slot": 0
+  },
+  {
+   "t": 4.0,
+   "label": "agent face close-up",
+   "god": true,
+   "cam": {
+    "pos": [
+     -19.15,
+     1.72,
+     75.22
+    ],
+    "look_at": [
+     -20.0,
+     1.68,
+     75.0
+    ],
+    "fov": 28
+   },
+   "aim_at": "point:-8.00,1.72,75.00"
+  },
+  {
+   "t": 5.8,
+   "label": "agent back + sling",
+   "god": true,
+   "cam": {
+    "pos": [
+     -18.1,
+     1.55,
+     75.55
+    ],
+    "look_at": [
+     -20.0,
+     1.1,
+     75.0
+    ],
+    "fov": 42
+   },
+   "aim_at": "point:-32.00,1.40,75.00"
+  },
+  {
+   "t": 7.6,
+   "label": "bot0 uniform front",
+   "god": true,
+   "cam": {
+    "pos": [
+     -23.97,
+     1.45,
+     61.1
+    ],
+    "look_at": [
+     -21.17,
+     1.0,
+     62.0
+    ],
+    "fov": 38
+   },
+   "aim_at": "point:-32.00,1.40,75.00"
+  }
+ ]
+}

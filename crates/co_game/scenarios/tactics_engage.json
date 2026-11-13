@@ -1,0 +1,36 @@
+{
+ "duration": 30,
+ "god": true,
+ "shot_every": 100,
+ "shots_at": [
+  6.0,
+  12.0,
+  18.0,
+  24.0,
+  29.0
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "engagement distances by weapon band (--mission N, god): stand at spawn"
+  },
+  {
+   "t": 1.5,
+   "aim_at": "nearest_bot_chest",
+   "aim": true,
+   "label": "aim at the nearest bot"
+  },
+  {
+   "t": 2.0,
+   "aim_at": "nearest_bot_chest",
+   "aim": true,
+   "fire": true,
+   "label": "open fire (alerts the level)"
+  },
+  {
+   "t": 3.5,
+   "aim_at": "nearest_bot_chest",
+   "label": "hold still in the open (god): bots pick cover by weapon band, advance when out of band, fire"
+  }
+ ]
+}

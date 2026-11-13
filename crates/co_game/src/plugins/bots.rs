@@ -15,6 +15,8 @@ use co_ai::behaviour::{self as beh, Activity, BotWeapon, Cover};
 use co_ai::nav::{self, NavAgent, NavGrid, NavParams, NavScratch};
 use co_ai::senses::{self as sn, VisionParams};
 use co_ai::skill::{self, Role, Skill};
+use co_ai::smoke::SmokeField;
+use co_ai::tactics::{self as tac, ArmClass, EngageBand};
 use co_ai::{Alert, Mind, MindParams, Occluder, Stimuli};
 use co_core::events::NoiseKind;
 use co_core::{Aabb, EntityId, GameEvent, MaterialId, Ray, RayHit, Rng};
@@ -27,6 +29,12 @@ const PLAN_US_BUDGET: f64 = 600.0;
 const COVER_BUDGET: u32 = 2;
 /// Bullet crack closer than this to a bot's head = "shot at me".
 const CRACK_RADIUS: f32 = 5.0;
+/// Cover-post assignments (O(solids) ray tests each) allowed per frame, all bots together.
+const POST_BUDGET: u32 = 1;
+/// Seconds a hit bot cannot fire (flinch); head hits x1.7. MOTION3 animates the flinch from the same BodyHit.
+const FLINCH_S: f32 = 0.35;
+/// Below this `Kinematics.balance` (MOTION3 writes it, drops with hit stagger) a bot holds fire.
+const FIRE_BALANCE: f32 = 0.6;
 
 pub struct BotsPlugin;
 
@@ -100,6 +108,26 @@ pub struct Brain {
     pub corpses_seen: Vec<u32>,
     pub shouted: bool,
     pub index: usize,
+    /// Weapon family + fight distances (pistols close, rifles far).
+    pub class: ArmClass,
+    pub band: EngageBand,
+    /// Cover posts assigned (lazily, once the nav grid exists).
+    pub posted: bool,
+    /// Facing yaw at each patrol stop / at home; whether each stop is a cover post.
+    pub stop_yaw: Vec<f32>,
+    pub stop_cover: Vec<bool>,
+    /// Seconds left of the hit flinch (no firing) and the root shove from the last hit (m/s).
+    pub flinch: f32,
+    pub shove: Vec3,
+    /// Idle bookkeeping: last probed position and whether it was within 1.5 m of cover.
+    pub idle_probe: Vec3,
+    pub idle_near: bool,
+    /// Seconds peeking at a threat beyond the band max (then the bot leaves that cover to close in).
+    pub out_band: f32,
+    /// Authored (V1) spawn spot + patrol: a post the bot cannot walk back to falls back to these.
+    pub spawn_pos: Vec3,
+    pub spawn_yaw: f32,
+    pub spawn_patrol: Vec<Vec3>,
 }
 
 /// The bot's firearm (catalogue id + display name). GEAR reads `WeaponGrip.name`.
@@ -145,12 +173,51 @@ pub struct AiWorld {
     positions: Vec<Vec3>,
     alarms: Vec<(Vec3, u32)>,
     noises: Vec<(Vec3, f32, NoiseKind, EntityId)>,
-    hits: Vec<(EntityId, Vec3)>,
+    /// (victim, shooter side point, shot dir, energy J, head hit)
+    hits: Vec<(EntityId, Vec3, Vec3, f32, bool)>,
+    /// `CO_AI_TEST_SMOKE=<s>[,x,z]`: sim time at which a cloud is dropped at (x, z), or 40 % of the way from the
+    /// player to the nearest bot (QA).
+    test_smoke_at: Option<f32>,
+    test_smoke_xz: Option<(f32, f32)>,
+    test_smoke_done: bool,
+    no_posts: bool,
+    /// Authored mission-run route (`scenarios/mission_<id>_run.json` gotos): posts keep 1.2 m off it.
+    route: Vec<Vec3>,
     near: Vec<EntityId>,
     player_steps_at: Option<f32>,
     pub perception_us: f64,
     pub light_us: f64,
     pub activity_counts: [u32; 10],
+    /// Live smoke clouds (`GameEvent::SmokeDeployed`): opaque to bot sight.
+    pub smoke: SmokeField,
+    pub smoke_events: u32,
+    /// Bot-frames where smoke turned a detecting sight score into 0 (denied detections).
+    pub smoke_denied: u32,
+    /// Bot-frames where the sight score passed the noise floor while the chest ray crossed >= 1 m of a full cloud (must stay 0).
+    pub smoke_seen_through: u32,
+    /// Idle seconds (alive, standing still) of all bots / of those within 1.5 m of cover; same for Unaware bots.
+    pub idle_s: f64,
+    pub idle_cover_s: f64,
+    pub idle_unaware_s: f64,
+    pub idle_unaware_cover_s: f64,
+    pub posts_assigned: u32,
+    pub posts_cover: u32,
+    pub posts_protected: u32,
+    pub flinches: u32,
+    /// Shots withheld because the target was beyond the weapon's band max.
+    pub out_of_band_holds: u32,
+    /// Frames a ready bot held fire because of a hit flinch or low `Kinematics.balance` (MOTION3 stagger).
+    pub flinch_holds: u32,
+    /// Posts given up because the bot could not walk back to them (Partial path to another floor).
+    pub posts_reverted: u32,
+    /// Seconds armed bots spent in Combat / of those within 1.5 m of cover.
+    pub combat_s: f64,
+    pub combat_cover_s: f64,
+    pub posts_us: f64,
+    /// Highest sight score any bot had of the player this frame.
+    pub sight_max: f32,
+    /// Shots fired: (sum of distances, count) per `ArmClass` (pistol, smg, shotgun, rifle, mg, sniper, unarmed).
+    pub fire_dist: [(f64, u32); 7],
 }
 
 /// Navigation grid of the running level + planner scratch.
@@ -208,7 +275,27 @@ fn cast(role: Role, year: u32, i: usize) -> Option<(co_body::Archetype, co_body:
     Some((a, if female { Sex::Female } else { Sex::Male }))
 }
 
-fn spawn_bots(mut commands: Commands, spawns: Res<SpawnPoints>, level: Option<Res<LevelInfo>>, mut nav: ResMut<NavRes>) {
+/// Weapon family of a catalogue id (engagement band).
+fn arm_class(id: &str) -> ArmClass {
+    use co_combat::WeaponClass as C;
+    match co_combat::by_id(id).map(|d| d.class) {
+        Some(C::Pistol | C::Revolver) => ArmClass::Pistol,
+        Some(C::Smg) => ArmClass::Smg,
+        Some(C::Shotgun) => ArmClass::Shotgun,
+        Some(C::Sniper | C::Crossbow) => ArmClass::Sniper,
+        Some(C::BattleRifle | C::AssaultRifle) => ArmClass::Rifle,
+        Some(C::Throwable) => ArmClass::Unarmed,
+        None => {
+            if id.is_empty() {
+                ArmClass::Unarmed
+            } else {
+                ArmClass::Rifle
+            }
+        }
+    }
+}
+
+fn spawn_bots(mut commands: Commands, spawns: Res<SpawnPoints>, level: Option<Res<LevelInfo>>, mut nav: ResMut<NavRes>, mut ai: ResMut<AiWorld>) {
     let (mission, year) = level.as_ref().map_or((0, 1965), |l| (l.mission_id, l.era_year));
     let def = co_world::maps::level(mission);
     if let Some(d) = &def {
@@ -216,8 +303,14 @@ fn spawn_bots(mut commands: Commands, spawns: Res<SpawnPoints>, level: Option<Re
         nav.ground = Some(d.ground);
     }
     nav.debug = std::env::var("CO_AI_DEBUG").is_ok_and(|v| v == "1");
+    ai.route = std::fs::read_to_string(format!("crates/co_game/scenarios/mission_{mission}_run.json")).map(|t| tac::route_from_scenario(&t)).unwrap_or_default();
     // QA: `CO_AI_PASSIVE=1` = bots perceive and move but never fire.
     let passive = std::env::var("CO_AI_PASSIVE").is_ok_and(|v| v == "1");
+    // Pistol level (the player's loadout has nothing longer than an SMG): every bot fights at pistol range.
+    let pistol_level = co_world::missions::mission(mission).is_some_and(|m| {
+        let classes: Vec<ArmClass> = m.loadout.iter().map(|w| arm_class(w)).filter(|c| *c != ArmClass::Unarmed).collect();
+        tac::is_pistol_level(&classes)
+    });
     for (i, (pos, yaw, pts)) in spawns.bots.iter().enumerate() {
         let tint = [Color::srgb(0.45, 0.38, 0.25), Color::srgb(0.35, 0.36, 0.33), Color::srgb(0.5, 0.18, 0.15)][i % 3];
         let (role, slot) = def.as_ref().and_then(|d| d.bots.get(i)).map_or((Role::Guard, 1), |b| (Role::parse(&b.role), b.weapon_slot));
@@ -228,6 +321,7 @@ fn spawn_bots(mut commands: Commands, spawns: Res<SpawnPoints>, level: Option<Re
         }
         let wid = skill::role_weapon_id(role, year, slot);
         let (mut weapon, wname) = weapon_from_catalogue(wid, i);
+        let class = if armed_role { if role == Role::Heavy { ArmClass::Mg } else { arm_class(wid) } } else { ArmClass::Unarmed };
         weapon.burst = skill::burst_len(weapon.burst, &sk);
         let outfit = if role == Role::Civilian { Color::srgb(0.62, 0.55, 0.42) } else { tint };
         commands.spawn((
@@ -283,6 +377,19 @@ fn spawn_bots(mut commands: Commands, spawns: Res<SpawnPoints>, level: Option<Re
                     corpses_seen: Vec::new(),
                     shouted: false,
                     index: i,
+                    class,
+                    band: tac::band_on_level(class, pistol_level),
+                    posted: false,
+                    stop_yaw: Vec::new(),
+                    stop_cover: Vec::new(),
+                    flinch: 0.0,
+                    shove: Vec3::ZERO,
+                    idle_probe: Vec3::splat(f32::MAX),
+                    idle_near: false,
+                    out_band: 0.0,
+                    spawn_pos: *pos,
+                    spawn_yaw: *yaw,
+                    spawn_patrol: pts.clone(),
                 },
             ),
         ));
@@ -552,11 +659,21 @@ fn brain(
     player_q: Query<(&Actor, &Transform, &Kinematics, &StealthSignature, &Health, Option<&HitboxSet>), (With<Player>, Without<Bot>)>,
     mut bots: Query<(&Actor, &mut Transform, &mut Kinematics, &mut AimState, &mut Awareness, &mut Brain, &Health, &Stress, &StealthSignature), (With<Bot>, Without<Player>)>,
     alarms: Query<(&InteractiveC, &GlobalTransform)>,
+    spawns: Res<SpawnPoints>,
 ) {
     let t0 = std::time::Instant::now();
     let dt = time.delta_secs().min(0.05);
     let now = time.elapsed_secs();
     let ai = &mut *ai;
+    if ai.frame <= 2 && ai.test_smoke_at.is_none() {
+        if let Ok(v) = std::env::var("CO_AI_TEST_SMOKE") {
+            let f: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            ai.test_smoke_at = f.first().copied();
+            ai.test_smoke_xz = (f.len() >= 3).then(|| (f[1], f[2]));
+        }
+    }
+    ai.smoke.prune(now);
+    ai.sight_max = 0.0;
     if solids.is_changed() || ai.solids.is_empty() {
         ai.solids.clear();
         ai.solids.extend(solids.solids.iter().filter(|s| s.alive).map(|s| s.aabb));
@@ -580,7 +697,11 @@ fn brain(
                 }
                 ai.noises.push((pos, loudness, kind, source));
             }
-            GameEvent::BodyHit { victim, pos, dir, .. } => ai.hits.push((victim, pos - dir * 8.0)),
+            GameEvent::BodyHit { victim, pos, dir, part, energy_j, .. } => ai.hits.push((victim, pos - dir * 8.0, dir, energy_j, part.region() == co_core::BodyRegion::Head)),
+            GameEvent::SmokeDeployed { pos, radius, seconds } => {
+                ai.smoke.add(pos, radius, seconds, now);
+                ai.smoke_events += 1;
+            }
             GameEvent::NearMiss { victim, .. } => ai.near.push(victim),
             _ => {}
         }
@@ -641,6 +762,80 @@ fn brain(
     let alarm_any = ai.alarm_raised_at.map(|_| ai.alarms.first().map_or(ppos, |a| a.0));
     ai.activity_counts = [0; 10];
 
+    // QA hook: drop a real `SmokeDeployed` 40 % of the way from the player to the nearest live bot.
+    if let (Some(at), false) = (ai.test_smoke_at, ai.test_smoke_done) {
+        if now >= at && palive {
+            let near = ai.snaps.iter().filter(|b| b.alive).min_by(|a, b| a.pos.distance_squared(ppos).total_cmp(&b.pos.distance_squared(ppos)));
+            let at = match (ai.test_smoke_xz, near) {
+                (Some((x, z)), _) => Some(Vec3::new(x, ppos.y, z)),
+                (None, Some(b)) => Some(ppos.lerp(b.pos, 0.4)),
+                _ => None,
+            };
+            if let Some(c) = at {
+                let g = solids.ground_height(c.x, c.z, c.y + 1.0);
+                events.send(SimEvent(GameEvent::SmokeDeployed { pos: Vec3::new(c.x, g, c.z), radius: 3.0, seconds: 8.0 }));
+                ai.test_smoke_done = true;
+            }
+        }
+    }
+
+    // Cover posts (once per bot, when the nav grid exists): spawn + patrol stops -> cover lines facing the player's entry.
+    // `CO_AI_NO_POSTS=1` keeps the authored V1 spots (A/B baseline for the idle-near-cover metric).
+    if ai.frame <= 2 {
+        ai.no_posts = std::env::var("CO_AI_NO_POSTS").is_ok_and(|v| v == "1");
+    }
+    let NavRes { grid: post_grid, scratch: post_sc, .. } = &mut *navr;
+    if let (Some(grid), false) = (post_grid.as_ref(), ai.no_posts) {
+        // Posts must be reachable on foot from their anchor (A*, time-boxed by the grid's max_plan_us).
+        let rsc = std::cell::RefCell::new((post_sc, Vec::<Vec3>::new()));
+        let reach = |a: Vec3, b: Vec3| {
+            let mut r = rsc.borrow_mut();
+            let (sc, path) = &mut *r;
+            grid.find_path(sc, a, b, path) == nav::PathStatus::Found
+        };
+        let tp = std::time::Instant::now();
+        let mut budget = POST_BUDGET;
+        for (_, _, _, _, _, mut br, hp, _, _) in bots.iter_mut() {
+            if budget == 0 {
+                break;
+            }
+            if br.posted || !hp.alive {
+                continue;
+            }
+            budget -= 1;
+            let br = &mut *br;
+            br.posted = true;
+            let route = &ai.route;
+            let stand = |p: Vec3| tac::grid_stand(grid, p).filter(|q| tac::route_dist(*q, route) >= tac::ROUTE_CLEAR);
+            let (home, stops) = tac::assign_posts(br.home, &br.patrol, spawns.player, tac::HOME_R, tac::STOP_R, &ai.solids, &occ, &stand, &reach);
+            if std::env::var("CO_AI_POST_LOG").is_ok_and(|v| v == "1") {
+                eprintln!("[tactics] bot{} spawn {:?} patrol {:?} -> home {:?} stops {:?}", br.index, br.home, br.patrol, (home.pos, home.cover_dist, home.protected), stops.iter().map(|s| (s.pos, s.cover_dist, s.protected)).collect::<Vec<_>>());
+            }
+            if br.patrol.len() < 2 {
+                ai.posts_assigned += 1;
+                if home.cover_dist <= tac::COVER_NEAR {
+                    ai.posts_cover += 1;
+                    br.home = home.pos;
+                    br.home_yaw = home.face_yaw;
+                }
+                ai.posts_protected += home.protected as u32;
+            } else {
+                br.stop_yaw.clear();
+                br.stop_cover.clear();
+                for (i, st) in stops.iter().enumerate() {
+                    ai.posts_assigned += 1;
+                    let cov = st.cover_dist <= tac::COVER_NEAR;
+                    ai.posts_cover += cov as u32;
+                    ai.posts_protected += st.protected as u32;
+                    br.patrol[i] = st.pos;
+                    br.stop_yaw.push(st.face_yaw);
+                    br.stop_cover.push(cov);
+                }
+            }
+        }
+        ai.posts_us = tp.elapsed().as_secs_f64() * 1e6;
+    }
+
     let navr = &mut *navr;
     let mut cover_budget = COVER_BUDGET;
     let mut mover = Mover { grid: navr.grid.as_ref(), sc: &mut navr.scratch, budget: PLAN_BUDGET, plans: 0, plan_us: 0.0, others: &ai.positions, cache: &ai.solids, solids: &solids, dt };
@@ -661,8 +856,18 @@ fn brain(
         // Sight of the player.
         if palive {
             let tv = sn::TargetView { points: &pts, center: pchest, visibility: tv_vis, light: tv_light, speed: pspeed };
-            let sight = sn::see(eye, br.gaze_yaw, &vp, &tv, &occ);
+            let sight = sn::see_smoked(eye, br.gaze_yaw, &vp, &tv, &occ, &ai.smoke, now);
+            if ai.smoke.active(now) > 0 {
+                // Smoke accounting: detections the clouds denied, and (must stay 0) detections through >= 1 m of full smoke on every ray.
+                if sight.score <= mp.sight_floor && sn::see(eye, br.gaze_yaw, &vp, &tv, &occ).score > mp.sight_floor {
+                    ai.smoke_denied += 1;
+                }
+                if sight.score > mp.sight_floor && pts.iter().all(|q| ai.smoke.depth(eye, *q, now) >= 1.0) {
+                    ai.smoke_seen_through += 1;
+                }
+            }
             s.sight = sight.score;
+            ai.sight_max = ai.sight_max.max(sight.score);
             s.sight_pos = Some(ppos);
             if foot_loud > 0.0 && eye.distance(ppos) < sn::audible_radius(foot_loud) {
                 s.hear_cont = sn::hear(eye, ppos + Vec3::Y * 0.1, foot_loud, &occ) * sk.hearing_mult;
@@ -719,9 +924,19 @@ fn brain(
             br.foot_heard = 0.0;
         }
         br.crack_supp = (br.crack_supp - 0.25 * dt).max(0.0);
-        for &(victim, from) in &ai.hits {
+        br.flinch = (br.flinch - dt).max(0.0);
+        for &(victim, from, dir, energy, head) in &ai.hits {
             if victim == me {
                 s.hit = Some(if palive { ppos } else { from });
+                // Hit reaction (behaviour side; MOTION3 animates flinch/stagger/head snap from the same BodyHit):
+                // hold fire, break the burst, take a small root shove along the shot, look for cover.
+                let f = FLINCH_S * if head { 1.7 } else { 1.0 };
+                br.flinch = br.flinch.max(f);
+                br.cooldown = br.cooldown.max(f);
+                br.burst_left = br.weapon.burst;
+                br.shove += dir.with_y(0.0).normalize_or_zero() * co_motion::hit::impulse_speed(energy);
+                br.cover_age = 99.0;
+                ai.flinches += 1;
             }
         }
         if ai.near.contains(&me) {
@@ -735,7 +950,7 @@ fn brain(
             }
             let cp = [sn_.pos + Vec3::Y * 0.25, sn_.pos + Vec3::Y * 0.5];
             let tv = sn::TargetView { points: &cp, center: cp[0], visibility: 0.8, light: sn_.light, speed: 0.0 };
-            if sn::see(eye, br.gaze_yaw, &vp, &tv, &occ).score > 0.05 {
+            if sn::see_smoked(eye, br.gaze_yaw, &vp, &tv, &occ, &ai.smoke, now).score > 0.05 {
                 br.corpses_seen.push(sn_.id);
                 s.corpse = Some(sn_.pos);
             }
@@ -771,7 +986,7 @@ fn brain(
             cover_budget -= 1;
             br.cover_age = 0.0;
             br.cover_threat = threat;
-            br.cover = beh::find_cover(tf.translation, threat + Vec3::Y * 1.5, &ai.solids, &occ);
+            br.cover = beh::find_cover_band(tf.translation, threat + Vec3::Y * 1.5, &ai.solids, &occ, &br.band);
         }
         let at_cover = br.cover.is_some_and(|c| c.pos.distance(tf.translation) < 0.6 || c.peek.distance(tf.translation) < 0.6);
         let supp = stress.suppression.max(br.crack_supp);
@@ -800,22 +1015,61 @@ fn brain(
         }
         br.activity = act;
         ai.activity_counts[act as usize] += 1;
+        if br.shove.length_squared() > 0.0025 {
+            let step = br.shove * dt;
+            tf.translation = match mover.grid {
+                Some(g) => g.move_body(tf.translation, step),
+                None => tf.translation,
+            };
+            br.shove *= (1.0 - 8.0 * dt).max(0.0);
+        } else {
+            br.shove = Vec3::ZERO;
+        }
         let face = |from: Vec3, to: Vec3| sn::yaw_toward((to - from).with_y(0.0).normalize_or_zero());
         let mut want_stance = Stance::Stand;
         let mut exposed = true;
         match act {
             Activity::Patrol => {
                 if br.patrol.len() >= 2 {
+                    let n = br.patrol.len();
+                    let at = (br.patrol_idx + n - 1) % n;
                     if br.wait > 0.0 {
                         br.wait -= dt;
                         stop(&mut k);
-                    } else if mover.go(&mut tf, &mut k, &mut br.nav, br.patrol[br.patrol_idx], 1.6, Gait::Walk) {
-                        br.patrol_idx = (br.patrol_idx + 1) % br.patrol.len();
-                        br.wait = 1.5;
+                        // Holding a post: face the threat side and scan it.
+                        if let Some(&y) = br.stop_yaw.get(at) {
+                            k.body_yaw = turn(k.body_yaw, y, 2.5 * dt);
+                            br.gaze_yaw = k.body_yaw + 0.55 * (now * 0.5 + br.phase).sin();
+                        } else {
+                            br.gaze_yaw = k.body_yaw;
+                        }
+                    } else {
+                        if mover.go(&mut tf, &mut k, &mut br.nav, br.patrol[br.patrol_idx], 1.6, Gait::Walk) {
+                            let i = br.patrol_idx;
+                            // "Arrived" at the end of a Partial path on another floor (under / over the post):
+                            // that post is not walkable from here -> back to the authored stop.
+                            if (tf.translation.y - br.patrol[i].y).abs() > 1.2 && br.spawn_patrol.get(i).is_some_and(|a| *a != br.patrol[i]) {
+                                br.patrol[i] = br.spawn_patrol[i];
+                                br.stop_cover[i] = false;
+                                ai.posts_reverted += 1;
+                            }
+                            br.patrol_idx = (i + 1) % n;
+                            br.wait = match br.stop_cover.get(i) {
+                                Some(true) => tac::POST_WAIT,
+                                Some(false) => tac::PASS_WAIT,
+                                None => 1.5,
+                            };
+                        }
+                        br.gaze_yaw = k.body_yaw;
                     }
-                    br.gaze_yaw = k.body_yaw;
-                } else if tf.translation.with_y(0.0).distance(br.home.with_y(0.0)) > 0.6 {
-                    mover.go(&mut tf, &mut k, &mut br.nav, br.home, 1.6, Gait::Walk);
+                } else if tf.translation.with_y(0.0).distance(br.home.with_y(0.0)) > 0.6 || (tf.translation.y - br.home.y).abs() > 1.2 {
+                    let arrived = mover.go(&mut tf, &mut k, &mut br.nav, br.home, 1.6, Gait::Walk);
+                    // Partial path ended on another floor (e.g. under a tower-top post): revert to the authored spot.
+                    if arrived && (tf.translation.y - br.home.y).abs() > 1.2 && br.home != br.spawn_pos {
+                        br.home = br.spawn_pos;
+                        br.home_yaw = br.spawn_yaw;
+                        ai.posts_reverted += 1;
+                    }
                     br.gaze_yaw = k.body_yaw;
                 } else {
                     stop(&mut k);
@@ -879,6 +1133,17 @@ fn brain(
                     stop(&mut k);
                 }
                 want_stance = if exposed { Stance::Stand } else { Stance::Crouch };
+                // Threat beyond what this weapon can fight at (pistol at 40 m): after 3 s leave the cover and close in.
+                if m.seeing && tf.translation.distance(threat) > br.band.max {
+                    br.out_band += dt;
+                    if br.out_band > 3.0 {
+                        br.cover = None;
+                        br.cover_age = -3.0;
+                        br.out_band = 0.0;
+                    }
+                } else {
+                    br.out_band = 0.0;
+                }
                 k.body_yaw = turn(k.body_yaw, face(tf.translation, threat), 6.0 * dt);
                 br.gaze_yaw = k.body_yaw;
             }
@@ -909,8 +1174,10 @@ fn brain(
             }
             Activity::Engage => {
                 let chase = br.role == Role::Dog;
-                let far = if chase { 1.5 } else { 12.0 };
-                if (chase || !m.seeing) && tf.translation.distance(threat) > far {
+                let d = tf.translation.distance(threat);
+                // Close to the weapon's band: search toward the threat unseen, advance while it is out of range.
+                let advance = if chase { d > 1.5 } else { (!m.seeing && d > br.band.ideal.min(12.0)) || d > br.band.max * 0.9 };
+                if advance {
                     let (sp, g) = if chase { (5.0, Gait::Run) } else { (2.4, Gait::Walk) };
                     mover.go(&mut tf, &mut k, &mut br.nav, threat, sp, g);
                 } else {
@@ -929,6 +1196,31 @@ fn brain(
         tf.rotation = Quat::from_rotation_y(k.body_yaw);
         aim.yaw = br.gaze_yaw;
 
+        // Idle / combat bookkeeping (F12 metrics): standing still, or in Combat, within 1.5 m of cover?
+        let still = k.velocity.with_y(0.0).length() < 0.1;
+        if (still || m.state == Alert::Combat) && tf.translation.distance_squared(br.idle_probe) > 0.0625 {
+            br.idle_probe = tf.translation;
+            br.idle_near = tac::near_cover(tf.translation, &ai.solids);
+        }
+        if m.state == Alert::Combat && br.role.armed() {
+            ai.combat_s += dt as f64;
+            if br.idle_near {
+                ai.combat_cover_s += dt as f64;
+            }
+        }
+        if still {
+            ai.idle_s += dt as f64;
+            if br.idle_near {
+                ai.idle_cover_s += dt as f64;
+            }
+            if m.state == Alert::Unaware {
+                ai.idle_unaware_s += dt as f64;
+                if br.idle_near {
+                    ai.idle_unaware_cover_s += dt as f64;
+                }
+            }
+        }
+
         // Callout once on entering Combat.
         if m.state == Alert::Combat && prev_state != Alert::Combat && !br.shouted {
             br.shouted = true;
@@ -943,7 +1235,19 @@ fn brain(
                 br.mag = br.weapon.mag;
             }
         }
-        let can_fire = sk.fires && palive && m.state == Alert::Combat && m.seeing && m.seen_time >= br.reaction.max(beh::MIN_REACTION) && exposed && br.cooldown <= 0.0 && br.reload_left <= 0.0;
+        let mut can_fire = sk.fires && palive && m.state == Alert::Combat && m.seeing && m.seen_time >= br.reaction.max(beh::MIN_REACTION) && exposed && br.cooldown <= 0.0 && br.reload_left <= 0.0;
+        // Hit flinch / stagger (MOTION3's balance) holds fire; beyond the weapon's band the bot does not fire.
+        if can_fire && (br.flinch > 0.0 || k.balance <= FIRE_BALANCE) {
+            can_fire = false;
+            ai.flinch_holds += 1;
+        }
+        if can_fire && eye.distance(pchest) > br.band.max {
+            can_fire = false;
+            ai.out_of_band_holds += 1;
+        }
+        if can_fire && ai.smoke.transmission(eye, pchest, now) < 0.5 {
+            can_fire = false;
+        }
         if can_fire {
             let fwd = sn::yaw_forward(k.body_yaw);
             let right = Vec3::new(-fwd.z, 0.0, fwd.x);
@@ -961,6 +1265,9 @@ fn brain(
                 events.send(SimEvent(GameEvent::ShotFired { shooter: me, origin: muzzle, dir, caliber: br.weapon.caliber, suppressed: false }));
                 events.send(SimEvent(GameEvent::Noise { pos: muzzle, loudness: br.weapon.caliber.props().loudness, kind: NoiseKind::Gunshot, source: me }));
                 ai.shots_fired += 1;
+                let fd = &mut ai.fire_dist[br.class as usize];
+                fd.0 += dist as f64;
+                fd.1 += 1;
                 if pick.warning {
                     ai.warning_shots += 1;
                 }
@@ -1085,6 +1392,39 @@ fn ai_telemetry(ai: Res<AiWorld>, nav: Res<NavRes>, mut tel: ResMut<Telemetry>, 
     tset(&mut tel, "ai_footsteps_heard", ai.footsteps_heard as f64);
     tset(&mut tel, "ai_player_step_loud", ai.player_step_loud as f64);
     tset(&mut tel, "ai_perception_us", ai.perception_us);
+    let pct = |a: f64, b: f64| if b > 0.0 { 100.0 * a / b } else { 0.0 };
+    tset(&mut tel, "ai_idle_s", ai.idle_s);
+    tset(&mut tel, "ai_idle_cover_pct", pct(ai.idle_cover_s, ai.idle_s));
+    tset(&mut tel, "ai_idle_unaware_s", ai.idle_unaware_s);
+    tset(&mut tel, "ai_idle_unaware_cover_pct", pct(ai.idle_unaware_cover_s, ai.idle_unaware_s));
+    tset(&mut tel, "ai_posts_assigned", ai.posts_assigned as f64);
+    tset(&mut tel, "ai_posts_cover", ai.posts_cover as f64);
+    tset(&mut tel, "ai_posts_protected", ai.posts_protected as f64);
+    tset(&mut tel, "ai_posts_us", ai.posts_us);
+    tset(&mut tel, "ai_smoke_events", ai.smoke_events as f64);
+    tset(&mut tel, "ai_smoke_clouds", ai.smoke.clouds.len() as f64);
+    tset(&mut tel, "ai_smoke_denied", ai.smoke_denied as f64);
+    tset(&mut tel, "ai_smoke_seen_through", ai.smoke_seen_through as f64);
+    tset(&mut tel, "ai_flinches", ai.flinches as f64);
+    tset(&mut tel, "ai_out_of_band_holds", ai.out_of_band_holds as f64);
+    tset(&mut tel, "ai_flinch_holds", ai.flinch_holds as f64);
+    tset(&mut tel, "ai_posts_reverted", ai.posts_reverted as f64);
+    tset(&mut tel, "ai_combat_s", ai.combat_s);
+    tset(&mut tel, "ai_combat_cover_pct", pct(ai.combat_cover_s, ai.combat_s));
+    tset(&mut tel, "ai_sight_max", ai.sight_max as f64);
+    const FD: [(&str, &str); 6] = [
+        ("ai_fire_dist_pistol", "ai_fire_n_pistol"),
+        ("ai_fire_dist_smg", "ai_fire_n_smg"),
+        ("ai_fire_dist_shotgun", "ai_fire_n_shotgun"),
+        ("ai_fire_dist_rifle", "ai_fire_n_rifle"),
+        ("ai_fire_dist_mg", "ai_fire_n_mg"),
+        ("ai_fire_dist_sniper", "ai_fire_n_sniper"),
+    ];
+    for (i, (kd, kn)) in FD.iter().enumerate() {
+        let (sum, n) = ai.fire_dist[i];
+        tset(&mut tel, kd, if n > 0 { sum / n as f64 } else { 0.0 });
+        tset(&mut tel, kn, n as f64);
+    }
     tset(&mut tel, "ai_light_us", ai.light_us);
     tset(&mut tel, "ai_nav_nodes", nav.grid.as_ref().map_or(0.0, |g| g.node_count() as f64));
     tset(&mut tel, "ai_nav_build_ms", nav.build_ms);

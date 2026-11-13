@@ -1,9 +1,17 @@
-// RENDER lane — full-screen "ink & tones" pass, runs after tonemapping.
-// Screen-space only: ink outlines from a Sobel on the depth + normal prepass,
-// halftone dots in mid shadows, cross-hatching in deep shadows, paper grain +
-// colour bleed, palette tint, retina (scotopic) shift, suppression vignette,
-// flash white-out with inverted ink, thermal heat ramp, night-vision.
+// INK2 (wave 2) — full-screen "ink & tones" pass. Runs after RENDER2's RenderGrade (sky, fog, halos) and before
+// RenderFlash / FXAA. Reads the depth + normal prepass, the cel band carried in alpha (cel.wgsl: 1 lit, 0.55 mid,
+// 0.30 shadow, 0.08 deep -> a = 0.25 + 0.75 tone) and Bevy's View uniform (binding 5) for world positions.
+//
+// Lines (F4): silhouettes from the 2nd difference of RAW reverse-Z depth (exactly 0 on any plane, so grazing floors
+//   and walls never self-ink), creases from normals, material edges from colour steps inside one cel band.
+//   Weight hierarchy: silhouette radius = 2x interior radius; x(1 .. 1.6) on the shadow side of the FRONT surface;
+//   tapered with distance (1.3 near .. 0.5 far). Night: silhouettes of dark figures on dark ground flip to a light rim.
+// Tones (F4): world-anchored (plane-projected world position, octave LOD by distance) so nothing slides on pans.
+//   Halftone dots in the MID band, dot size from N.L toward the terminator (vanish in light); directional hatching in
+//   the SHADOW band (ground: along the light, walls: 60 deg), tapered broken strokes; cross-hatch in the DEEP band;
+//   spotted blacks (g.x) fill deep (and with g.x > 1 shadow) bands with solid ink for the night pages.
 #import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput
+#import bevy_render::view::View
 
 @group(0) @binding(0) var screen_texture: texture_2d<f32>;
 @group(0) @binding(1) var texture_sampler: sampler;
@@ -23,10 +31,16 @@ struct InkSettings {
     ink: vec4<f32>,
     // rgb accent used for the shadow tint, a = tint strength
     tint: vec4<f32>,
-    // x night sky luminance (pre-tonemap, exposure applied), y exposure ratio vs base EV, z desaturation
+    // x night sky luminance, y exposure ratio vs base EV, z desaturation, w scotopic strength (RENDER2, per level)
     e: vec4<f32>,
+    // xyz world direction TO the key light (sun/moon), w sun share of the key 0..1
+    f: vec4<f32>,
+    // x spotted blacks (0 off, 1 deep band, 2 deep + shadow), y tone strength, z line weight multiplier,
+    // w retina contrast lift gate (RENDER2: 0 on scripted night levels, 1 elsewhere)
+    g: vec4<f32>,
 }
 @group(0) @binding(4) var<uniform> s: InkSettings;
+@group(0) @binding(5) var<uniform> view: View;
 
 fn lum(c: vec3<f32>) -> f32 {
     return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
@@ -49,16 +63,34 @@ fn vnoise(p: vec2<f32>) -> f32 {
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
-// Linear view depth from Bevy's reverse-Z infinite projection; sky -> far.
-fn lin_depth(ip: vec2<i32>, dims: vec2<i32>) -> f32 {
-    let q = clamp(ip, vec2<i32>(0), dims - vec2<i32>(1));
-    let d = textureLoad(depth_texture, q, 0);
+fn cl(ip: vec2<i32>, dims: vec2<i32>) -> vec2<i32> {
+    return clamp(ip, vec2<i32>(0), dims - vec2<i32>(1));
+}
+// raw reverse-Z depth (1/z-like: larger = nearer, 0 = sky)
+fn rd(ip: vec2<i32>, dims: vec2<i32>) -> f32 {
+    return textureLoad(depth_texture, cl(ip, dims), 0);
+}
+fn lin(d: f32) -> f32 {
     return s.a.y / max(d, s.a.y / 800.0);
 }
-
 fn nrm(ip: vec2<i32>, dims: vec2<i32>) -> vec3<f32> {
-    let q = clamp(ip, vec2<i32>(0), dims - vec2<i32>(1));
-    return textureLoad(normal_texture, q, 0).xyz * 2.0 - 1.0;
+    return textureLoad(normal_texture, cl(ip, dims), 0).xyz * 2.0 - 1.0;
+}
+fn colr(ip: vec2<i32>, dims: vec2<i32>) -> vec4<f32> {
+    return textureLoad(screen_texture, cl(ip, dims), 0);
+}
+fn band(a: f32) -> f32 {
+    return clamp((a - 0.25) / 0.75, 0.0, 1.0);
+}
+// line radius factor by distance: 1.3 up close .. 0.5 far
+fn taper(z: f32) -> f32 {
+    return clamp(1.3 - 0.22 * log2(max(z, 0.5) / 3.0), 0.5, 1.3);
+}
+// a colour step inside ONE cel band = a material / object edge (a band step is light, not form)
+fn mat_edge(a: vec4<f32>, b: vec4<f32>) -> f32 {
+    let same = 1.0 - smoothstep(0.03, 0.08, abs(a.a - b.a));
+    let diff = length(a.rgb - b.rgb) / (max(lum(a.rgb), lum(b.rgb)) + 0.06);
+    return smoothstep(0.5, 0.95, diff) * same;
 }
 
 // Heat ramp: cold black-violet -> red -> orange -> yellow -> white (iron-bow like).
@@ -77,6 +109,51 @@ fn heat_ramp(h: f32) -> vec3<f32> {
     return mix(c4, c5, (x - 0.85) / 0.15);
 }
 
+// Dot screen in world-plane coordinates (metres). cov = ink coverage 0..0.75, aa = pixel footprint in cell units.
+fn dots(uv: vec2<f32>, cell: f32, cov: f32, aa: f32) -> f32 {
+    let q = mat2x2<f32>(0.7071, -0.7071, 0.7071, 0.7071) * (uv / cell);
+    let f = fract(q) - 0.5;
+    let c = clamp(cov, 0.0, 0.75);
+    let rad = sqrt(c / 3.14159);
+    let m = (1.0 - smoothstep(rad - aa, rad + aa, length(f))) * smoothstep(0.0, 0.02, c);
+    // cells under ~3 px: print the mean tone instead of a moire
+    return mix(m, c, smoothstep(0.12, 0.3, aa));
+}
+
+// Broken, tapered hatch strokes along `dir` (plane coordinates, metres). width = ink fraction of the spacing.
+fn hatch(uv: vec2<f32>, dir: vec2<f32>, cell: f32, width: f32, aa: f32, seed: f32) -> f32 {
+    let perp = vec2<f32>(-dir.y, dir.x);
+    let h = dot(uv, perp) / cell;
+    let t = dot(uv, dir) / cell;
+    let li = floor(h);
+    let r1 = hash21(vec2<f32>(li, seed));
+    let r2 = hash21(vec2<f32>(li + 17.0, seed + 3.1));
+    // strokes 5..11 spacings long, short gaps, each one thinner at both ends
+    let len = 5.0 + 6.0 * r1;
+    let sp = fract(t / len + r2 * 7.31);
+    let tp = smoothstep(0.0, 0.18, sp) * (1.0 - smoothstep(0.80, 0.96, sp));
+    let wd = clamp(width, 0.0, 0.9) * tp * (0.75 + 0.5 * r2);
+    let fh = abs(fract(h) - 0.5);
+    let m = 1.0 - smoothstep(wd * 0.5 - aa, wd * 0.5 + aa, fh);
+    return mix(m, width * 0.7, smoothstep(0.15, 0.35, aa)) * smoothstep(0.0, 0.03, width);
+}
+
+// two dot-screen octaves (cell ca and 2 ca) blended by fr; aa in units of ca
+fn dots2(uv: vec2<f32>, ca: f32, cov: f32, aa: f32, fr: f32) -> f32 {
+    return mix(dots(uv, ca, cov, aa), dots(uv, ca * 2.0, cov, aa * 0.5), fr);
+}
+
+// hatch (w1) + crossing hatch at 70 degrees (w2), two octaves blended by fr
+fn hatch_pair(uv: vec2<f32>, dir: vec2<f32>, ca: f32, w1: f32, w2: f32, aa: f32, fr: f32) -> f32 {
+    let d2 = vec2<f32>(dir.x * 0.342 - dir.y * 0.940, dir.x * 0.940 + dir.y * 0.342);
+    let h1 = mix(hatch(uv, dir, ca, w1, aa, 1.0), hatch(uv, dir, ca * 2.0, w1, aa * 0.5, 1.0), fr);
+    var h2 = 0.0;
+    if (w2 > 0.0) {
+        h2 = mix(hatch(uv, d2, ca, w2, aa, 5.0), hatch(uv, d2, ca * 2.0, w2, aa * 0.5, 5.0), fr);
+    }
+    return max(h1, h2);
+}
+
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let dims_u = textureDimensions(screen_texture);
@@ -87,54 +164,114 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let scale = fdims.y / 1800.0;
     let src = textureSample(screen_texture, texture_sampler, in.uv);
     var col = src.rgb;
-    // cel band written by cel.wgsl in alpha: 1 lit, 0.55 mid, 0.30 shadow, 0.08 deep
-    let shade = clamp((src.a - 0.25) / 0.75, 0.0, 1.0);
+    let shade = band(src.a);
     let mode = i32(s.a.z + 0.5);
     if (mode == 4) {
         return vec4<f32>(col, 1.0);
     }
     let time = s.a.x;
 
-    // ---------------- ink outlines (Sobel on depth + normals) ----------------
-    let zc = lin_depth(ip, dims);
+    // ---------------- geometry at this pixel ----------------
+    let dc = rd(ip, dims);
+    let zc = lin(dc);
+    let sky = zc > 700.0;
+    let nc = nrm(ip, dims);
+    let ndc = vec4<f32>(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0, max(dc, 1e-7), 1.0);
+    let wh = view.world_from_clip * ndc;
+    let wp = wh.xyz / wh.w;
+    let to_cam = view.world_position - wp;
+    let dist = max(length(to_cam), 1e-3);
+    let vdir = to_cam / dist;
+
+    // ---------------- ink lines ----------------
     // brush wobble: line "boil" at a few fps + a slow spatial wander
     let boil = floor(time * s.d.w);
     let wob = vec2<f32>(vnoise(px * 0.035 + boil * 7.13), vnoise(px * 0.035 + 31.7 + boil * 3.71)) - 0.5;
-    // thickness: thicker close up, thinner far away
-    let thick = s.a.w * scale * clamp(1.6 - zc / 40.0, 0.55, 1.6);
-    let r = max(thick, 1.0);
-    let o = px + wob * 2.6 * scale;
-    let ri = i32(round(r));
-    let oi = vec2<i32>(o);
-    let dx = vec2<i32>(ri, 0);
-    let dy = vec2<i32>(0, ri);
-    // Perf: 4-tap cross Sobel (central differences at radius r) on depth and
-    // normals = 8 loads instead of 16 (measured ~2x cheaper at 3200x1800).
-    let zl = lin_depth(oi - dx, dims);
-    let zr = lin_depth(oi + dx, dims);
-    let zu = lin_depth(oi - dy, dims);
-    let zd = lin_depth(oi + dy, dims);
-    // second difference catches creases, first difference catches silhouettes
-    let gz = (max(abs(zr - zl), abs(zd - zu)) * 0.5 + max(abs(zl + zr - 2.0 * zc), abs(zu + zd - 2.0 * zc))) / max(zc, 0.05);
-    let nc = nrm(ip, dims);
-    // grazing surfaces have large depth gradients by nature: raise the threshold there
-    let facing = abs(dot(nc, s.d.xyz));
-    let zthr = mix(0.5, 0.12, facing);
-    let edge_z = smoothstep(zthr, zthr * 1.8, gz);
-    let nl = nrm(oi - dx, dims);
-    let nr = nrm(oi + dx, dims);
-    let nu = nrm(oi - dy, dims);
-    let nd = nrm(oi + dy, dims);
-    let gn = length(nr - nl) + length(nd - nu);
-    let edge_n = smoothstep(0.55, 0.95, gn);
-    // brush pressure varies along the stroke; lines fade a little with distance
-    let pressure = mix(0.6, 1.0, wob.x + 0.5);
-    var ink_a = max(edge_z, edge_n) * pressure * mix(1.0, 0.45, smoothstep(60.0, 220.0, zc));
+    let oi = vec2<i32>(px + wob * 2.2 * scale);
+    let lw = max(s.a.w * s.g.z, 0.25) * scale;
+    let d0 = rd(oi, dims);
+
+    // 1. probe wide: which surface is in FRONT here (largest raw depth), which is behind
+    let rp = max(i32(round(lw * 4.0)), 2);
+    let pl = oi - vec2<i32>(rp, 0);
+    let pr = oi + vec2<i32>(rp, 0);
+    let pu = oi - vec2<i32>(0, rp);
+    let pd = oi + vec2<i32>(0, rp);
+    let dl = rd(pl, dims);
+    let dr = rd(pr, dims);
+    let du = rd(pu, dims);
+    let dd = rd(pd, dims);
+    var fq = oi;
+    var fd = d0;
+    var bq = oi;
+    var bd = d0;
+    if (dl > fd) { fd = dl; fq = pl; }
+    if (dr > fd) { fd = dr; fq = pr; }
+    if (du > fd) { fd = du; fq = pu; }
+    if (dd > fd) { fd = dd; fq = pd; }
+    if (dl < bd) { bd = dl; bq = pl; }
+    if (dr < bd) { bd = dr; bq = pr; }
+    if (du < bd) { bd = du; bq = pu; }
+    if (dd < bd) { bd = dd; bq = pd; }
+    let zf = lin(fd);
+    let cf = colr(fq, dims);
+    let cb = colr(bq, dims);
+
+    // 2. silhouette: radius 1.7 x base, tapered by the front distance, up to x1.6 on its shadow side
+    let rs_f = max(lw * 1.7 * taper(zf) * (1.0 + 0.6 * (1.0 - band(cf.a))), 1.0);
+    let rs = i32(round(rs_f));
+    let sl = rd(oi - vec2<i32>(rs, 0), dims);
+    let sr = rd(oi + vec2<i32>(rs, 0), dims);
+    let su = rd(oi - vec2<i32>(0, rs), dims);
+    let sd = rd(oi + vec2<i32>(0, rs), dims);
+    // raw reverse-Z depth is affine in screen space on a plane: 2nd difference = 0 except at depth breaks
+    let d2 = max(abs(sl + sr - 2.0 * d0), abs(su + sd - 2.0 * d0)) / max(max(d0, fd * 0.02), 1e-7);
+    let sil = smoothstep(0.015, 0.05, d2);
+
+    // 3. interior lines at half the silhouette radius: creases (normals) + material edges (colour in one band)
+    let ri = max(i32(round(rs_f * 0.5 + 0.15)), 1);
+    let nl = nrm(oi - vec2<i32>(ri, 0), dims);
+    let nr = nrm(oi + vec2<i32>(ri, 0), dims);
+    let nu = nrm(oi - vec2<i32>(0, ri), dims);
+    let nd = nrm(oi + vec2<i32>(0, ri), dims);
+    let gn = max(length(nr - nl), length(nd - nu));
+    let crease = smoothstep(0.35, 0.6, gn);
+    let ml = colr(oi - vec2<i32>(ri, 0), dims);
+    let mr = colr(oi + vec2<i32>(ri, 0), dims);
+    let mu = colr(oi - vec2<i32>(0, ri), dims);
+    let md = colr(oi + vec2<i32>(0, ri), dims);
+    let mat = max(mat_edge(ml, mr), mat_edge(mu, md)) * select(1.0, 0.0, sky);
+
+    // brush pressure varies along the stroke; far lines lighten a little
+    // (review RENDER2-10: far / low-contrast lines read broken -> narrower pressure range, later fade)
+    let pressure = mix(0.8, 1.0, wob.x + 0.5);
+    let fade = mix(1.0, 0.6, smoothstep(90.0, 300.0, zf));
+    // x1.5 then clamp: line cores reach FULL ink (mixing in linear light at 0.8 left a grey ~84/255 line on a bright
+    // ground); pressure and fade now only thin the stroke edges, mat edges and far lines stay a little lighter
+    var ink_a = clamp(max(sil, max(crease * 0.95, mat * 0.7)) * pressure * fade * 1.5, 0.0, 1.0);
     // thicker, harsher lines under suppression
     ink_a = min(1.0, ink_a * (1.0 + 0.6 * s.b.y));
+    // night: a dark figure on a dark ground gets a light rim instead of an invisible black line
+    let rim = sil * (1.0 - smoothstep(0.025, 0.08, lum(cb.rgb))) * (1.0 - smoothstep(0.06, 0.2, lum(cf.rgb)))
+        * clamp(s.g.x, 0.0, 1.0);
+
+    // ---------------- INK2 debug: CO_RENDER_THERMAL=1 CO_RENDER_NV=1 (never both in play) ----------------
+    // CO_RENDER_MODE 0: r = silhouette, g = crease, b = material (thermal makes cel colours grey: mat is off)
+    // 1: world normal, 2: world-plane coordinates (fract per metre), 3: (silhouette d2 / 4, raw depth x100, down tap x100)
+    if (s.c.x > 0.5 && s.c.y > 0.5) {
+        if (mode == 1) { return vec4<f32>(nc * 0.5 + 0.5, 1.0); }
+        if (mode == 2) {
+            let an2 = abs(nc);
+            let oy = an2.y >= an2.x && an2.y >= an2.z;
+            let ox = !oy && an2.x >= an2.z;
+            let uv2 = select(select(wp.xy, wp.zy, ox), wp.xz, oy);
+            return vec4<f32>(fract(uv2), select(0.0, 1.0, oy), 1.0);
+        }
+        if (mode == 3) { return vec4<f32>(clamp(d2 / 4.0, 0.0, 1.0), clamp(d0 * 100.0, 0.0, 1.0), clamp(sd * 100.0, 0.0, 1.0), 1.0); }
+        return vec4<f32>(sil, crease, mat, 1.0);
+    }
 
     // ---------------- thermal + night vision replace the colour model ----------------
-    let sky = zc > 700.0;
     if (s.c.x > 0.5) {
         var h = lum(col);
         if (sky) { h = 0.03; }
@@ -156,26 +293,20 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         return vec4<f32>(nv * tube * scan, 1.0);
     }
 
-    // ---------------- night sky (clear colour is the day paper) ----------------
-    if (sky && s.b.w > 0.5) {
-        let k = s.e.x * mix(1.3, 0.7, in.uv.y);
-        let skyc = vec3<f32>(0.32, 0.45, 1.0) * k;
-        col = skyc / (1.0 + skyc);
-        // a few ink-dot stars, visible once the eye is adapted
-        let cellp = floor(px / (14.0 * scale));
-        let st = step(0.996, hash21(cellp)) * s.b.z;
-        col += vec3<f32>(st * 0.35);
-    }
-
-    // ---------------- tones (perceptual luminance) ----------------
-    // tone value = max channel (HSV value), so saturated lit reds/blues are not
-    // mistaken for shadow; sqrt ~ perceptual.
+    // ---------------- tones (perceptual value + cel band) ----------------
     let L = sqrt(clamp(max(col.r, max(col.g, col.b)), 0.0, 1.0));
     let paper = s.paper.rgb;
     let ink = s.ink.rgb;
     let do_half = mode == 0 || mode == 2;
     let do_hatch = mode == 0 || mode == 3;
     let do_paper = mode == 0;
+    let solid = select(1.0, 0.0, sky);
+    // band weights (cel bands 1 / 0.55 / 0.30 / 0.08; the cel edge is AA'd)
+    let lit_w = smoothstep(0.75, 0.81, shade);
+    let mid_w = smoothstep(0.40, 0.46, shade) * (1.0 - lit_w);
+    let shd_w = smoothstep(0.17, 0.22, shade) * (1.0 - smoothstep(0.40, 0.46, shade));
+    let deep_w = (1.0 - smoothstep(0.17, 0.22, shade)) * solid;
+    let dark_v = (1.0 - smoothstep(0.16, 0.24, L)) * s.b.w * solid;
 
     if (do_paper) {
         // colour bleed: ink-wash spreading a couple of px along the paper fibre
@@ -188,51 +319,82 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         col = mix(col, col * paper / max(lum(paper), 0.05), smoothstep(0.55, 0.95, L) * 0.12);
     }
 
+    // world-plane coordinates (anchored, never slide): the three axis planes, blended by |n|^6 so boxes use ONE plane
+    // (identical to a hard pick) and curved parts (figures) cross-fade instead of showing a chevron seam
+    let an = abs(nc);
+    let w3r = an * an * an;
+    let w3s = w3r * w3r;
+    let w3 = w3s / max(w3s.x + w3s.y + w3s.z, 1e-6);
+    let uvx = wp.zy;
+    let uvy = wp.xz;
+    let uvz = wp.xy;
+    // hatch direction: ground follows the light (strokes run like the cast shadow), walls at 60 degrees
+    let lxz = s.f.xz;
+    let gdir = select(vec2<f32>(0.7071, 0.7071), normalize(lxz), length(lxz) > 0.05);
+    let wdir = vec2<f32>(0.5, 0.866);
+    // pixel footprint in metres (foreshortened on slanted planes) and octave LOD per screen size
+    let focal = view.clip_from_view[1][1] * fdims.y * 0.5;
+    let foot = dist / max(focal, 1.0) / max(abs(dot(nc, vdir)), 0.25);
+    let mpp = dist / max(focal, 1.0);
+    let tone_k = clamp(s.g.y, 0.0, 2.0) * solid;
+
     if (do_half) {
-        // 45-degree dot screen, dot radius grows with darkness, mid-shadow band only
-        let cell = s.c.z * scale;
-        let rot = mat2x2<f32>(0.7071, -0.7071, 0.7071, 0.7071);
-        let q = rot * px / cell;
-        let f = fract(q) - 0.5;
-        // mid band (shade ~0.55) gets dots; dot size grows as the band and value darken
-        let dark = clamp((1.0 - shade) * 1.1 + (0.6 - L) * 0.5, 0.15, 1.0);
-        let band = smoothstep(0.40, 0.46, shade) * (1.0 - smoothstep(0.80, 0.86, shade));
-        let rad = sqrt(dark) * 0.48;
-        let dd = length(f);
-        let aa = fwidth(dd) * 0.9 + 0.01;
-        let dotm = (1.0 - smoothstep(rad - aa, rad + aa, dd)) * band;
-        col = mix(col, col * 0.52, dotm);
+        // dot size grows toward the terminator (N.L) inside the mid band, vanishes in the light band
+        let form = clamp(dot(nc, normalize(s.f.xyz)) * 0.5 + 0.5, 0.0, 1.0);
+        let sk = clamp(s.f.w, 0.0, 1.0);
+        // + faces turning away from the eye print a little denser (illustrator's receding-plane darkening)
+        let cov_mid = mix(0.14, 0.48, mix(0.5, 1.0 - form, sk)) + 0.12 * (1.0 - abs(dot(nc, vdir)));
+        let cov = (mid_w * cov_mid + shd_w * 0.22) * tone_k;
+        if (cov > 0.0) {
+            // print cell ~1.3x the uniform's cell (9 -> ~12 px @1800 rows): bolder, reads as a printed screen
+            let lv = log2(max(max(s.c.z, 3.0) * 1.3 * scale * mpp, 1e-4) / 0.01);
+            let k = floor(lv);
+            let fr = smoothstep(0.15, 0.85, lv - k);
+            let ca = 0.01 * exp2(k);
+            let aa = 0.6 * foot / ca;
+            var dotm = 0.0;
+            if (w3.x > 0.02) { dotm += w3.x * dots2(uvx, ca, cov, aa, fr); }
+            if (w3.y > 0.02) { dotm += w3.y * dots2(uvy, ca, cov, aa, fr); }
+            if (w3.z > 0.02) { dotm += w3.z * dots2(uvz, ca, cov, aa, fr); }
+            col = mix(col, col * 0.45 + ink * 0.05, dotm);
+        }
     }
 
     if (do_hatch) {
-        // cross-hatching on shadow bands (from alpha) and on very dark values
-        let sp = 7.0 * scale;
-        let jit = (vnoise(px * 0.02 + boil * 1.3) - 0.5) * 2.0 * scale;
-        let h1 = abs(fract((px.x + px.y + jit) / sp) - 0.5) * sp;
-        let h2 = abs(fract((px.x - px.y + jit * 0.7) / sp) - 0.5) * sp;
-        let w = 0.9 * scale;
-        // shadow band (shade ~0.30) -> single hatch; deep band or very dark value -> cross
-        let sh1 = max(1.0 - smoothstep(0.38, 0.44, shade), 1.0 - smoothstep(0.26, 0.32, L));
-        let sh2 = max(1.0 - smoothstep(0.14, 0.20, shade), 1.0 - smoothstep(0.16, 0.22, L));
-        let l1 = (1.0 - smoothstep(w, w + scale, h1)) * sh1;
-        let l2 = (1.0 - smoothstep(w, w + scale, h2)) * sh2;
-        let hm = max(l1, l2) * (0.55 + 0.45 * hash21(floor(px / (3.0 * scale))));
-        col = mix(col, ink, hm * 0.55);
+        // single directional hatch in the shadow band, cross-hatch in the deep band / very dark night values
+        let w1 = (shd_w * 0.30 + deep_w * 0.40 + dark_v * 0.30) * tone_k;
+        let w2 = (deep_w * 0.30 + dark_v * 0.25) * tone_k;
+        if (w1 > 0.0) {
+            let lv = log2(max(7.0 * scale * mpp, 1e-4) / 0.01);
+            let k = floor(lv);
+            let fr = smoothstep(0.15, 0.85, lv - k);
+            let ca = 0.01 * exp2(k);
+            let aa = 0.6 * foot / ca;
+            var hm = 0.0;
+            if (w3.x > 0.02) { hm += w3.x * hatch_pair(uvx, wdir, ca, w1, w2, aa, fr); }
+            if (w3.y > 0.02) { hm += w3.y * hatch_pair(uvy, gdir, ca, w1, w2, aa, fr); }
+            if (w3.z > 0.02) { hm += w3.z * hatch_pair(uvz, wdir, ca, w1, w2, aa, fr); }
+            col = mix(col, ink, clamp(hm, 0.0, 1.0) * 0.8);
+        }
+        // spotted blacks: solid ink masses for the night page (g.x 0..1 deep band, 1..2 also the shadow band)
+        let spot = (clamp(s.g.x, 0.0, 1.0) * deep_w + clamp(s.g.x - 1.0, 0.0, 1.0) * shd_w) * solid;
+        col = mix(col, ink, spot);
     }
 
     if (do_paper) {
-        // paper grain: fibres (low freq) + tooth (high freq), multiplied in
-        let fib = vnoise(vec2<f32>(px.x * 0.004, px.y * 0.05) / scale) - 0.5;
+        // paper grain: fibres (low freq) + tooth (high freq), multiplied in (the paper is screen-fixed)
+        // (wave 2: fibres shorter and weaker — long horizontal fibres read as streaks/hatching on sky and ground)
+        let fib = vnoise(vec2<f32>(px.x * 0.008, px.y * 0.03) / scale) - 0.5;
         let tooth = hash21(floor(px / scale)) - 0.5;
-        col *= 1.0 + s.c.w * (fib * 1.2 + tooth * 0.7);
+        col *= 1.0 + s.c.w * (fib * 0.5 + tooth * 0.6);
     }
 
-    // ---------------- retina: scotopic shift when night-adapted ----------------
+    // ---------------- retina: scotopic shift when night-adapted (strength per level from RENDER2) ----------------
     let eye = s.b.z;
     let y = lum(col);
     let scot = vec3<f32>(0.55, 0.68, 1.0) * y * 1.05;
-    col = mix(col, scot, eye * 0.5 * s.b.w);
-    col = (col - vec3<f32>(0.18)) * (1.0 - 0.18 * eye * s.b.w) + vec3<f32>(0.18);
+    col = mix(col, scot, eye * s.e.w * s.b.w);
+    col = (col - vec3<f32>(0.18)) * (1.0 - 0.18 * eye * s.b.w * s.g.w) + vec3<f32>(0.18);
 
     // ---------------- suppression: tunnel vignette + desaturation ----------------
     let sup = s.b.y;
@@ -245,12 +407,14 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let fl = s.b.x;
     let neg = smoothstep(0.08, 0.30, fl) * (1.0 - smoothstep(0.40, 0.75, fl));
     col = mix(col, vec3<f32>(1.0) - col, neg * 0.85);
-    let white = smoothstep(0.30, 0.80, fl);
+    // white page only at the very peak, so RENDER2's BD star burst reads during the recovery (RENDER2-7)
+    let white = smoothstep(0.75, 0.95, fl);
     col = mix(col, paper * 1.15, white);
 
     // ---------------- lay the ink last ----------------
-    // white-out keeps only the line art (bolder); the negative phase inverts the ink to white
-    let ink_col = mix(ink, paper, neg);
+    // white-out keeps only the line art (bolder); the negative phase inverts the ink to white; night rim = light line
+    let rim_col = mix(paper, s.tint.rgb / max(lum(s.tint.rgb), 0.05) * 0.5, 0.2) * 0.9;
+    let ink_col = mix(mix(ink, rim_col, rim), paper, neg);
     col = mix(col, ink_col, clamp(ink_a * (1.0 + 1.5 * white), 0.0, 1.0));
     return vec4<f32>(max(col, vec3<f32>(0.0)), 1.0);
 }

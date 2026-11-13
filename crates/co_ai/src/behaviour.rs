@@ -1,5 +1,6 @@
 //! Behaviour: which activity a bot performs, where it hides, how it aims.
 use crate::mind::Alert;
+use crate::tactics::EngageBand;
 use crate::{visual_transmission, Occluder};
 use co_core::{Aabb, Caliber, Rng, Vec3};
 
@@ -136,8 +137,24 @@ fn blocked_at(solids: &[Aabb], p: Vec3, r: f32) -> bool {
 /// cover when a crouched chest (0.9 m) there is hidden from the threat's eye;
 /// best = short run from the bot, 8..20 m from the threat, never closer than 5 m.
 pub fn find_cover<O: Occluder + ?Sized>(bot: Vec3, threat_eye: Vec3, solids: &[Aabb], occ: &O) -> Option<Cover> {
+    find_cover_band(bot, threat_eye, solids, occ, &EngageBand { min: 5.0, ideal: 14.0, max: f32::INFINITY })
+}
+
+/// [`find_cover`] for a weapon's engagement band: the distance to the threat is scored against
+/// `band` (pistol cover ~9 m from the threat, rifle cover ~22 m; never closer than `band.min`,
+/// penalised beyond `band.max`).
+pub fn find_cover_band<O: Occluder + ?Sized>(bot: Vec3, threat_eye: Vec3, solids: &[Aabb], occ: &O, band: &EngageBand) -> Option<Cover> {
     let mut best: Option<Cover> = None;
     let threat_flat = Vec3::new(threat_eye.x, bot.y, threat_eye.z);
+    // Already on a cover line (a post): when the crouched chest is hidden right here, fight from here
+    // (bonus 3 = a 2 m run) instead of running to another cover.
+    let to_bot = (bot - threat_flat).with_y(0.0).normalize_or_zero();
+    if to_bot != Vec3::ZERO && !blocked_at(solids, bot, 0.3) && visual_transmission(occ, threat_eye, bot + Vec3::Y * 0.9) <= 0.2 {
+        let perp = Vec3::new(-to_bot.z, 0.0, to_bot.x);
+        let score = band.penalty(bot.distance(threat_flat)) - 3.0;
+        let peek = find_peek(bot, perp, threat_eye, solids, occ).unwrap_or(bot);
+        best = Some(Cover { pos: bot, peek, score });
+    }
     for b in solids {
         let h = b.half();
         let c = b.center();
@@ -164,10 +181,7 @@ pub fn find_cover<O: Occluder + ?Sized>(bot: Vec3, threat_eye: Vec3, solids: &[A
                 continue;
             }
             let dt = cand.distance(threat_flat);
-            let mut score = cand.distance(bot) + 0.4 * (dt - 14.0).abs();
-            if dt < 5.0 {
-                score += 30.0;
-            }
+            let score = 1.5 * cand.distance(bot) + band.penalty(dt);
             if best.is_none_or(|x| score < x.score) {
                 let peek = find_peek(cand, perp, threat_eye, solids, occ).unwrap_or(cand);
                 best = Some(Cover { pos: cand, peek, score });
@@ -305,6 +319,35 @@ mod tests {
         assert_eq!(c2.pos, c2.peek);
         // No solids, no cover.
         assert!(find_cover(bot, threat, &[], &SolidList::default()).is_none());
+    }
+
+    #[test]
+    fn a_bot_already_hidden_fights_from_its_post() {
+        // Bot crouched right behind a waist-high wall (its post): it stays instead of running to another face.
+        let wall = Aabb::from_center_half(Vec3::new(0.0, 0.55, -3.0), Vec3::new(4.0, 0.55, 0.2));
+        let occ = SolidList(vec![(wall, MaterialId::Concrete)]);
+        let bot = Vec3::new(0.5, 0.0, -2.0);
+        // The wall (z -3) is between the bot (z -2) and the threat (z -20).
+        let threat = Vec3::new(0.0, 1.6, -20.0);
+        let c = find_cover_band(bot, threat, &[wall], &occ, &crate::tactics::band(crate::tactics::ArmClass::Rifle)).expect("cover");
+        assert_eq!(c.pos, bot);
+        assert_eq!(c.peek, bot, "low wall: peek by standing up");
+    }
+
+    #[test]
+    fn cover_distance_follows_the_weapon_band() {
+        // Two walls: one 8 m from the threat, one 22 m. Pistols pick the near one, rifles the far one.
+        let near = Aabb::from_center_half(Vec3::new(0.0, 0.6, -8.0), Vec3::new(2.0, 0.6, 0.2));
+        let far = Aabb::from_center_half(Vec3::new(0.0, 0.6, -22.0), Vec3::new(2.0, 0.6, 0.2));
+        let solids = vec![near, far];
+        let occ = SolidList(vec![(near, MaterialId::Concrete), (far, MaterialId::Concrete)]);
+        let threat = Vec3::new(0.0, 1.6, 0.0);
+        let bot = Vec3::new(0.0, 0.0, -15.0);
+        use crate::tactics::{band, ArmClass};
+        let p = find_cover_band(bot, threat, &solids, &occ, &band(ArmClass::Pistol)).expect("pistol cover");
+        let r = find_cover_band(bot, threat, &solids, &occ, &band(ArmClass::Rifle)).expect("rifle cover");
+        assert!(p.pos.z > -10.0 && p.pos.z < -8.0, "pistol behind the near wall {:?}", p.pos);
+        assert!(r.pos.z < -22.0, "rifle behind the far wall {:?}", r.pos);
     }
 
     #[test]

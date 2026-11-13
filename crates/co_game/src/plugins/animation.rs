@@ -32,6 +32,12 @@ pub struct MotionC {
     pub windup: f32,
     /// Footfalls gathered over this frame's substeps (reused, no per-frame allocation).
     pub footfall_buf: Vec<co_motion::Footfall>,
+    /// MOTION3: seconds this ragdoll's pelvis has stayed < 0.4 m above the ground under it.
+    pub rag_ground_t: f32,
+    /// MOTION3: seconds since this actor became a ragdoll (`Ragdoll::time` stops at rest).
+    pub rag_age: f32,
+    /// MOTION3: (seconds since the BodyHit reached this actor, chest flinch peak so far m, done).
+    pub hit_clock: Option<(f32, f32, bool)>,
 }
 
 /// Level surface info the footstep sounds need (cached per mission id).
@@ -96,7 +102,10 @@ fn attach_motion(
             co_body::Archetype::derive_cast(h, b, cast, actor.map(|a| a.id.0).unwrap_or(0), is_player).2
         });
         let mut ec = commands.entity(e);
-        ec.insert(MotionC { state: MotionState::new(props), ragdoll: None, last_hit: None, windup: 0.0, footfall_buf: Vec::with_capacity(8) });
+        let mut state = MotionState::new(props);
+        // MOTION3: de-synchronised idles (golden-ratio hash of the actor id).
+        state.idle_seed = (actor.map_or(0, |a| a.id.0) as f32 * 0.618_034).fract();
+        ec.insert(MotionC { state, ragdoll: None, last_hit: None, windup: 0.0, footfall_buf: Vec::with_capacity(8), rag_ground_t: 0.0, rag_age: 0.0, hit_clock: None });
         if !has_pose {
             ec.insert(PoseC::default());
         }
@@ -157,6 +166,7 @@ fn animate(
     mut surf: Local<SurfaceCache>,
     mut fake: Local<Option<Option<GripInput>>>,
     mut test_limp: Local<Option<Option<f32>>>,
+    mut test_hit: Local<(Option<bool>, f32, u32)>,
     mut q: Query<(
         &Transform,
         &mut Kinematics,
@@ -179,15 +189,43 @@ fn animate(
     surf.refresh(level.map_or(0, |l| l.mission_id));
     let fake = *fake.get_or_insert_with(fake_grip);
     // Body hits this frame (rare): route to the victim's springs and remember the last one.
-    let hits: Vec<(co_core::EntityId, co_core::BodyPart, Vec3, Vec3, f32)> = bus
-        .read_new()
-        .into_iter()
-        .filter_map(|e| match e {
-            GameEvent::BodyHit { victim, part, pos, dir, energy_j, .. } => Some((victim, part, pos, dir, energy_j)),
-            _ => None,
-        })
-        .collect();
+    let mut hits: Vec<(co_core::EntityId, co_core::BodyPart, Vec3, Vec3, f32)> = Vec::new();
+    // QA hook `CO_MOTION3_TEST_HIT=1` (visual test only): from 3 s, every 2 s of sim time a real
+    // `BodyHit` on the player goes through the SimBus (chest 1700 J from the front, head 450 J,
+    // right arm 800 J, left thigh 900 J from the right), so event-synced flinch frames are repeatable.
+    let th = &mut *test_hit;
+    if *th.0.get_or_insert_with(|| std::env::var("CO_MOTION3_TEST_HIT").is_ok_and(|v| v == "1")) {
+        th.1 += time.delta_secs();
+        if th.1 >= 3.0 + 2.0 * th.2 as f32 {
+            if let Some((tf, ..)) = q.iter().find(|x| x.10) {
+                const SEQ: [(co_core::BodyPart, f32, [f32; 3]); 4] = [
+                    (co_core::BodyPart::Chest, 1700.0, [0.0, 0.0, 1.0]),
+                    (co_core::BodyPart::Head, 450.0, [0.3, -0.1, 1.0]),
+                    (co_core::BodyPart::UpperArmR, 800.0, [0.0, 0.0, 1.0]),
+                    (co_core::BodyPart::UpperLegFrontL, 900.0, [-1.0, 0.0, 0.2]),
+                ];
+                let (part, e, d) = SEQ[th.2 as usize % SEQ.len()];
+                let pos = tf.translation + Vec3::Y * 1.3;
+                bus.emit(GameEvent::BodyHit { victim: co_core::EntityId(1), shooter: co_core::EntityId(0), part, pos, dir: Vec3::from(d).normalize(), damage: 1.0, energy_j: e, projectile: None });
+                tele.set("motion3.test_hit_part", part as u8 as f64);
+            }
+            th.2 += 1;
+        }
+    }
+    // MOTION3: shots fired this frame -> per-shot body recoil of the shooter (momentum by caliber).
+    let mut shots: Vec<(co_core::EntityId, f32)> = Vec::new();
+    for e in bus.read_new() {
+        match e {
+            GameEvent::BodyHit { victim, part, pos, dir, energy_j, .. } => hits.push((victim, part, pos, dir, energy_j)),
+            GameEvent::ShotFired { shooter, caliber, .. } => shots.push((shooter, co_motion::shot_momentum(caliber))),
+            _ => {}
+        }
+    }
     let (mut n, mut n_rag, mut n_rest, mut n_steps) = (0u32, 0u32, 0u32, 0u32);
+    // MOTION3 closure numbers (F10): ragdoll pelvis height over the ground (max over ragdolls older
+    // than 1.5 s), shortest continuous grounded time among ragdolls older than 6 s, bot idle shift.
+    let (mut rag_h_max, mut rag_ground_min, mut n_old) = (0.0f32, f32::MAX, 0u32);
+    let (mut idle_cm_max, mut n_idle_shift) = (0.0f32, 0u32);
     for (tf, mut k, mut mc, mut pc, aim, lo, hp, actor, props, grip, is_player) in &mut q {
         n += 1;
         let mc = &mut *mc;
@@ -203,9 +241,25 @@ fn animate(
                 if *v == a.id {
                     mc.state.apply_hit(*part, *dir, *e);
                     mc.last_hit = Some((*pos, *dir, *e));
+                    mc.hit_clock = Some((0.0, 0.0, false));
+                    tele.add("motion3.hits_routed", 1.0);
+                    if *part == co_core::BodyPart::Head {
+                        tele.add("motion3.headshots_routed", 1.0);
+                    }
                     if let Some(r) = mc.ragdoll.as_mut() {
                         r.impulse(*pos, co_motion::ragdoll_dv(*dir, *e) * 0.5);
                     }
+                }
+            }
+        }
+        if let Some(a) = actor {
+            for (sh, m) in shots.iter() {
+                if *sh == a.id {
+                    mc.state.apply_shot(*m);
+                    if is_player {
+                        tele.set("motion3.last_recoil_amp", mc.state.recoil.last as f64);
+                    }
+                    tele.add("motion3.shots_recoiled", 1.0);
                 }
             }
         }
@@ -235,10 +289,34 @@ fn animate(
                 r.impulse(at, dv);
                 co_motion::ragdoll::go_limp(&mut r, k.body_yaw);
                 mc.ragdoll = Some(r);
+                mc.rag_age = 0.0;
+                mc.rag_ground_t = 0.0;
             }
+            mc.rag_age += dt;
             let r = mc.ragdoll.as_mut().unwrap();
             let rest_y = root.y;
             r.step(dt, &|x, z| solids.ground_height(x, z, rest_y + 0.3));
+            let pel = r.pos[co_body::Joint::Pelvis.index()];
+            // Support under the pelvis: the floor, or the top of a collider box it lies on (crate, trough).
+            let mut support = solids.ground_height(pel.x, pel.z, pel.y + 0.3);
+            for c in &r.colliders {
+                if pel.x >= c.min.x && pel.x <= c.max.x && pel.z >= c.min.z && pel.z <= c.max.z && c.max.y <= pel.y + 0.05 {
+                    support = support.max(c.max.y);
+                }
+            }
+            let h = pel.y - support;
+            if h < 0.4 {
+                mc.rag_ground_t += dt;
+            } else {
+                mc.rag_ground_t = 0.0;
+            }
+            if mc.rag_age > 2.0 {
+                rag_h_max = rag_h_max.max(h);
+            }
+            if mc.rag_age > 6.0 {
+                rag_ground_min = rag_ground_min.min(mc.rag_ground_t);
+                n_old += 1;
+            }
             n_rag += 1;
             if r.at_rest {
                 n_rest += 1;
@@ -312,7 +390,7 @@ fn animate(
             loadout_bulk: lo.map_or(0.0, |l| l.bulk),
             landing_speed: k.landing_speed,
             ground: &ground,
-            extra: MotionExtra { mults, limp, grip: grip_in },
+            extra: MotionExtra { mults, limp, grip: grip_in, npc: !is_player },
         };
         // Long frames (load): substeps of <= 0.05 s with the root interpolated along the frame's
         // motion, so the gait clock keeps pace with the controller (BUG-011) and every foot plant
@@ -333,6 +411,33 @@ fn animate(
         }
         pc.pose = pose;
         pc.ragdoll = false;
+        // MOTION3 flinch onset: sim time from the BodyHit reaching this actor to a visible flinch
+        // (envelope >= 0.3 ~ 4-5 cm of torso travel) and the head-snap peak.
+        if let Some((t, peak, done)) = mc.hit_clock.as_mut() {
+            *t += dt;
+            *peak = peak.max(mc.state.hits.snap.to_degrees());
+            // Latest victim's reaction at this frame (pair with event-synced screenshots).
+            tele.set("motion3.last_hit_age_ms", (*t * 1000.0) as f64);
+            tele.set("motion3.last_victim_flinch", mc.state.hits.flinch as f64);
+            tele.set("motion3.last_victim_snap_deg", mc.state.hits.snap.to_degrees() as f64);
+            tele.set("motion3.last_victim_player", is_player as u8 as f64);
+            if !*done && mc.state.hits.flinch >= 0.3 {
+                *done = true;
+                tele.set("motion3.flinch_onset_ms", (*t * 1000.0) as f64);
+                tele.add(if *t <= 0.1 { "motion3.flinch_fast" } else { "motion3.flinch_slow" }, 1.0);
+            }
+            if *t > 0.5 {
+                tele.set("motion3.headsnap_peak_deg", *peak as f64);
+                mc.hit_clock = None;
+            }
+        }
+        if !is_player {
+            let cm = (mc.state.idle_side * 4.5 * mc.state.idle_w).abs();
+            idle_cm_max = idle_cm_max.max(cm);
+            if cm > 2.0 {
+                n_idle_shift += 1;
+            }
+        }
         k.foot_contact = mc.state.foot_contact;
         k.balance = mc.state.balance;
         // ---- footfalls -> Noise (AI hearing, FXHUD TAP TAP) -------------------------------
@@ -383,6 +488,27 @@ fn animate(
                 Some(_) => 2.0,
             });
             tele.set("motion2.push_cm", (st.hits.push.length() * 100.0) as f64);
+            // MOTION3 pose numbers (pair with screenshots).
+            let p = &pc.pose;
+            let tr = p.get(co_body::Joint::Neck) - p.get(co_body::Joint::Pelvis);
+            tele.set("motion3.trunk_lean_deg", (-tr.z).atan2(tr.y).to_degrees() as f64);
+            let thigh = |h: co_body::Joint, k: co_body::Joint| {
+                let v = p.get(k) - p.get(h);
+                (-v.z).atan2(-v.y).to_degrees()
+            };
+            tele.set("motion3.thigh_max_deg", thigh(co_body::Joint::HipL, co_body::Joint::KneeL).max(thigh(co_body::Joint::HipR, co_body::Joint::KneeR)) as f64);
+            tele.set("motion3.bore_pitch_deg", st.bore.y.clamp(-1.0, 1.0).asin().to_degrees() as f64);
+            tele.set("motion3.pose_ads", st.pose_ads as f64);
+            let palm_r = p.get(co_body::Joint::WristR) + (p.get(co_body::Joint::FingerTipR) - p.get(co_body::Joint::WristR)) * 0.42;
+            tele.set("motion3.palm_eye_dy_cm", ((palm_r.y - st.eye.y) * 100.0) as f64);
+            tele.set("motion3.palm_eye_dx_cm", ((palm_r.x - st.eye.x) * 100.0) as f64);
+            let sk_ext = |s: co_body::Joint, w: co_body::Joint| (p.get(w) - p.get(s)).length() / (st.skel.upper_arm + st.skel.forearm);
+            tele.set("motion3.arm_ext_r", sk_ext(co_body::Joint::ShoulderR, co_body::Joint::WristR) as f64);
+            tele.set("motion3.arm_ext_l", sk_ext(co_body::Joint::ShoulderL, co_body::Joint::WristL) as f64);
+            tele.set("motion3.shoulder", st.shoulder as f64);
+            tele.set("motion3.recoil", st.recoil.x as f64);
+            tele.set("motion3.flinch", st.hits.flinch as f64);
+            tele.set("motion3.sprint", st.sprint as f64);
             tele.set("motion2.top_speed_anim", st.params.top_run as f64);
         }
     }
@@ -390,6 +516,15 @@ fn animate(
     tele.set("motion.ragdolls", n_rag as f64);
     tele.set("motion.ragdolls_resting", n_rest as f64);
     tele.set("motion2.steps_this_frame", n_steps as f64);
+    if n_rag > 0 {
+        tele.set("motion3.rag_pelvis_h_max", rag_h_max as f64);
+    }
+    if n_old > 0 {
+        tele.set("motion3.rag_grounded_min_s", rag_ground_min as f64);
+        tele.set("motion3.ragdolls_old", n_old as f64);
+    }
+    tele.set("motion3.bot_idle_shift_cm", idle_cm_max as f64);
+    tele.set("motion3.bots_idle_shifting", n_idle_shift as f64);
     let el = t0.elapsed().as_secs_f64();
     tele.set("motion.anim_ms", el * 1000.0);
     tele.set("motion2_anim_us", el * 1.0e6);

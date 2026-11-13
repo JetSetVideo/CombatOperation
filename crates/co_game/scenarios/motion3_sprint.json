@@ -1,0 +1,84 @@
+{
+ "duration": 11.0,
+ "mission": 7,
+ "shot_every": 0.4,
+ "shots_at": [],
+ "keys": [
+  {
+   "t": 0.0,
+   "slot": 1,
+   "aim_at": "point:0.0,1.45,40.0",
+   "label": "rifle, standing"
+  },
+  {
+   "t": 1.0,
+   "slot": 1,
+   "goto": [
+    0.0,
+    0.0,
+    60.0
+   ],
+   "sprint": true,
+   "wait": true,
+   "wait_max": 12,
+   "cam": {
+    "pos": [
+     9.0,
+     1.6,
+     70.0
+    ],
+    "look_at": [
+     0.0,
+     1.0,
+     70.0
+    ],
+    "fov": 55
+   },
+   "label": "sprint past the side cam (rifle port arms)"
+  },
+  {
+   "t": 2.0,
+   "slot": 0,
+   "goto": [
+    0.0,
+    0.0,
+    79.0
+   ],
+   "sprint": true,
+   "wait": true,
+   "wait_max": 12,
+   "cam": {
+    "pos": [
+     9.0,
+     1.6,
+     70.0
+    ],
+    "look_at": [
+     0.0,
+     1.0,
+     70.0
+    ],
+    "fov": 55
+   },
+   "label": "sprint back with the pistol (one-hand carry)"
+  },
+  {
+   "t": 3.0,
+   "slot": 0,
+   "cam": {
+    "pos": [
+     9.0,
+     1.6,
+     70.0
+    ],
+    "look_at": [
+     0.0,
+     1.0,
+     70.0
+    ],
+    "fov": 55
+   },
+   "label": "stop"
+  }
+ ]
+}

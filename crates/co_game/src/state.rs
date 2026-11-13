@@ -495,7 +495,7 @@ pub struct UiFlow {
 }
 
 /// Player settings other lanes may read (settings.json via the INPUT settings screen).
-/// Writer: INPUT (input.rs, on change). Readers: CAMERA, FXHUD, RENDER, PERF.
+/// Writer: FXHUD3's settings screen (plugins/settings.rs, on change). Readers: CAMERA, FXHUD, RENDER, PERF.
 #[derive(Resource, Clone, Debug)]
 pub struct SettingsView {
     pub fov_deg: f32,

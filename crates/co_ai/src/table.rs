@@ -119,7 +119,58 @@ pub fn markdown() -> String {
         audible_radius(1.0) * conc,
         audible_radius(0.105)
     ));
+    // Smoke (wave 2): the same staring guard, day, walking target, a 3 m / 8 s cloud halfway.
+    s.push_str("\n## Smoke (`GameEvent::SmokeDeployed`, co_ai::smoke)\n\nGuard staring at a target WALKING in full daylight; a cloud of radius 3 m / 8 s deployed halfway at t = 0\n(bloom 0.8 s, thins over the last 1.5 s; transmission exp(-3 x metres of full smoke), < 0.05 = opaque). Seconds to\nfull detection counted from t = 0; `never` = not within the 30 s cap. Sound is not blocked.\n\n| distance | no smoke | cloud between | target 1.5 m inside the cloud |\n|---|---|---|---|\n");
+    for d in [10.0f32, 20.0] {
+        let between = smoke_detection_seconds(d, d * 0.5);
+        let inside = smoke_detection_seconds(d, d - 1.5);
+        s.push_str(&format!("| {d:.0} m | {} | {} | {} |\n", fmt(detection_seconds(d, 1.0, Gait::Walk, Stance::Stand)), fmt(between), fmt(inside)));
+    }
+    s.push_str("\nWith the cloud, detection only starts once it has faded (~7.3-8 s), i.e. 0 detections through the cloud.\n");
+    // Engagement bands (wave 2).
+    s.push_str("\n## Engagement distance by weapon class (co_ai::tactics::band)\n\nCover is chosen to fight from `ideal` (score 0.4 x |d - ideal|, +30 under `min`, +20 over `max`); a bot never\nfires beyond `max` (it advances or leaves its cover after 3 s instead).\n\n| class | min m | ideal m | max m |\n|---|---|---|---|\n");
+    use crate::tactics::{band, ArmClass};
+    for c in [ArmClass::Pistol, ArmClass::Shotgun, ArmClass::Smg, ArmClass::Rifle, ArmClass::Mg, ArmClass::Sniper] {
+        let b = band(c);
+        s.push_str(&format!("| {} | {:.0} | {:.0} | {:.0} |\n", c.name(), b.min, b.ideal, b.max));
+    }
+    s.push_str("\nPistol levels (the player's loadout has nothing longer than an SMG: M2, M4): every bot's band is capped to\nideal <= 12 m, max <= 30 m (`tactics::band_on_level`).\n");
+    s.push_str(&format!(
+        "\nCover posts: idle bots stand within {:.1} m of a solid >= {:.1} m high (spawn post searched within {:.0} m, patrol stops\nwithin {:.0} m), facing the player's entry; they hold covered stops {:.0} s and only pause {:.1} s at stops with no cover.\n",
+        crate::tactics::COVER_NEAR,
+        crate::tactics::COVER_MIN_H,
+        crate::tactics::HOME_R,
+        crate::tactics::STOP_R,
+        crate::tactics::POST_WAIT,
+        crate::tactics::PASS_WAIT
+    ));
     s
+}
+
+/// Seconds to full detection of a walking, day-lit target `distance` m away with a 3 m / 8 s cloud
+/// whose centre is `cloud_at` m along the line of sight (deployed at t = 0).
+pub fn smoke_detection_seconds(distance: f32, cloud_at: f32) -> Option<f32> {
+    let occ = SolidList::default();
+    let vp = VisionParams::default();
+    let mp = MindParams::default();
+    let eye = Vec3::new(0.0, Stance::Stand.eye_height(), 0.0);
+    let pts = body_points(Vec3::new(0.0, 0.0, -distance), Stance::Stand);
+    let speed = Gait::Walk.speed();
+    let tv = TargetView { points: &pts, center: pts[1], visibility: default_visibility(Stance::Stand, speed), light: 1.0, speed };
+    let mut smoke = crate::smoke::SmokeField::default();
+    smoke.add(Vec3::new(0.0, 0.0, -cloud_at), 3.0, 8.0, 0.0);
+    let mut m = Mind::default();
+    let dt = 1.0 / 60.0;
+    let mut t = 0.0;
+    while t < CAP_S {
+        let sight = crate::senses::see_smoked(eye, 0.0, &vp, &tv, &occ, &smoke, t);
+        m.step(dt, &Stimuli { sight: sight.score, sight_pos: Some(pts[1]), ..Default::default() }, &mp);
+        t += dt;
+        if m.state == Alert::Combat {
+            return Some(t);
+        }
+    }
+    None
 }
 
 /// Floor factors (copied from `co_motion::footstep::material_factor`, MOTION2) for the table.
@@ -168,6 +219,15 @@ mod tests {
         let sneak_sand = audible_radius(footstep_loudness(Gait::Sneak, Stance::Crouch) * sand);
         assert!(run_metal > 20.0, "run on metal {run_metal:.1} m");
         assert!(sneak_sand < 0.6, "crouch-sneak on sand {sneak_sand:.2} m");
+    }
+
+    #[test]
+    fn smoke_delays_detection_until_the_cloud_fades() {
+        for d in [10.0f32, 20.0] {
+            let clear = detection_seconds(d, 1.0, Gait::Walk, Stance::Stand).unwrap();
+            let smoked = smoke_detection_seconds(d, d * 0.5).unwrap();
+            assert!(clear < 4.0 && smoked > 7.0, "{d} m: clear {clear} smoked {smoked}");
+        }
     }
 
     #[test]

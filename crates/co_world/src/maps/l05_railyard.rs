@@ -3,14 +3,21 @@
 //! footbridge crosses the yard; the signal box (2 floors) stands east, a brick
 //! warehouse west, a water tower with a ladder north-west. The border wall and
 //! checkpoint close the north (end beyond the barrier).
+//! Wave 2 (SETS-B): dressed as a Deutsche Reichsbahn yard, Nov 1972 — brown two-axle G wagons,
+//! a V 100 diesel, a signal bridge with Hl signals, sodium yard lamps (orange pools), buffer stops
+//! and sleeper stacks as mid-cover, and beyond the inner wall the death strip, the border wall
+//! with its pipe top, BT-11 towers and Plattenbau blocks in the fog. No catenary: the Berlin
+//! main lines were electrified only from 1984.
 use super::kit::*;
+use super::kit_b::{self as kb, Q};
 use crate::def::*;
 use co_core::MaterialId::*;
 use std::f32::consts::PI;
 
 const RUST: [f32; 3] = [0.50, 0.30, 0.20];
 const GREY: [f32; 3] = [0.55, 0.56, 0.55];
-const FLOOD: [f32; 3] = [0.85, 0.90, 1.0];
+/// Low-pressure sodium yard floods (was a cold blue-white; F3/J2: sodium orange identity).
+const FLOOD: [f32; 3] = [1.0, 0.66, 0.30];
 
 pub fn build() -> Kit {
     let mut k = Kit::new(5, "Rangierbahnhof Ost", 60.0, 90.0, 30.0);
@@ -24,10 +31,11 @@ pub fn build() -> Kit {
     // box cars (cover blocks), colours alternate
     for (i, (x, z)) in [(-24.0, 40.0), (-24.0, 20.0), (-12.0, 30.0), (0.0, 10.0), (12.0, 45.0), (24.0, 25.0), (-24.0, -30.0), (0.0, -42.0), (24.0, -35.0), (-12.0, -55.0)].into_iter().enumerate() {
         let col = if i % 2 == 0 { RUST } else { [0.30, 0.38, 0.30] };
-        k.cbx(v(x - 1.5, 0.0, z - 6.0), v(x + 1.5, 3.8, z + 6.0), SheetMetal, col, "wagon");
+        kb::wagon_solids(&mut k, x, z - 6.0, z + 6.0, 3.8, col);
+        kb::dr_wagon(&mut k, x, z - 6.0, z + 6.0, 3.8, col, false);
     }
-    // tank wagon
-    k.cbx(v(-13.4, 0.0, -10.0), v(-10.6, 3.2, 0.0), Steel, [0.12, 0.12, 0.12], "tank wagon");
+    // tank wagon (chassis + tank core, same footprint as before)
+    kb::tank_wagon(&mut k, -12.0, -10.0, 0.0);
 
     // --- wagon 7: enterable box car (floor 1.2, side door west, steps up)
     let (wx0, wx1, wz0, wz1) = (10.5, 13.5, -11.0, 1.0);
@@ -41,6 +49,7 @@ pub fn build() -> Kit {
     k.steps(v(wx0 - 3.0 * STEP_RUN, 0.0, -5.0), Dir::E, 1.6, 1.2, STEP_RISE, STEP_RUN, Wood, "steps");
     k.inter(InteractiveKind::Door, v(wx0 - 0.05, 2.35, -5.0), v(0.08, 2.3, 2.0), SheetMetal, vec![]);
     k.inter(InteractiveKind::Document, v(12.5, 1.6, -8.0), v(0.6, 0.4, 0.4), Wood, vec![]);
+    kb::dr_wagon(&mut k, 12.0, wz0, wz1, 4.0, RUST, true);
 
     // --- footbridge at 6 m over the yard
     let fb = 6.0;
@@ -122,5 +131,75 @@ pub fn build() -> Kit {
     k.bot(v(30.0, 0.0, -50.0), PI, "dog", 0, &[v(30.0, 0.0, -50.0), v(30.0, 0.0, -26.0)]);
     k.bot(v(8.0, 0.0, -5.0), PI, "guard", 1, &[v(8.0, 0.0, -15.0), v(8.0, 0.0, 5.0)]);
     k.bot(v(-28.0, 0.0, -10.0), PI, "guard", 1, &[v(-28.0, 0.0, 10.0), v(-28.0, 0.0, -40.0)]);
+    dress(&mut k);
     k
+}
+
+/// SETS-B wave 2 set dressing: props everywhere, solids only for the new mid-cover (buffer stops,
+/// sleeper stacks, the loco, two parked cars). Routes checked with artifacts/sets-b/lvlcheck.
+fn dress(k: &mut Kit) {
+    let tracks = [-24.0f32, -12.0, 0.0, 12.0, 24.0];
+    // ballast beds; sleepers on the two tracks the spawn looks down
+    for x in tracks {
+        let sl: &[(f32, f32)] = &[];
+        kb::ballast(k, x, -74.0, 88.0, sl);
+        kb::buffer_stop(k, x, 87.0, 1.0);
+    }
+    // a two-wagon string on track 0 right of the spawn view (SETS-A review note: F3 in the J2/J3 frame)
+    for (z0, col) in [(61.0f32, RUST), (73.6, [0.30, 0.38, 0.30])] {
+        kb::wagon_solids(k, 0.0, z0, z0 + 12.0, 3.8, col);
+        kb::dr_wagon(k, 0.0, z0, z0 + 12.0, 3.8, col, false);
+    }
+    // V 100 diesel on track -12, nose toward the spawn
+    let lm = k.l.props.len();
+    kb::v100(k, -12.0, 50.0);
+    // signal bridge in the spawn view + a short one by the warehouse; Hl signals on posts
+    let (r, g, y) = ([1.0, 0.12, 0.08], [0.25, 1.0, 0.45], [1.0, 0.75, 0.15]);
+    kb::signal_gantry(k, -30.0, 30.0, 66.0, 7.0, &[(-24.0, r), (-12.0, g), (0.0, r), (12.0, y), (24.0, r)]);
+    kb::tag_landmark(k, lm);
+    kb::signal_gantry(k, -30.0, -6.0, -50.0, 6.5, &[(-24.0, g), (-12.0, r)]);
+    for z in [60.0, 0.0, -60.0] {
+        kb::hl_signal(k, -18.0, z, 2.3, r);
+    }
+    // flood mast heads (the real spot lights sit at y 12.3)
+    for (x, z) in [(-36.0f32, 50.0f32), (36.0, 20.0), (-36.0, -10.0), (36.0, -50.0)] {
+        let s = -x.signum();
+        kb::pb(k, v(x + s * 0.3, 12.2, z), v(0.9, 0.5, 1.6), [0.25, 0.25, 0.25], Steel, "flood head");
+        k.glow(kb::BX, v(x + s * 0.78, 12.1, z), v(0.06, 0.4, 1.4), v(0.0, 0.0, 0.0), kb::SODIUM, 6.0, "sodium lamp");
+    }
+    // sodium yard lamps between the tracks (4 of them carry a real point light for the pools)
+    for (i, (x, z)) in [(-18.0f32, 76.0f32), (6.0, 76.0), (-6.0, 30.0), (18.0, 4.0), (-18.0, -30.0), (6.0, -40.0), (30.0, 40.0), (-30.0, 20.0)].into_iter().enumerate() {
+        let arm = if x < 0.0 { v(1.0, 0.0, 0.0) } else { v(-1.0, 0.0, 0.0) };
+        let lens = kb::sodium_lamp(k, x, z, 8.0, arm);
+        if i % 2 == 0 {
+            k.lamp(lens - v(0.0, 0.3, 0.0), FLOOD, 32_000.0, 15.0, None, false, false);
+        }
+    }
+    // F12 mid-cover: concrete sleeper stacks along the east approach and the bridge crossing
+    for (x, z, ax, n) in [(30.6f32, 76.0f32, false, 5u32), (29.5, 66.0, false, 4), (29.0, 45.0, false, 5), (35.5, 58.0, true, 4), (31.0, 12.0, true, 5), (0.0, -28.0, true, 4), (-5.5, -35.0, false, 5)] {
+        kb::sleeper_stack(k, x, z, ax, n);
+    }
+    // parked Trabant 601 + Wartburg 353 by the checkpoint road (low cover)
+    kb::saloon(k, 22.0, -66.0, true, 3.56, 1.5, 0.95, 0.5, [0.62, 0.72, 0.68], true, "trabant");
+    kb::saloon(k, 26.0, -60.5, false, 4.22, 1.63, 0.95, 0.52, [0.76, 0.62, 0.38], true, "wartburg");
+    // inner wall (Hinterlandmauer) pipe top, strip lamps, hedgehogs, border wall, towers, blocks
+    for (a, b) in [(-60.0f32, -2.0f32), (2.0, 60.0)] {
+        kb::rod(k, v(a, 4.25, -75.0), v(b, 4.25, -75.0), 0.3, [0.80, 0.79, 0.74], Concrete, "wall pipe");
+    }
+    for x in [-45.0f32, -15.0, 15.0, 45.0] {
+        kb::sodium_lamp(k, x, -79.0, 7.0, v(0.0, 0.0, -1.0));
+    }
+    for (i, x) in [-28.0f32, -16.0, 22.0].into_iter().enumerate() {
+        kb::hedgehog(k, x, -86.5, i as f32 * 0.7);
+    }
+    kb::pbb(k, v(-60.0, 0.0, -84.5), v(60.0, 0.03, -83.0), [0.45, 0.45, 0.43], Concrete, "kolonnenweg");
+    kb::border_wall(k, -60.0, 60.0, -89.5, 3.6);
+    kb::gdr_tower(k, -36.0, -95.0, 9.0);
+    kb::gdr_tower(k, 30.0, -97.0, 9.0);
+    kb::plattenbau(k, -75.0, -140.0, 40.0, 12.0, 10, 1);
+    kb::plattenbau(k, -15.0, -132.0, 52.0, 12.0, 11, 2);
+    kb::plattenbau(k, 45.0, -145.0, 30.0, 12.0, 8, 3);
+    // yard clutter: oil drums, a brake van shed lamp, telephone box by the signal box
+    kb::pb(k, v(35.6, 1.1, 3.0), v(0.9, 2.2, 0.9), [0.85, 0.75, 0.25], SheetMetal, "phone box");
+    let _ = Q;
 }

@@ -1,0 +1,116 @@
+{
+ "duration": 17.0,
+ "shot_every": 100,
+ "shots_at": [
+  2.6,
+  3.6,
+  4.0,
+  4.4,
+  5.0,
+  5.2,
+  5.4,
+  5.6,
+  5.8,
+  6.0,
+  6.2,
+  6.4,
+  6.6,
+  6.8,
+  7.0,
+  7.2,
+  7.4,
+  7.6,
+  9.0,
+  11.0,
+  13.0,
+  15.0,
+  16.8
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "slot": 2,
+   "aim_at": "point:4.0,7.45,-46.0",
+   "label": "draw rifle, face the static tower sniper"
+  },
+  {
+   "t": 2.0,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "point:4.0,7.45,-46.0",
+   "cam": {
+    "pos": [
+     0.3,
+     1.62,
+     23.2
+    ],
+    "look_at": [
+     4.0,
+     7.45,
+     -46.0
+    ],
+    "fov": 9
+   },
+   "label": "ADS on the tower sniper (telephoto from the shooter's eye)"
+  },
+  {
+   "t": 2.8,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "point:4.0,7.45,-46.0",
+   "cam": {
+    "pos": [
+     0.3,
+     1.62,
+     23.2
+    ],
+    "look_at": [
+     4.0,
+     7.45,
+     -46.0
+    ],
+    "fov": 9
+   },
+   "label": "fire at the static sniper (shooter's-eye cam keeps the camera ray = aim)"
+  },
+  {
+   "t": 6.0,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "point:4.0,7.45,-46.0",
+   "cam": {
+    "pos": [
+     13.0,
+     9.5,
+     -35.0
+    ],
+    "look_at": [
+     4.0,
+     4.0,
+     -46.0
+    ],
+    "fov": 42
+   },
+   "label": "cease fire, tower cam on the body"
+  },
+  {
+   "t": 8.0,
+   "slot": 2,
+   "cam": {
+    "pos": [
+     13.0,
+     9.5,
+     -35.0
+    ],
+    "look_at": [
+     4.0,
+     4.0,
+     -46.0
+    ],
+    "fov": 42
+   },
+   "label": "body at rest"
+  }
+ ]
+}

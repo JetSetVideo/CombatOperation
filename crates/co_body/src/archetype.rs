@@ -60,6 +60,16 @@ pub enum Headgear {
     Beanie,
     /// Soft wide-brim field hat.
     Boonie,
+    /// Cloth cap with a short peak (1950s-70s workers).
+    FlatCap,
+    /// Baseball cap.
+    BallCap,
+    /// Round work hard hat with a full brim.
+    HardHat,
+    /// Hood up (robe / smock).
+    Hood,
+    /// Knotted head band.
+    Bandana,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -72,6 +82,20 @@ pub enum Jacket {
     /// Plate-carrier / tactical vest over a shirt.
     TacticalVest,
     Shirt,
+    /// Sleeveless cocktail-dress bodice (skirt via `Lower::Skirt`).
+    Dress,
+    /// One-piece work overalls (trousers in the jacket colour).
+    Overalls,
+    /// Hooded sweatshirt with a front pocket.
+    Hoodie,
+    /// Close-fitting roll neck (catsuit with matching trousers).
+    Turtleneck,
+    /// Hip-length hooded smock / rain jacket.
+    Parka,
+    /// Knit polo / softshell shirt.
+    Polo,
+    /// Ankle-length hooded robe (djellaba).
+    Robe,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -84,6 +108,8 @@ pub enum HairStyle {
     Ponytail,
     /// Long loose strands (cloth sim).
     Long,
+    /// Hair gathered in a chignon at the back of the head.
+    Bun,
 }
 
 /// What the rig should dress the body in. Colours are linear-ish sRGB triples.
@@ -105,6 +131,26 @@ pub struct OutfitHint {
     /// Tie/scarf/beret/armband accent.
     pub accent_rgb: [f32; 3],
     pub headgear_rgb: [f32; 3],
+    /// Wave 2 wardrobe (CHAR2): legs, sleeves, footwear, camouflage and small extras.
+    pub lower: crate::wardrobe::Lower,
+    pub sleeves: crate::wardrobe::Sleeves,
+    pub feet: crate::wardrobe::Feet,
+    pub camo: crate::wardrobe::Camo,
+    /// Camouflage pattern colours (stripes / blotches) over `jacket_rgb`.
+    pub camo_rgb: [[f32; 3]; 2],
+    /// Shirt front / collar under the jacket.
+    pub shirt_rgb: [f32; 3],
+    pub bow_tie: bool,
+    /// Hood hanging down the back (hoodie, smock, robe).
+    pub hood: bool,
+    pub shoulder_pads: bool,
+    pub sunglasses: bool,
+    pub moustache: bool,
+    pub necklace: bool,
+    /// Patch pockets (shirt chest pockets, cargo thigh pockets).
+    pub pockets: bool,
+    /// Wardrobe look code (`wardrobe::look_name`): mission * 10 + role, 900 + era for the fallback.
+    pub look: u16,
 }
 
 const BLACK: [f32; 3] = [0.07, 0.065, 0.07];
@@ -209,6 +255,20 @@ impl Archetype {
             hair_rgb,
             accent_rgb: [0.70, 0.12, 0.10],
             headgear_rgb: [0.25, 0.28, 0.20],
+            lower: crate::wardrobe::Lower::Trousers,
+            sleeves: crate::wardrobe::Sleeves::Long,
+            feet: crate::wardrobe::Feet::Boots,
+            camo: crate::wardrobe::Camo::None,
+            camo_rgb: [[0.0; 3]; 2],
+            shirt_rgb: [0.92, 0.90, 0.84],
+            bow_tie: false,
+            hood: false,
+            shoulder_pads: false,
+            sunglasses: false,
+            moustache: false,
+            necklace: false,
+            pockets: false,
+            look: 900 + era as u16,
         };
         match self {
             Archetype::Agent => {

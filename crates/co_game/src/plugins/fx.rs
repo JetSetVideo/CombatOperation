@@ -30,6 +30,10 @@ impl Plugin for FxPlugin {
 }
 
 pub const MAX_PARTICLES: usize = 384;
+/// The HUD's lettering family, heavy weight (Shantell Sans Informal ExtraBold, OFL).
+pub const FONT_SFX: &str = "fonts/ShantellSans-InformalExtraBold.ttf";
+/// Muzzle star: rendered frames it stays on screen (1-2, F6).
+pub const MUZZLE_FRAMES: u8 = 2;
 pub const MAX_TRACERS: usize = 64;
 pub const MAX_WORDS: usize = 24;
 /// Seconds a tracer streak stays inked after its projectile is gone.
@@ -162,8 +166,9 @@ pub const WORD_CAP: usize = 6;
 /// (0.10 => the central 20 % x 20 % box around the reticle).
 pub const CENTRE_FRAC: f32 = 0.10;
 /// Smoke grenade cloud lifetime (s) and puff count.
+#[cfg_attr(not(test), allow(dead_code))]
 pub const SMOKE_LIFE_S: f32 = 8.0;
-pub const SMOKE_PUFFS: usize = 18;
+pub const SMOKE_PUFFS: usize = 24;
 /// Footstep noise needed for a TAP TAP word (run on dirt ~0.30, walk 0.15, sneak 0.04).
 pub const STEP_WORD_MIN: f32 = 0.25;
 /// Supersonic cracks this close to the player read as a near miss (ZIP!/TSING!).
@@ -340,6 +345,9 @@ pub struct Particle {
     pub max_ang: f32,
     /// Long soft smoke-grenade puff (slow bloom envelope, never stolen by the pool).
     pub cloud: bool,
+    /// Rendered-frame budget (0 = time only): the muzzle star lives exactly 1-2 frames
+    /// whatever the frame rate.
+    pub frames: u8,
 }
 
 impl Default for Particle {
@@ -364,6 +372,7 @@ impl Default for Particle {
             lift: 0.0,
             max_ang: MAX_ANGULAR,
             cloud: false,
+            frames: 0,
         }
     }
 }
@@ -420,6 +429,12 @@ pub struct FxState {
     pub muzzle_grip: u64,
     pub cracks: u64,
     pub steps_words: u64,
+    pub muzzle_stars: u64,
+    /// QA override of `MUZZLE_FRAMES` (`CO_FXHUD_MUZZLE_FRAMES=<n>`, review captures only; 0 = default).
+    pub muzzle_frames: u8,
+    pub smoke_events: u64,
+    /// Words hidden by the settings (onomatopoeia off) or a cinematic shot this frame.
+    pub words_muted: bool,
 }
 
 impl FxState {
@@ -578,7 +593,8 @@ fn setup_fx(
         .map(|i| mats.add(StandardMaterial { base_color: ink_color(*i), unlit: true, cull_mode: None, fog_enabled: false, ..default() }))
         .collect();
     let streak_mesh = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
-    let font = asset_server.load("fonts/Bangers-Regular.ttf");
+    // SFX in the HUD's one lettering family (heavy weight).
+    let font = asset_server.load(FONT_SFX);
     for i in 0..MAX_PARTICLES {
         commands.spawn((
             Mesh3d(shapes[0].clone()),
@@ -606,9 +622,21 @@ fn setup_fx(
         ));
     }
     st.particles = vec![Particle::default(); MAX_PARTICLES];
+    st.muzzle_frames = std::env::var("CO_FXHUD_MUZZLE_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     st.fakes = vec![FakeTracer::default(); MAX_TRACERS];
     st.words = vec![Word::default(); MAX_WORDS];
     commands.insert_resource(FxAssets { shapes, inks, streak_mesh, font });
+}
+
+/// Age a live particle by one rendered frame; false = it dies this frame (time or frame
+/// budget spent). A particle emitted with `frames = n + 1` is drawn on exactly n frames.
+pub fn tick_life(p: &mut Particle, dt: f32) -> bool {
+    p.age += dt;
+    let out_of_frames = p.frames == 1;
+    if p.frames > 1 {
+        p.frames -= 1;
+    }
+    !(p.age >= p.life || out_of_frames)
 }
 
 fn rand_dir(rng: &mut Rng) -> Vec3 {
@@ -624,6 +652,15 @@ fn emit_outlined(st: &mut FxState, p: Particle, ratio: f32) {
 fn spawn_impact(st: &mut FxState, rng: &mut Rng, pos: Vec3, normal: Vec3, kind: ImpactKind, count: usize, floor: f32) {
     let n = normal.normalize_or(Vec3::Y);
     let base = pos + n * 0.03;
+    // Hard hits flash a tiny inked star for 2 frames (metal hot, stone/wood paper-white).
+    let star = match kind {
+        ImpactKind::Sparks => Some(FxInk::Flash),
+        ImpactKind::Dust | ImpactKind::Splinters => Some(FxInk::Core),
+        _ => None,
+    };
+    if let Some(fill) = star {
+        emit_outlined(st, Particle { shape: FxShape::Star, ink: fill, pos: base, life: 0.2, size: 0.12, roll: rng.range(0.0, 6.3), frames: 3, ..default() }, 1.4);
+    }
     for _ in 0..count {
         let r = rand_dir(rng);
         let p = match kind {
@@ -655,9 +692,11 @@ fn spawn_impact(st: &mut FxState, rng: &mut Rng, pos: Vec3, normal: Vec3, kind: 
                 life: rng.range(0.5, 0.8), size: 0.07, grow: 2.5, ..default()
             },
         };
+        // Every chip, splinter and spark carries an ink contour (drawn, not glowing dots).
         match kind {
             ImpactKind::Dust | ImpactKind::Splash | ImpactKind::Shards | ImpactKind::Soft => emit_outlined(st, p, 1.25),
-            _ => st.emit(p),
+            ImpactKind::Sparks => emit_outlined(st, p, 1.7),
+            ImpactKind::Splinters => emit_outlined(st, p, 1.45),
         }
     }
     // Concrete throws hard chips as well as dust; wood a little dust.
@@ -687,6 +726,28 @@ fn smoke_puff(st: &mut FxState, rng: &mut Rng, pos: Vec3, vel: Vec3, size: f32, 
     emit_outlined(st, p, 1.18);
 }
 
+/// Billboard roll that lays a particle's local +Y along world direction `dir` as seen
+/// by a camera with rotation `cam_rot` (y-up roll about the view axis).
+pub fn roll_along(dir: Vec3, cam_rot: Quat) -> f32 {
+    let (r, u) = (cam_rot * Vec3::X, cam_rot * Vec3::Y);
+    let (dr, du) = (dir.dot(r), dir.dot(u));
+    if dr.abs() + du.abs() < 1e-4 { 0.0 } else { (-dr).atan2(du) }
+}
+
+/// Inked star muzzle flash (F6): an outlined burst star + a forward flame petal along the
+/// bore + a white-hot core, all living `MUZZLE_FRAMES` rendered frames.
+pub fn muzzle_star(st: &mut FxState, pos: Vec3, dir: Vec3, cam_rot: Quat, size: f32, fill: FxInk) {
+    let roll = roll_along(dir, cam_rot);
+    let frames = if st.muzzle_frames > 0 { st.muzzle_frames } else { MUZZLE_FRAMES };
+    let base = Particle { shape: FxShape::Star, ink: fill, pos, life: 1.0, size, roll: roll + 0.2, frames: frames + 1, max_ang: MAX_ANGULAR * 1.2, ..default() };
+    emit_outlined(st, base, 1.35);
+    // Forward petal: a stretched star pushed half its length down the bore.
+    let petal = Particle { pos: pos + dir * size * 0.55, size: size * 0.55, stretch: 2.4, roll, ..base };
+    emit_outlined(st, petal, 1.3);
+    st.emit(Particle { ink: FxInk::Core, size: size * 0.4, lift: 0.04, ..base });
+    st.muzzle_stars += 1;
+}
+
 fn ink_star(st: &mut FxState, pos: Vec3, size: f32, life: f32, fill: FxInk) {
     // Ink outline star + fill star + white-hot core.
     let p = Particle { shape: FxShape::Star, ink: fill, pos, life, size, roll: (pos.x * 13.1 + pos.z * 7.7).sin() * 3.0, ..default() };
@@ -699,23 +760,31 @@ fn ink_star(st: &mut FxState, pos: Vec3, size: f32, life: f32, fill: FxInk) {
 /// ~0.5 s, drift outward, and thin out over `SMOKE_LIFE_S`. Opaque unlit discs, so
 /// they really occlude; RENDER's depth-edge ink draws the curly cumulus outline (no
 /// second rim of our own: that read as donuts).
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn smoke_cloud(st: &mut FxState, rng: &mut Rng, pos: Vec3, floor: f32) {
+    smoke_cloud_sized(st, rng, pos, floor, 2.4, SMOKE_LIFE_S);
+}
+
+/// `smoke_cloud` for a `GameEvent::SmokeDeployed { radius, seconds }`: the mound covers
+/// the radius TACTICS uses for sight blocking and stands ~1.1 x radius tall.
+pub fn smoke_cloud_sized(st: &mut FxState, rng: &mut Rng, pos: Vec3, floor: f32, radius: f32, seconds: f32) {
     // The canister lands and smokes from the ground under it (COMBAT's fuse often pops mid-air).
     let base = Vec3::new(pos.x, if floor.is_finite() { floor } else { pos.y }, pos.z);
+    let k_r = (radius / 2.4).clamp(0.5, 2.0);
     for k in 0..SMOKE_PUFFS {
         let a = k as f32 * 2.399 + rng.range(-0.3, 0.3); // golden-angle spread, no clumps
-        let r = 2.2 * ((k as f32 + 0.5) / SMOKE_PUFFS as f32).sqrt() * rng.range(0.8, 1.05);
+        let r = 2.2 * k_r * ((k as f32 + 0.5) / SMOKE_PUFFS as f32).sqrt() * rng.range(0.8, 1.05);
         let out = Vec3::new(a.cos(), 0.0, a.sin());
-        let mound = 1.0 - r / 2.4;
-        let h = 0.5 + 1.5 * mound + rng.range(0.0, 0.35);
+        let mound = 1.0 - r / (2.4 * k_r);
+        let h = (0.5 + 1.5 * mound + rng.range(0.0, 0.35)) * k_r;
         let p = Particle {
             shape: FxShape::Disc,
             ink: if h < 1.0 { FxInk::SmokeShade } else { FxInk::Smoke },
             pos: base + out * r + Vec3::Y * h,
             vel: out * rng.range(0.12, 0.35) + Vec3::Y * 0.03,
             drag: 0.35,
-            life: SMOKE_LIFE_S * rng.range(0.85, 1.05),
-            size: 1.5 + 1.1 * mound + rng.range(0.0, 0.3),
+            life: seconds * rng.range(0.85, 1.05),
+            size: (1.5 + 1.1 * mound + rng.range(0.0, 0.3)) * k_r,
             grow: 1.3,
             roll: rng.range(0.0, 6.3),
             spin: rng.range(-0.08, 0.08),
@@ -731,7 +800,7 @@ pub fn smoke_cloud(st: &mut FxState, rng: &mut Rng, pos: Vec3, floor: f32) {
 #[allow(clippy::too_many_arguments)]
 fn fx_events(
     time: Res<Time>,
-    mut ev: EventReader<SimEvent>,
+    mut bus: SimBus,
     mut st: ResMut<FxState>,
     mut rng: ResMut<FxRng>,
     solids: Res<WorldSolids>,
@@ -739,10 +808,8 @@ fn fx_events(
     palette: Res<Palette>,
     cam: Query<&GlobalTransform, With<MainCamera>>,
     grips: Query<(&Actor, &WeaponGrip)>,
-    actors: Query<&Actor>,
     player: Query<(&Actor, &Kinematics, &AimState, &GlobalTransform), With<Player>>,
     mut smoke_at: Local<Option<Option<f32>>>,
-    mut frame: Local<(Vec<Vec3>, Vec<Vec3>)>,
 ) {
     let t0 = Instant::now();
     let st = &mut *st;
@@ -752,11 +819,8 @@ fn fx_events(
     let pid = pl.map(|p| p.0.id);
     let sneaking = pl.is_some_and(|p| p.1.gait == Gait::Sneak);
     let me = pl.map(|p| p.3.translation()).unwrap_or(Vec3::ZERO);
-    // (smoke candidates, positions of bullet/destruction events) for this frame.
-    let (cands, hits) = &mut *frame;
-    cands.clear();
-    hits.clear();
-    // QA hook: `CO_FXHUD_TEST_SMOKE=<s>` drops a smoke cloud on the aim point at app time s.
+    // QA hook: `CO_FXHUD_TEST_SMOKE=<s>` deploys a smoke cloud on the aim point at app time s,
+    // as a real `GameEvent::SmokeDeployed` on the sim bus (so the HUD and TACTICS see it too).
     let when = *smoke_at.get_or_insert_with(|| std::env::var("CO_FXHUD_TEST_SMOKE").ok().and_then(|v| v.parse::<f32>().ok()));
     if let (Some(at), Some(p)) = (when, pl) {
         if time.elapsed_secs() >= at {
@@ -765,7 +829,7 @@ fn fx_events(
             let to = p.2.target_point - eye;
             let at = eye + to.normalize_or(Vec3::NEG_Z) * to.length().clamp(6.0, 14.0);
             let floor = solids.ground_height(at.x, at.z, at.y + 1.0);
-            smoke_cloud(st, rng, Vec3::new(at.x, floor, at.z), floor);
+            bus.emit(GameEvent::SmokeDeployed { pos: Vec3::new(at.x, floor, at.z), radius: 3.0, seconds: 8.0 });
         }
     }
     st.clock += time.delta_secs();
@@ -774,13 +838,18 @@ fn fx_events(
         st.view_seen = now;
     }
     let fallback = now - st.view_seen > 0.5;
-    let cam_pos = cam.single().map(|g| g.translation()).unwrap_or(Vec3::ZERO);
+    let (cam_pos, cam_rot) = cam.single().map(|g| (g.translation(), g.compute_transform().rotation)).unwrap_or((Vec3::ZERO, Quat::IDENTITY));
     let ink = palette.ink;
     let paper = palette.paper;
     let yellow = palette.accents[1];
     let red = palette.accents[0];
-    for e in ev.read() {
-        match &e.0 {
+    for e in bus.read_new() {
+        match &e {
+            GameEvent::SmokeDeployed { pos, radius, seconds } => {
+                st.smoke_events += 1;
+                let floor = solids.ground_height(pos.x, pos.z, pos.y + 0.5);
+                smoke_cloud_sized(st, rng, *pos, floor, *radius, *seconds);
+            }
             GameEvent::ShotFired { shooter, origin, dir, caliber, suppressed } => {
                 let props = caliber.props();
                 let dir = dir.normalize_or(Vec3::NEG_Z);
@@ -795,10 +864,10 @@ fn fx_events(
                     None => *origin + dir * 0.12,
                 };
                 if *suppressed {
-                    ink_star(st, muzzle, 0.09, 0.05, FxInk::Smoke);
+                    muzzle_star(st, muzzle, dir, cam_rot, 0.09, FxInk::Smoke);
                     smoke_puff(st, rng, muzzle, dir * 0.8, 0.06, 0.6);
                 } else {
-                    ink_star(st, muzzle, 0.2 + props.loudness * 0.22, 0.07, FxInk::Flash);
+                    muzzle_star(st, muzzle, dir, cam_rot, 0.2 + props.loudness * 0.22, FxInk::Flash);
                     smoke_puff(st, rng, muzzle, dir * 1.2, 0.09, 0.9);
                 }
                 if *caliber != Caliber::Bolt {
@@ -852,7 +921,6 @@ fn fx_events(
                 }
             }
             GameEvent::Impact { pos, normal, material, energy_j, .. } => {
-                hits.push(*pos);
                 if matches!(material, MaterialId::Flesh | MaterialId::Bone | MaterialId::Air) {
                     continue;
                 }
@@ -865,15 +933,12 @@ fn fx_events(
                 }
             }
             GameEvent::Penetration { entry, exit, material, energy_left_j, .. } => {
-                hits.push(*entry);
-                hits.push(*exit);
                 let kind = impact_kind(*material);
                 let n = (*exit - *entry).normalize_or(Vec3::Y);
                 let floor = solids.ground_height(exit.x, exit.z, exit.y + 0.1);
                 spawn_impact(st, rng, *exit, n, kind, impact_count(kind, *energy_left_j) / 2 + 1, floor);
             }
             GameEvent::Ricochet { pos, new_dir, .. } => {
-                hits.push(*pos);
                 spawn_impact(st, rng, *pos, *new_dir, ImpactKind::Sparks, 4, f32::NAN);
                 if !st.recent_word_near("PIOUU", *pos, 2.0, 0.3) {
                     st.say(Word { text: "PIOUU", pos: *pos + Vec3::Y * 0.2, life: 0.5, base: 24.0, color: paper, shadow: ink, tilt: 0.25, shooter: u32::MAX, ..default() });
@@ -917,11 +982,6 @@ fn fx_events(
                         }
                     }
                 }
-                // COMBAT's smoke grenade has no visual: a 0.3 Impact noise from an actor with
-                // no bullet event at the same spot this frame (resolved after the loop).
-                NoiseKind::Impact if (*loudness - 0.3).abs() < 0.005 && actors.iter().any(|a| a.id == *source) => {
-                    cands.push(*pos);
-                }
                 NoiseKind::Landing if *loudness > 0.4 => {
                     for _ in 0..3 {
                         let r = rand_dir(rng);
@@ -944,7 +1004,6 @@ fn fx_events(
                 _ => {}
             },
             GameEvent::Destroyed { pos, material, .. } => {
-                hits.push(*pos);
                 let kind = impact_kind(*material);
                 let floor = solids.ground_height(pos.x, pos.z, pos.y + 0.1);
                 spawn_impact(st, rng, *pos, Vec3::Y, kind, 8, floor);
@@ -956,12 +1015,6 @@ fn fx_events(
                 st.emit(Particle { shape: FxShape::Star, ink: FxInk::Core, pos: *pos, life: 0.08, size: 0.6 * intensity.clamp(0.2, 3.0), ..default() });
             }
             _ => {}
-        }
-    }
-    for c in cands.iter() {
-        if !hits.iter().any(|h| h.distance(*c) < 0.6) {
-            let floor = solids.ground_height(c.x, c.z, c.y + 0.5);
-            smoke_cloud(st, rng, *c, floor);
         }
     }
     st.cpu_ms += t0.elapsed().as_secs_f32() * 1000.0;
@@ -992,8 +1045,7 @@ fn fx_particles(
             }
             continue;
         }
-        p.age += dt;
-        if p.age >= p.life {
+        if !tick_life(p, dt) {
             p.active = false;
             *vis = Visibility::Hidden;
             continue;
@@ -1144,14 +1196,20 @@ fn fx_words(
     mut words: WordQ,
     mut tel: ResMut<Telemetry>,
     virt: Res<Time<Virtual>>,
+    settings: Res<SettingsView>,
+    camfx: Res<CameraFx>,
 ) {
     let t0 = Instant::now();
     let dt = time.delta_secs().min(0.05);
     // Pause menu (CAMPAIGN stops Time<Virtual>): words would freeze on screen, hide them.
-    let paused = virt.is_paused();
+    // Also hidden when the player turned onomatopoeia off, and during cinematic shots.
+    let muted = !settings.onomatopoeia || camfx.cinematic > 0.5;
+    let paused = virt.is_paused() || muted;
     let cam = cam.single().ok();
     let scr = cam.and_then(|(c, _)| c.logical_viewport_size()).unwrap_or(Vec2::new(1600.0, 900.0));
+    let ry = tel.counters.get("camera_reticle_y").copied().unwrap_or(0.5).clamp(0.2, 0.8) as f32;
     let st = &mut *st;
+    st.words_muted = muted;
     st.words_pushed = 0;
     st.words_in_centre = 0;
     let mut shown = 0;
@@ -1191,13 +1249,17 @@ fn fx_words(
         // Layout rule: the central 20 % (reticle area) stays free of words.
         let pop = pop_scale(w.age);
         let half = word_half(w.text.len(), font.font_size, pop.max(1.0));
-        let (s, moved) = keep_out_of_centre(s, half, scr);
+        // The keep-out zone follows CAMERA2's reticle row (`camera_reticle_y`): work in a
+        // frame where the reticle is at the centre, then shift back.
+        let shift = Vec2::Y * scr.y * (0.5 - ry);
+        let (sc, moved) = keep_out_of_centre(s + shift, half, scr);
         if moved {
             st.words_pushed += 1;
         }
-        if in_centre(s, half, scr) {
+        if in_centre(sc, half, scr) {
             st.words_in_centre += 1;
         }
+        let s = sc - shift;
         node.left = Val::Px(s.x - 250.0);
         node.top = Val::Px(s.y - font.font_size * 0.6);
         tf.scale = Vec3::splat(pop);
@@ -1220,6 +1282,10 @@ fn fx_words(
     tel.set("fx_smoke_clouds", st.smoke_clouds as f64);
     tel.set("fx_smoke_puffs", st.particles.iter().filter(|p| p.active && p.cloud).count() as f64);
     tel.set("fx_muzzle_grip", st.muzzle_grip as f64);
+    tel.set("fx_muzzle_stars", st.muzzle_stars as f64);
+    tel.set("fx_smoke_events", st.smoke_events as f64);
+    tel.set("fx_words_muted", st.words_muted as u8 as f64);
+    tel.set("fx_us", st.cpu_ms as f64 * 1000.0);
     tel.set("fx_crack_words", st.cracks as f64);
     tel.set("fx_step_words", st.steps_words as f64);
 }
@@ -1407,5 +1473,63 @@ mod tests {
         let m = star_mesh(8, 0.4);
         assert_eq!(m.count_vertices(), 17);
         assert_eq!(m.indices().unwrap().len(), 16 * 3);
+    }
+
+    #[test]
+    fn muzzle_star_lives_two_frames_at_any_frame_rate() {
+        for dt in [1.0 / 240.0, 1.0 / 60.0, 0.2] {
+            let mut st = FxState { particles: vec![Particle::default(); 32], ..default() };
+            muzzle_star(&mut st, Vec3::ZERO, Vec3::NEG_Z, Quat::IDENTITY, 0.3, FxInk::Flash);
+            assert_eq!(st.active_particles(), 5, "outlined star + outlined petal + core");
+            let mut drawn = 0;
+            for _ in 0..10 {
+                let mut any = false;
+                for p in st.particles.iter_mut().filter(|p| p.active) {
+                    if tick_life(p, dt) { any = true; } else { p.active = false; }
+                }
+                drawn += any as u32;
+            }
+            assert_eq!(drawn, MUZZLE_FRAMES as u32, "dt {dt}");
+        }
+        // The petal lies along the bore as projected on screen.
+        let r = roll_along(Vec3::X, Quat::IDENTITY);
+        assert!((r + std::f32::consts::FRAC_PI_2).abs() < 1e-5, "{r}");
+        assert!(roll_along(Vec3::Y, Quat::IDENTITY).abs() < 1e-6);
+    }
+
+    #[test]
+    fn impacts_are_drawn_by_material() {
+        let inks = |m: MaterialId| {
+            let mut st = FxState { particles: vec![Particle::default(); 128], ..default() };
+            let mut rng = Rng::new(7);
+            let k = impact_kind(m);
+            spawn_impact(&mut st, &mut rng, Vec3::ZERO, Vec3::Y, k, impact_count(k, 3000.0), 0.0);
+            st.particles.iter().filter(|p| p.active).map(|p| p.ink).collect::<Vec<_>>()
+        };
+        let wood = inks(MaterialId::Wood);
+        let steel = inks(MaterialId::Steel);
+        let stone = inks(MaterialId::Concrete);
+        let glass = inks(MaterialId::Glass);
+        assert!(wood.contains(&FxInk::Wood) && !wood.contains(&FxInk::Spark), "splinters");
+        assert!(steel.contains(&FxInk::Spark) && !steel.contains(&FxInk::Wood), "sparks");
+        assert!(stone.contains(&FxInk::Dust) && stone.contains(&FxInk::Chip), "dust + chips");
+        assert!(glass.contains(&FxInk::Glass), "shards");
+        // Every material's debris is inked (an Ink-coloured contour copy is emitted).
+        for v in [&wood, &steel, &stone, &glass] {
+            assert!(v.contains(&FxInk::Ink));
+        }
+    }
+
+    #[test]
+    fn smoke_cloud_covers_the_deployed_radius() {
+        let mut st = FxState { particles: vec![Particle::default(); 64], ..default() };
+        let mut rng = Rng::new(3);
+        smoke_cloud_sized(&mut st, &mut rng, Vec3::new(5.0, 0.0, 5.0), 0.0, 3.0, 8.0);
+        let puffs: Vec<_> = st.particles.iter().filter(|p| p.active && p.cloud).collect();
+        assert_eq!(puffs.len(), SMOKE_PUFFS);
+        let reach = puffs.iter().map(|p| Vec2::new(p.pos.x - 5.0, p.pos.z - 5.0).length() + p.size * 0.5).fold(0.0f32, f32::max);
+        let top = puffs.iter().map(|p| p.pos.y + p.size * 0.5).fold(0.0f32, f32::max);
+        assert!(reach >= 2.6 && top >= 3.0, "reach {reach} top {top}");
+        assert!(puffs.iter().all(|p| p.life <= 8.0 * 1.05 + 1e-3));
     }
 }

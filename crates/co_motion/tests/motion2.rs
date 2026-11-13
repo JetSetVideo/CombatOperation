@@ -252,28 +252,33 @@ fn prone_follows_steps_and_slopes() {
 
 #[test]
 fn hit_pushes_the_body_and_feet_stay_planted() {
+    // MOTION3: hits above CATCH_STEP_V take a catch step (motion3.rs); a moderate hit (500 J,
+    // under the threshold) pushes the pelvis with the feet locked. Compared with an un-hit twin
+    // because the idle now breathes and shifts its weight.
     let mut st = MotionState::new(Proportions::default());
     let inp = input(Vec3::ZERO, Vec3::ZERO, Gait::Idle, Stance::Stand, &flat);
-    let mut p0 = step(&mut st, &inp, DT);
     for _ in 0..60 {
-        p0 = step(&mut st, &inp, DT);
+        step(&mut st, &inp, DT);
     }
-    let balls = [p0.get(Joint::BallL), p0.get(Joint::BallR)];
-    st.apply_hit(BodyPart::Chest, Vec3::Z, 2500.0); // from the front: shoves backward (+Z)
+    let mut twin = st.clone();
+    st.apply_hit(BodyPart::Chest, Vec3::Z, 500.0); // from the front: shoves backward (+Z)
     let mut peak: f32 = 0.0;
     let mut drift: f32 = 0.0;
     for _ in 0..20 {
         let p = step(&mut st, &inp, DT);
+        let p0 = step(&mut twin, &inp, DT);
         peak = peak.max(p.get(Joint::Pelvis).z - p0.get(Joint::Pelvis).z);
-        drift = drift.max((p.get(Joint::BallL) - balls[0]).length()).max((p.get(Joint::BallR) - balls[1]).length());
+        drift = drift.max((p.get(Joint::BallL) - p0.get(Joint::BallL)).length()).max((p.get(Joint::BallR) - p0.get(Joint::BallR)).length());
     }
     for _ in 0..120 {
         step(&mut st, &inp, DT);
+        step(&mut twin, &inp, DT);
     }
     let p = step(&mut st, &inp, DT);
+    let p0 = step(&mut twin, &inp, DT);
     let back = (p.get(Joint::Pelvis) - p0.get(Joint::Pelvis)).length();
-    println!("chest hit 2500 J: pelvis pushed {:.3} m back, feet drift {:.4} m, residual after 2.3 s {:.4} m", peak, drift, back);
-    assert!(peak > 0.04 && peak <= 0.17);
+    println!("chest hit 500 J: pelvis pushed {:.3} m back, feet drift {:.4} m, residual after 2.3 s {:.4} m", peak, drift, back);
+    assert!(peak > 0.02 && peak <= 0.17);
     assert!(drift < 0.02);
     assert!(back < 0.01);
 }
@@ -375,9 +380,22 @@ fn gear_specs_put_the_butt_in_the_shoulder_pocket() {
         let g = GripInput { held: true, two_handed: spec.two_handed, length_m: spec.length, grip_from_butt: spec.grip_from_butt, foregrip_from_butt: spec.foregrip_from_butt };
         let mut st = MotionState::new(Proportions::default());
         let mut inp = input(Vec3::ZERO, Vec3::ZERO, Gait::Idle, Stance::Stand, &flat);
-        inp.ads = 1.0;
         inp.extra.grip = Some(g);
+        // MOTION3: low ready (ads 0) first: the support palm must stay on the fore-end there too.
         let mut p = step(&mut st, &inp, DT);
+        for _ in 0..60 {
+            p = step(&mut st, &inp, DT);
+        }
+        {
+            let d = (p.get(Joint::FingerTipR) - p.get(Joint::WristR)).normalize();
+            let gu = d.cross(Vec3::Y).normalize().cross(d);
+            let butt = palm(&p, Joint::WristR, Joint::FingerTipR) + gu * spec.grip_drop - d * spec.grip_from_butt;
+            let fore = butt + spec.foregrip_point().z.abs() * d - gu * 0.035;
+            let gap = (palm(&p, Joint::WristL, Joint::FingerTipL) - fore).length();
+            println!("{id} low ready: left palm - foregrip {gap:.3} m, bore {:.1} deg down", (-d.y).asin().to_degrees());
+            assert!(gap < 0.06 || id == "am50" || id == "sn338", "{id}: support hand on the fore-end at low ready");
+        }
+        inp.ads = 1.0;
         for _ in 0..40 {
             p = step(&mut st, &inp, DT);
         }
@@ -390,6 +408,7 @@ fn gear_specs_put_the_butt_in_the_shoulder_pocket() {
         let sh = p.get(Joint::ShoulderR);
         // Butt plate centre ~7 cm below the bore line (cheek weld: bore at the eye, plate in the pocket).
         let plate = butt - gu * 0.07;
+        println!("   plate - shoulder (x right, y up, z back): {:.3?}", plate - sh);
         println!("{id} (len {:.2}, grip {:.2}, fore {:.2}, drop {:.3}): butt plate-shoulder {:.3} m (plate z {:.3} vs shoulder z {:.3}), bore y {:.3} vs eye ~{:.3}, left palm - foregrip {:.3} m",
             spec.length, spec.grip_from_butt, spec.foregrip_from_butt, spec.grip_drop, (plate - sh).length(), plate.z, sh.z, butt.y, p.get(Joint::Head).y, (palm_l - fore).length());
         let sk = Skeleton::new(&Proportions::default());

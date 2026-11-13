@@ -28,7 +28,26 @@ pub struct HitReactions {
     /// Spring w = PUSH_OMEGA, zeta = PUSH_ZETA, |push| <= MAX_PUSH.
     pub push: Vec3,
     pub push_v: Vec3,
+    /// MOTION3 flinch: 0..~1.3 critically damped envelope (peak FLINCH_OMEGA^-1 = 71 ms after the
+    /// hit, ~94 % at 100 ms, gone by ~0.4 s) driving torso pitch/roll along the shot, weapon dip
+    /// and a knee dip. `flinch_dir` = character-local horizontal shot direction of the last hit.
+    pub flinch: f32,
+    pub flinch_v: f32,
+    pub flinch_dir: Vec3,
+    /// Head snap (radians) along `snap_dir` (headshots 0.35-0.8 rad, body hits a small nod).
+    pub snap: f32,
+    pub snap_v: f32,
+    pub snap_dir: Vec3,
+    /// Catch step requested by a heavy hit (character-local offset, consumed by locomotion).
+    pub step_req: Option<Vec3>,
+    /// Seconds since the last hit (large = never).
+    pub since_hit: f32,
 }
+
+pub const FLINCH_OMEGA: f32 = 14.0;
+pub const SNAP_OMEGA: f32 = 20.0;
+/// Hit impulse speed (m/s) above which the body takes a catch step back.
+pub const CATCH_STEP_V: f32 = 0.6;
 
 pub const PUSH_OMEGA: f32 = 8.0;
 pub const PUSH_ZETA: f32 = 0.55;
@@ -38,7 +57,24 @@ pub const PUSH_GAIN: f32 = 1.0;
 
 impl Default for HitReactions {
     fn default() -> Self {
-        Self { off: [Vec3::ZERO; Joint::COUNT], vel: [Vec3::ZERO; Joint::COUNT], twist: 0.0, twist_v: 0.0, buckle_v: 0.0, stagger: 0.0, push: Vec3::ZERO, push_v: Vec3::ZERO }
+        Self {
+            off: [Vec3::ZERO; Joint::COUNT],
+            vel: [Vec3::ZERO; Joint::COUNT],
+            twist: 0.0,
+            twist_v: 0.0,
+            buckle_v: 0.0,
+            stagger: 0.0,
+            push: Vec3::ZERO,
+            push_v: Vec3::ZERO,
+            flinch: 0.0,
+            flinch_v: 0.0,
+            flinch_dir: Vec3::Z,
+            snap: 0.0,
+            snap_v: 0.0,
+            snap_dir: Vec3::Z,
+            step_req: None,
+            since_hit: 1e3,
+        }
     }
 }
 
@@ -96,6 +132,28 @@ impl HitReactions {
             _ => 1.0,
         };
         self.push_v += Vec3::new(d.x, 0.0, d.z) * v * PUSH_GAIN * push_w;
+        // MOTION3 flinch envelope: every hit reads (>= 0.35), heavier rounds flinch harder.
+        let dh = Vec3::new(d.x, 0.0, d.z).normalize_or(Vec3::Z);
+        let region_w = match region {
+            co_core::BodyRegion::Arm => 0.6,
+            co_core::BodyRegion::Leg => 0.8,
+            _ => 1.0,
+        };
+        let amp = (v / 1.0).clamp(0.35, 1.3) * region_w;
+        self.flinch_v += crate::react::crit_kick(amp, FLINCH_OMEGA);
+        self.flinch_dir = dh;
+        // Head snap: headshots throw the head along the shot; body hits only nod it.
+        let snap = match part {
+            BodyPart::Head => 0.35 + 0.35 * (v / 1.0).min(1.3),
+            BodyPart::Neck => 0.25 + 0.2 * (v / 1.0).min(1.3),
+            _ => 0.10 * amp,
+        };
+        self.snap_v += crate::react::crit_kick(snap, SNAP_OMEGA);
+        self.snap_dir = d.normalize_or(dh);
+        if v >= CATCH_STEP_V && region != co_core::BodyRegion::Arm {
+            self.step_req = Some(dh * (0.12 + 0.10 * (v / 1.6).min(1.0)));
+        }
+        self.since_hit = 0.0;
         match region {
             co_core::BodyRegion::Leg => {
                 self.buckle_v -= v * 0.9;
@@ -135,6 +193,11 @@ impl HitReactions {
         if l > MAX_PUSH {
             self.push *= MAX_PUSH / l;
         }
+        crate::react::crit_step(&mut self.flinch, &mut self.flinch_v, FLINCH_OMEGA, dt);
+        crate::react::crit_step(&mut self.snap, &mut self.snap_v, SNAP_OMEGA, dt);
+        self.flinch = self.flinch.clamp(0.0, 2.0);
+        self.snap = self.snap.clamp(0.0, 1.0);
+        self.since_hit = (self.since_hit + dt).min(1e3);
     }
 
     /// Total reaction magnitude (for telemetry/tests).

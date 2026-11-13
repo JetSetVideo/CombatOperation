@@ -1,16 +1,30 @@
 //! Mission 10 — 2010, Tangier: medina rooftops, spring day, clear.
-//! A 12 x 12 grid of house blocks with 1.5 m alleys (jumpable gaps between
-//! roofs), a 4 m main street (N-S) and a 4 m cross street (E-W). South roofs sit
-//! at ~4 m, north roofs at ~6.5 m; ladders + plank bridges cross the cross street.
-//! Tall towers (+3 m) break the sightlines. Real interiors: the café on the
-//! market square and the 2-floor safe house with the hard drive. End: the north
-//! rooftop terrace.
+//! A 12 x 12 grid of whitewashed / blue-washed house blocks with 1.5 m alleys, a 4 m main
+//! street (N-S) and a 4 m cross street (E-W). South roofs sit at ~4 m, north roofs at
+//! ~6.5 m; tall towers (+3 m) break the sightlines. Real interiors: the café on the market
+//! square and the 2-floor safe house with the hard drive. End: the north rooftop terrace.
+//! THREE ROUTES north (F12, test `m10_three_routes_reach_the_end`):
+//!  - STREET: the main street under horseshoe-arch gates, cover every ~12 m (carts, crates,
+//!    scooters), a ladder at the north end up to the terrace;
+//!  - WEST ROOFS: street stairs near the start, then plank bridges over every alley of
+//!    column 5, the ladder + bridge over the cross street, planks to the end;
+//!  - EAST ROOFS: street stairs at the café crossing, planks along column 6, a second
+//!    ladder + bridge over the cross street, and the north gate bridge over the main street.
+//! Gate bridges at z 68 / 31 / -31 also link the two rooftop routes (switching lanes).
+//! Dressing (props): tiled horseshoe doorways, blue dados, striped awnings, satellite
+//! dishes, laundry lines, TV aerials, market goods, the minaret landmark (courtyard 9,1).
 use super::kit::*;
+use super::kit_c::*;
+use crate::def::PropShape::*;
 use crate::def::*;
 use co_core::MaterialId::*;
-use std::f32::consts::PI;
+use co_core::Vec3;
+use std::f32::consts::{FRAC_PI_2, PI};
 
-const LIME: [[f32; 3]; 4] = [[0.92, 0.90, 0.84], [0.86, 0.82, 0.74], [0.80, 0.84, 0.86], [0.88, 0.80, 0.70]];
+const LIME: [[f32; 3]; 4] = [[0.95, 0.94, 0.90], [0.92, 0.89, 0.82], [0.78, 0.86, 0.93], [0.94, 0.93, 0.88]];
+const BLUE: [f32; 3] = [0.20, 0.42, 0.78];
+const DOORS: [[f32; 3]; 4] = [[0.12, 0.32, 0.70], [0.10, 0.48, 0.42], [0.85, 0.65, 0.20], [0.55, 0.20, 0.15]];
+const TILES: [[f32; 3]; 3] = [[0.15, 0.55, 0.45], [0.92, 0.92, 0.88], [0.20, 0.40, 0.75]];
 
 /// Block intervals along one axis (index 0 = most negative). Gaps 1.5 m, street at index 5|6.
 const SPANS: [(f32, f32); 12] = [
@@ -28,6 +42,10 @@ const SPANS: [(f32, f32); 12] = [
     (63.0, 74.0),
 ];
 
+fn mid(i: usize) -> f32 {
+    (SPANS[i].0 + SPANS[i].1) * 0.5
+}
+
 /// Roof height of block (cx, rz); None = open square / courtyard.
 pub fn roof_h(cx: usize, rz: usize) -> Option<f32> {
     if matches!((cx, rz), (4, 8) | (4, 9) | (8, 9) | (2, 4) | (9, 1)) {
@@ -44,6 +62,46 @@ pub fn roof_h(cx: usize, rz: usize) -> Option<f32> {
         return Some(base + 3.0); // tower
     }
     Some(base + if (cx * 7 + rz * 3) % 5 == 0 { 0.3 } else { 0.0 })
+}
+
+/// Plank bridge over the alley between blocks (cx, rz) and (cx, rz - 1) (north neighbour).
+fn plank_n(k: &mut Kit, cx: usize, rz: usize) {
+    let (a, b) = (roof_h(cx, rz).unwrap(), roof_h(cx, rz - 1).unwrap());
+    debug_assert!((a - b).abs() <= 0.5, "plank {cx},{rz}: {a} vs {b}");
+    let top = a.max(b);
+    let x = mid(cx);
+    let (zs, zn) = (SPANS[rz].0, SPANS[rz - 1].1);
+    k.cbx(v(x - 0.6, top - 0.15, zn - 0.3), v(x + 0.6, top, zs + 0.3), Wood, [0.50, 0.36, 0.22], "plank bridge");
+}
+
+/// Horseshoe-arch gate over the main street at `z`: a plaster band whose top is a walkable
+/// bridge between the roofs of (5, rz) and (6, rz), pillars, tiled arch outline both faces.
+fn gate(k: &mut Kit, rz: usize, z: f32) {
+    let (a, b) = (roof_h(5, rz).unwrap(), roof_h(6, rz).unwrap());
+    debug_assert!((a - b).abs() <= 0.5);
+    let top = a.max(b);
+    k.cbx(v(-2.05, top - 0.35, z - 1.0), v(2.05, top, z + 1.0), Plaster, [0.95, 0.94, 0.90], "gate bridge");
+    // band under the bridge (decor), pillars flush with the block walls
+    let band_lo = 2.9;
+    k.prop(Box, v(0.0, (band_lo + top - 0.35) * 0.5, z), v(4.0, top - 0.35 - band_lo, 1.9), Vec3::ZERO, [0.95, 0.94, 0.90], Plaster, "gate band");
+    for x in [-1.8f32, 1.8] {
+        k.prop(Box, v(x, band_lo * 0.5, z), v(0.4, band_lo, 1.9), Vec3::ZERO, [0.95, 0.94, 0.90], Plaster, "gate pillar");
+        k.prop(Box, v(x, 0.6, z), v(0.44, 1.2, 1.94), Vec3::ZERO, BLUE, Plaster, "gate dado");
+    }
+    // horseshoe arch outline (more than a half circle) on both faces
+    let (c, r) = (v(0.0, band_lo - 0.3, 0.0), 1.55);
+    for face in [-1.0f32, 1.0] {
+        let zf = z + face * 0.97;
+        let yaw = if face > 0.0 { 0.0 } else { PI };
+        let n = 7;
+        for i in 0..n {
+            let a0 = -0.45 + (PI + 0.9) * i as f32 / n as f32;
+            let a1 = -0.45 + (PI + 0.9) * (i + 1) as f32 / n as f32;
+            let p0 = v(c.x + r * a0.cos(), c.y + r * a0.sin(), zf);
+            let p1 = v(c.x + r * a1.cos(), c.y + r * a1.sin(), zf);
+            bar(k, p0, p1, yaw, 0.22, 0.04, TILES[i % 2], 0.0, "arch tiles");
+        }
+    }
 }
 
 pub fn build() -> Kit {
@@ -88,6 +146,30 @@ pub fn build() -> Kit {
         k.ladder(v(x, 4.0, 2.0 + 5.0 * 0.4), Dir::N, 2.5);
         k.cbx(v(x - 1.0, 6.2, -2.0), v(x + 1.0, 6.5, 2.0), Wood, [0.50, 0.36, 0.22], "plank bridge");
     }
+    // F12 routes: WEST roofs (column 5) and EAST roofs (column 6) bridged over every alley
+    for rz in [10usize, 9, 8, 7, 5, 4, 3, 2, 1] {
+        plank_n(&mut k, 5, rz);
+    }
+    for rz in [7usize, 5, 4, 3, 2, 1] {
+        plank_n(&mut k, 6, rz);
+    }
+    let e6 = roof_h(6, 6).unwrap();
+    let x6 = mid(6);
+    k.ladder(v(x6, e6, 2.0 + 5.0 * 0.4), Dir::N, 6.5 - e6);
+    k.cbx(v(x6 - 1.0, 6.2, -2.0), v(x6 + 1.0, 6.5, 2.0), Wood, [0.50, 0.36, 0.22], "plank bridge");
+    // gates over the main street = rooftop cross-links (and the north link to the end terrace)
+    for (rz, z) in [(11usize, 68.0f32), (8, 31.0), (3, -31.0), (0, -68.0)] {
+        gate(&mut k, rz, z);
+    }
+    // STREET route: ladder from the main street up to the north terrace roofs
+    k.ladder(v(-1.4, 0.0, -51.0), Dir::N, roof_h(5, 1).unwrap());
+    // street cover every ~12 m (carts, crates, scooters), clear of the patrol line x = 0
+    for (i, z) in [62.0f32, 47.0, 36.0, 21.0, 9.0, -9.0, -22.0, -40.0].into_iter().enumerate() {
+        let x = if i % 2 == 0 { 1.45 } else { -1.45 };
+        let (col, tag) = [([0.55, 0.38, 0.22], "handcart"), ([0.62, 0.48, 0.30], "crates"), ([0.75, 0.20, 0.18], "scooter"), ([0.35, 0.45, 0.60], "gas cylinders")][i % 4];
+        k.cbx(v(x - 0.5, 0.0, z - 0.8), v(x + 0.5, 1.05, z + 0.8), if i % 4 == 1 { Wood } else { SheetMetal }, col, tag);
+    }
+
     // --- market square stalls, scooters, rooftop clutter
     let (q0, q1) = SPANS[4];
     for (i, z) in [27.0f32, 32.0, 40.0, 45.0].into_iter().enumerate() {
@@ -100,9 +182,9 @@ pub fn build() -> Kit {
     k.cbx(v(0.95, 0.0, 39.1), v(1.65, 1.0, 40.9), SheetMetal, [0.70, 0.15, 0.15], "scooter");
     for (cx, rz, dx, dz) in [(6usize, 7usize, 2.0, 2.0), (2, 9, 3.0, -2.0), (10, 4, -2.0, 2.0), (7, 1, 2.0, -3.0), (1, 2, 0.0, 0.0), (11, 9, 0.0, 0.0)] {
         if let Some(h) = roof_h(cx, rz) {
-            let c = v((SPANS[cx].0 + SPANS[cx].1) * 0.5 + dx, h, (SPANS[rz].0 + SPANS[rz].1) * 0.5 + dz);
+            let c = v(mid(cx) + dx, h, mid(rz) + dz);
             k.cbx(c - v(0.8, 0.0, 0.8), c + v(0.8, 1.6, 0.8), SheetMetal, [0.85, 0.85, 0.82], "water tank");
-            k.cbx(c + v(2.0, 0.0, 0.0), c + v(2.15, 1.1, 0.9), SheetMetal, [0.60, 0.60, 0.62], "satellite dish");
+            sat_dish(&mut k, c + v(2.1, 0.0, 0.5), 0.6, 1.1);
         }
     }
     // laundry lines over alleys (curtains), gas cylinders
@@ -114,6 +196,10 @@ pub fn build() -> Kit {
     }
     k.inter(InteractiveKind::GasCanister, v(-1.5, 0.3, 20.0), v(0.3, 0.6, 0.3), SheetMetal, vec![]);
 
+    // --- minaret (courtyard 9,1): solid shaft + dressed top (intro landmark)
+    let mc = v(mid(9), 0.0, mid(1));
+    k.cbx(mc - v(2.0, 0.0, 2.0), mc + v(2.0, 22.0, 2.0), Plaster, [0.93, 0.90, 0.82], "minaret");
+
     // --- lights (day): cafe + alley lanterns on a rooftop generator, alarm at the safe house
     let mut lamps = vec![];
     lamps.push(k.lamp(v(-31.0, 3.4, 31.0), [1.0, 0.85, 0.6], 40_000.0, 10.0, None, true, false));
@@ -124,7 +210,7 @@ pub fn build() -> Kit {
     k.circuit(v(7.0, gen_roof, 7.0), v(sx1 - 0.4, 1.4, -30.0), &lamps, Some(v(31.0, safe.floor_y[2] - 0.6, sz1 + 0.05)));
 
     // --- spawn, end, objectives
-    let rc = |cx: usize, rz: usize| v((SPANS[cx].0 + SPANS[cx].1) * 0.5, roof_h(cx, rz).unwrap_or(0.0), (SPANS[rz].0 + SPANS[rz].1) * 0.5);
+    let rc = |cx: usize, rz: usize| v(mid(cx), roof_h(cx, rz).unwrap_or(0.0), mid(rz));
     k.spawn(v(0.0, 0.0, 74.0), 0.0, v(1.8, 1.0, 4.0));
     let end = rc(5, 0);
     k.end(end, v(3.0, 1.0, 3.0));
@@ -141,9 +227,177 @@ pub fn build() -> Kit {
         let role = if i % 3 == 1 { "sniper" } else { "guard" };
         k.bot(c, PI, role, if role == "sniper" { 4 } else { 1 }, &[c + v(-3.0, 0.0, 0.0), c + v(3.0, 0.0, 0.0)]);
     }
+    // roof cover posts (TACTICS F12): a 1 m parapet on the street side of every roof bot; the
+    // blocks the rooftop routes cross (5,8) and (6,2) get two parapets with a 3 m gap in the middle
+    for (cx, rz) in [(5usize, 8usize), (7, 4), (3, 2), (10, 7), (1, 10), (9, 0), (6, 2)] {
+        let c = rc(cx, rz);
+        let z = c.z + 1.2;
+        if matches!((cx, rz), (5, 8) | (6, 2)) {
+            for sx in [-1.0f32, 1.0] {
+                k.cbx(v(c.x + sx * 1.5, c.y, z - 0.2), v(c.x + sx * 3.7, c.y + 1.0, z + 0.2), Plaster, [0.93, 0.92, 0.88], "parapet");
+            }
+        } else {
+            k.cbx(v(c.x - 3.6, c.y, z - 0.2), v(c.x + 3.6, c.y + 1.0, z + 0.2), Plaster, [0.93, 0.92, 0.88], "parapet");
+        }
+    }
     k.bot(v(0.0, 0.0, 50.0), PI, "guard", 1, &[v(0.0, 0.0, 60.0), v(0.0, 0.0, 6.0)]);
     k.bot(v(-30.0, 0.0, 0.0), PI, "guard", 2, &[v(-60.0, 0.0, 0.0), v(30.0, 0.0, 0.0)]);
     k.bot(v(-16.0, 0.0, 27.0), PI, "civilian", 0, &[v(-16.0, 0.0, 27.0), v(-16.0, 0.0, 47.0)]);
     k.bot(v(31.0, 0.0, -31.0), PI, "guard", 1, &[]);
+
+    // ================================================================ set dressing (props)
+    street_faces(&mut k);
+    rooftops(&mut k);
+    market(&mut k);
+    minaret(&mut k, mc);
     k
+}
+
+/// Main-street and cross-street faces: blue dados, tiled horseshoe doorways, awnings,
+/// wall lanterns, laundry lines across the alleys, potted plants.
+fn street_faces(k: &mut Kit) {
+    let mut seed = 0u32;
+    for rz in 0..12usize {
+        if rz == 6 || rz == 5 {
+            // cross street rows keep their corners clean; doors still go on the long faces
+        }
+        for (cx, face_x, yaw) in [(5usize, -2.0f32, FRAC_PI_2), (6, 2.0, -FRAC_PI_2)] {
+            if roof_h(cx, rz).is_none() {
+                continue;
+            }
+            let (z0, z1) = SPANS[rz];
+            let zc = (z0 + z1) * 0.5;
+            // blue dado along the whole face
+            k.prop(Box, v(face_x + frame(yaw).0.x * 0.03, 0.6, zc), v(0.04, 1.2, z1 - z0), Vec3::ZERO, BLUE, Plaster, "blue dado");
+            seed += 1;
+            // doorway (skip the faces carrying stairs / ladders)
+            let busy = (cx == 5 && matches!(rz, 10 | 1)) || (cx == 6 && rz == 7);
+            if !busy {
+                let dz = (hash(seed * 5) - 0.5) * (z1 - z0 - 4.0);
+                arch_door(k, v(face_x, 0.0, zc + dz), yaw, 1.1, 2.4, DOORS[seed as usize % 4], TILES[seed as usize % 3]);
+                if seed % 3 == 0 {
+                    awning(k, v(face_x, 2.9, zc - dz * 0.5), yaw, 2.6, 1.1, &[[0.85, 0.25, 0.20], [0.95, 0.90, 0.80]]);
+                }
+            }
+            if seed % 2 == 0 {
+                // brass wall lantern
+                let p = v(face_x + frame(yaw).0.x * 0.35, 3.0, z0 + 1.0);
+                k.prop(Box, p, v(0.25, 0.4, 0.25), Vec3::ZERO, [0.80, 0.60, 0.25], Steel, "wall lantern");
+                k.prop(Cone, p + Vec3::Y * 0.3, v(0.3, 0.2, 0.3), Vec3::ZERO, [0.80, 0.60, 0.25], Steel, "wall lantern");
+            }
+        }
+    }
+    // laundry lines across alleys (high, under the roof line)
+    for (i, (x, z0, z1)) in [(-6.75f32, 49.0f32, 50.5f32), (6.75, 24.0, 25.5), (-19.0, 36.5, 38.0), (-31.0, 11.5, 13.0), (18.5, -13.0, -11.5), (30.0, -49.0, -50.5), (-44.0, -25.5, -24.0), (43.5, 11.5, 13.0)].into_iter().enumerate() {
+        laundry(k, v(x - 2.0, 3.2, (z0 + z1) * 0.5), v(x + 2.0, 3.3, (z0 + z1) * 0.5), i as u32 + 3);
+    }
+    for (i, (x0, x1, z)) in [(-13.0f32, -11.5f32, 30.0f32), (11.5, 13.0, -40.0), (-38.0, -36.5, 55.0), (36.5, 38.0, 5.0)].into_iter().enumerate() {
+        laundry(k, v((x0 + x1) * 0.5, 3.4, z - 2.0), v((x0 + x1) * 0.5, 3.3, z + 2.0), i as u32 + 20);
+    }
+    // potted geraniums on the doorsteps of the main street
+    for (i, z) in [56.0f32, 28.0, 16.0, -18.0, -45.0, -58.0].into_iter().enumerate() {
+        let x = if i % 2 == 0 { -1.75 } else { 1.75 };
+        pot_plant(k, v(x, 0.0, z), 0.9, [0.70, 0.40, 0.25], [0.25, 0.55, 0.25]);
+    }
+}
+
+/// Roofscape: satellite dish clusters, TV aerials, laundry, plastic chairs, terrace rugs.
+fn rooftops(k: &mut Kit) {
+    let mut n = 0u32;
+    for cx in 0..12usize {
+        for rz in 0..12usize {
+            let Some(h) = roof_h(cx, rz) else { continue };
+            if matches!((cx, rz), (3, 8) | (8, 3)) {
+                continue;
+            }
+            n += 1;
+            let r = hash(n * 13 + 1);
+            let c = v(mid(cx), h, mid(rz));
+            if r < 0.24 {
+                let yaw = 0.6 + (hash(n * 3) - 0.5) * 0.6; // they all look at the same satellite (SSE)
+                sat_dish(k, c + v((hash(n * 7) - 0.5) * 7.0, 0.0, (hash(n * 11) - 0.5) * 7.0), yaw, 0.9 + hash(n) * 0.5);
+                if r < 0.09 {
+                    sat_dish(k, c + v(3.0, 0.0, -3.5), yaw, 0.8);
+                }
+            } else if r < 0.32 {
+                // TV aerial
+                let p = c + v(-3.0, 0.0, 2.5);
+                k.prop(Cylinder, p + Vec3::Y * 1.2, v(0.05, 2.4, 0.05), Vec3::ZERO, [0.5, 0.5, 0.52], Steel, "aerial");
+                k.prop(Box, p + Vec3::Y * 2.2, v(1.4, 0.04, 0.04), v(0.4, 0.0, 0.0), [0.5, 0.5, 0.52], Steel, "aerial");
+            } else if r < 0.38 {
+                laundry(k, c + v(-3.5, 1.6, 1.0), c + v(3.5, 1.6, 1.0), n);
+                k.prop(Cylinder, c + v(-3.5, 0.8, 1.0), v(0.06, 1.6, 0.06), Vec3::ZERO, [0.4, 0.4, 0.4], Steel, "laundry pole");
+                k.prop(Cylinder, c + v(3.5, 0.8, 1.0), v(0.06, 1.6, 0.06), Vec3::ZERO, [0.4, 0.4, 0.4], Steel, "laundry pole");
+            } else if r < 0.42 {
+                let col = [[0.70, 0.20, 0.18], [0.20, 0.35, 0.65], [0.85, 0.65, 0.25]][n as usize % 3];
+                k.prop(Box, c + v(1.0, 0.02, -1.0), v(2.4, 0.03, 1.6), v(hash(n * 2), 0.0, 0.0), col, Fabric, "rug");
+                k.prop(Box, c + v(2.6, 0.25, -1.0), v(0.5, 0.5, 0.5), Vec3::ZERO, [0.95, 0.95, 0.95], Rubber, "plastic chair");
+            }
+        }
+    }
+}
+
+/// Market square (4,8)/(4,9): goods on the stalls, spice cones, hanging carpets, a palm.
+fn market(k: &mut Kit) {
+    let (q0, _) = SPANS[4];
+    for (i, z) in [27.0f32, 32.0, 40.0, 45.0].into_iter().enumerate() {
+        for j in 0..3 {
+            let p = v(q0 + 2.6 + j as f32 * 0.9, 0.98, z + 1.0);
+            match i {
+                0 => {
+                    k.prop(Sphere, p, v(0.7, 0.18, 0.7), Vec3::ZERO, [0.95, 0.55, 0.12], Wood, "oranges");
+                }
+                1 => {
+                    k.prop(Cone, p + Vec3::Y * 0.15, v(0.6, 0.45, 0.6), Vec3::ZERO, [[0.85, 0.35, 0.12], [0.90, 0.75, 0.15], [0.55, 0.25, 0.12]][j], Sand, "spice cone");
+                }
+                2 => {
+                    k.prop(Cylinder, p + Vec3::Y * 0.12, v(0.45, 0.25, 0.45), Vec3::ZERO, [0.20, 0.45, 0.70], Plaster, "pottery");
+                }
+                _ => {
+                    k.prop(Sphere, p, v(0.6, 0.2, 0.6), Vec3::ZERO, [0.35, 0.55, 0.20], Wood, "mint bunches");
+                }
+            }
+        }
+    }
+    // carpets hanging on the square's walls
+    for (i, z) in [30.0f32, 36.0, 43.0].into_iter().enumerate() {
+        let col = [[0.70, 0.15, 0.15], [0.20, 0.30, 0.60], [0.80, 0.55, 0.20]][i];
+        k.prop(Box, v(-24.05, 2.2, z), v(0.04, 2.6, 1.6), Vec3::ZERO, col, Fabric, "carpet");
+        k.prop(Box, v(-24.08, 2.2, z), v(0.03, 1.8, 0.9), Vec3::ZERO, [0.95, 0.85, 0.55], Fabric, "carpet");
+    }
+    k.palm(-18.5, 37.0, 9.0, 0.8);
+    // café terrace (cafe roof): mint tea tables
+    for (x, z) in [(-33.0f32, 28.0f32), (-28.0, 33.0)] {
+        k.prop(Cylinder, v(x, 4.0 + 0.7, z), v(0.8, 0.05, 0.8), Vec3::ZERO, [0.25, 0.45, 0.40], Steel, "tea table");
+        k.prop(Cylinder, v(x, 4.0 + 0.35, z), v(0.08, 0.7, 0.08), Vec3::ZERO, [0.25, 0.45, 0.40], Steel, "tea table");
+        k.prop(Sphere, v(x, 4.0 + 0.82, z), v(0.2, 0.18, 0.2), Vec3::ZERO, [0.85, 0.80, 0.70], Steel, "teapot");
+    }
+}
+
+/// The minaret: square whitewashed shaft (solid) with green tile bands, blind arches,
+/// crenellations, the lantern, dome and the three-ball finial (jamour).
+fn minaret(k: &mut Kit, c: Vec3) {
+    let s = 4.0;
+    let n0 = k.l.props.len();
+    for (y, hgt) in [(7.0f32, 0.5f32), (14.0, 0.5), (21.0, 0.9)] {
+        k.prop(Box, c + Vec3::Y * y, v(s + 0.1, hgt, s + 0.1), Vec3::ZERO, [0.10, 0.50, 0.40], Plaster, "tile band");
+    }
+    for (dx, dz, yaw) in [(0.0f32, 1.0f32, 0.0f32), (0.0, -1.0, PI), (1.0, 0.0, FRAC_PI_2), (-1.0, 0.0, -FRAC_PI_2)] {
+        let f = c + v(dx, 0.0, dz) * (s * 0.5 + 0.03);
+        arch_door(k, f + Vec3::Y * 16.0, yaw, 1.2, 3.0, [0.12, 0.20, 0.30], [0.10, 0.50, 0.40]);
+        for m in [-1.4f32, 0.0, 1.4] {
+            let r = frame(yaw).1;
+            k.prop(Box, c + Vec3::Y * 22.35 + v(dx, 0.0, dz) * (s * 0.5 - 0.2) + r * m, v(0.6, 0.7, 0.4), v(yaw, 0.0, 0.0), [0.93, 0.90, 0.82], Plaster, "merlon");
+        }
+    }
+    k.prop(Box, c + Vec3::Y * 24.0, v(2.0, 3.2, 2.0), Vec3::ZERO, [0.93, 0.90, 0.82], Plaster, "lantern");
+    k.prop(Box, c + Vec3::Y * 24.6, v(2.1, 0.4, 2.1), Vec3::ZERO, [0.10, 0.50, 0.40], Plaster, "tile band");
+    k.prop(Sphere, c + Vec3::Y * 25.9, v(1.6, 1.2, 1.6), Vec3::ZERO, [0.10, 0.50, 0.40], Plaster, "dome");
+    for (i, r) in [0.5f32, 0.38, 0.26].into_iter().enumerate() {
+        k.prop(Sphere, c + Vec3::Y * (26.8 + i as f32 * 0.6), Vec3::splat(r), Vec3::ZERO, [0.90, 0.72, 0.25], Steel, "jamour");
+    }
+    k.prop(Cylinder, c + Vec3::Y * 27.4, v(0.06, 2.6, 0.06), Vec3::ZERO, [0.90, 0.72, 0.25], Steel, "jamour");
+    for p in &mut k.l.props[n0..] {
+        p.tag = format!("{} minaret landmark", p.tag);
+    }
 }

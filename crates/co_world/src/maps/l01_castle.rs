@@ -4,15 +4,27 @@
 //! (gate, 7 m curtain walls with a wall-walk), keep (2 floors + roof), archive
 //! tower (3 floors + roof sniper), upper cable-car station on the west ledge.
 //! End: postern gate behind the castle.
+//! Wave 2 (SETS-A): set dressing with `PropDef` — crag faces + scree, crenellations,
+//! corner towers, gatehouse, round Bergfried (landmark), cable car (2 cables, pylon,
+//! 2 cabins), snowy roofs, onion-dome church, snowy pines + forest, Alpine backdrop,
+//! lit windows. Gameplay solids unchanged except the cube trees (now pines with a
+//! trunk solid) and a few new `set ...` solids (towers, church, jeep, fountain).
 use super::kit::*;
 use crate::def::*;
 use co_core::MaterialId::*;
+use co_core::Vec3;
 use std::f32::consts::PI;
 
 const STONE: [f32; 3] = [0.62, 0.60, 0.58];
 const SNOW: [f32; 3] = [0.90, 0.92, 0.97];
-const PINE: [f32; 3] = [0.16, 0.30, 0.24];
 const WARM: [f32; 3] = [1.0, 0.78, 0.45];
+const ROCK: [f32; 3] = [0.42, 0.44, 0.50];
+const ROOF: [f32; 3] = [0.36, 0.24, 0.20];
+const WINDOW: [f32; 3] = [1.0, 0.72, 0.36];
+
+/// Intro landmark (CAMERA2): the Bergfried, centre + height.
+#[allow(dead_code)]
+pub const LANDMARK: (f32, f32, f32, f32) = (-2.5, 18.0, -57.0, 31.0);
 
 pub fn build() -> Kit {
     let mut k = Kit::new(1, "Werfen Castle", 80.0, 90.0, 40.0);
@@ -43,9 +55,12 @@ pub fn build() -> Kit {
     }
 
     // --- keep (2 floors + roof), archive tower (3 floors + roof), cable-car station
-    let keep = k.house(&House { x0: -28.0, z0: -62.0, x1: -8.0, z1: -46.0, y0: p, floors: 2, floor_h: 3.2, color: Some(STONE), windows: 2, roof_access: true, tag: "keep", ..Default::default() });
-    let tower = k.house(&House { x0: 10.0, z0: -64.0, x1: 20.0, z1: -52.0, y0: p, floors: 3, floor_h: 3.2, color: Some(STONE), windows: 1, roof_access: true, tag: "tower", ..Default::default() });
-    k.house(&House { x0: -48.0, z0: -40.0, x1: -40.0, z1: -30.0, y0: p, floors: 1, doors: vec![(Side::E, 0.5)], windows: 1, stairs: false, parapet: false, color: Some([0.55, 0.40, 0.30]), wall: Wood, slab: Wood, tag: "station", ..Default::default() });
+    let keep_h = House { x0: -28.0, z0: -62.0, x1: -8.0, z1: -46.0, y0: p, floors: 2, floor_h: 3.2, color: Some(STONE), windows: 2, roof_access: true, tag: "keep", ..Default::default() };
+    let tower_h = House { x0: 10.0, z0: -64.0, x1: 20.0, z1: -52.0, y0: p, floors: 3, floor_h: 3.2, color: Some(STONE), windows: 1, roof_access: true, tag: "tower", ..Default::default() };
+    let station_h = House { x0: -48.0, z0: -40.0, x1: -40.0, z1: -30.0, y0: p, floors: 1, doors: vec![(Side::E, 0.5)], windows: 1, stairs: false, parapet: false, color: Some([0.55, 0.40, 0.30]), wall: Wood, slab: Wood, tag: "station", ..Default::default() };
+    let keep = k.house(&keep_h);
+    let tower = k.house(&tower_h);
+    k.house(&station_h);
     k.inter(InteractiveKind::Vehicle, v(-44.0, p + 1.4, -27.5), v(2.4, 2.4, 3.0), SheetMetal, vec![]); // cable car cabin
     k.door_leaf(v(-18.0, p, -46.15), true);
     k.door_leaf(v(15.0, p, -52.15), true);
@@ -53,21 +68,18 @@ pub fn build() -> Kit {
     k.curtain(v(-12.0, keep.floor_y[0] + 1.4, -61.4), true, 2.0);
 
     // --- village (ground level)
-    k.house(&House { x0: -30.0, z0: 40.0, x1: -20.0, z1: 50.0, floors: 2, floor_h: 3.2, doors: vec![(Side::E, 0.5)], color: Some([0.86, 0.80, 0.66]), wall: Plaster, tag: "inn", ..Default::default() });
-    k.house(&House { x0: 18.0, z0: 50.0, x1: 28.0, z1: 58.0, doors: vec![(Side::N, 0.5)], stairs: false, parapet: false, color: Some([0.70, 0.52, 0.36]), wall: Wood, tag: "chalet", ..Default::default() });
-    k.house(&House { x0: -45.0, z0: 15.0, x1: -35.0, z1: 25.0, doors: vec![(Side::E, 0.5)], stairs: false, parapet: false, color: Some(STONE), tag: "lower station", ..Default::default() });
+    let inn_h = House { x0: -30.0, z0: 40.0, x1: -20.0, z1: 50.0, floors: 2, floor_h: 3.2, doors: vec![(Side::E, 0.5)], color: Some([0.86, 0.80, 0.66]), wall: Plaster, tag: "inn", ..Default::default() };
+    let chalet_h = House { x0: 18.0, z0: 50.0, x1: 28.0, z1: 58.0, doors: vec![(Side::N, 0.5)], stairs: false, parapet: false, color: Some([0.70, 0.52, 0.36]), wall: Wood, tag: "chalet", ..Default::default() };
+    let lower_h = House { x0: -45.0, z0: 15.0, x1: -35.0, z1: 25.0, doors: vec![(Side::E, 0.5)], stairs: false, parapet: false, color: Some(STONE), tag: "lower station", ..Default::default() };
+    k.house(&inn_h);
+    k.house(&chalet_h);
+    k.house(&lower_h);
     // frozen pond (ice slab over water)
     k.cbx(v(2.0, 0.0, 20.0), v(12.0, 0.12, 30.0), Ice, [0.80, 0.92, 1.0], "ice");
     k.water(2.0, 20.0, 12.0, 30.0, 0.0);
-    // snow drifts + pines
+    // snow drifts
     for (x, z, w, d) in [(-12.0, 62.0, 6.0, 1.5), (10.0, 66.0, 5.0, 1.5), (-6.0, 12.0, 4.0, 1.2), (14.0, 8.0, 4.0, 1.2), (-20.0, -2.0, 6.0, 1.4)] {
         k.cbx(v(x, 0.0, z), v(x + w, 0.8, z + d), Dirt, SNOW, "snowbank");
-    }
-    for (x, z) in [(-60.0, 70.0), (-62.0, 10.0), (55.0, 72.0), (58.0, 12.0), (35.0, 30.0), (-10.0, 30.0)] {
-        k.tree(x, z, 8.0, 3.0, PINE);
-    }
-    for (x, z) in [(-45.0, -15.0), (40.0, -18.0)] {
-        k.tree(x, z, 7.0, 2.6, PINE);
     }
 
     // --- power: generator in the courtyard -> switch -> castle lamps; alarm at the gate
@@ -110,5 +122,268 @@ pub fn build() -> Kit {
     k.bot(v(4.0, 0.0, 2.0), PI, "guard", 2, &[v(-6.0, 0.0, 2.0), v(6.0, 0.0, 2.0)]);
     k.bot(v(-38.0, p, -24.0), PI, "guard", 1, &[v(-38.0, p, -24.0), v(-38.0, p, -50.0)]);
     k.bot(v(-15.0, 0.0, 30.0), PI, "dog", 0, &[v(-15.0, 0.0, 30.0), v(-25.0, 0.0, 30.0)]);
+
+    // F12: cover next to the patrol stops TACTICS reported in the open (crates / woodpiles)
+    for q in [v(-5.0, p, -35.0), v(5.0, p, -42.0), v(34.25, 13.0, -66.0), v(-10.0, 0.0, 40.0), v(10.0, 0.0, 35.0), v(10.0, 0.0, 55.0), v(-6.0, 0.0, 2.0), v(6.0, 0.0, 2.0), v(-25.0, 0.0, 30.0)] {
+        k.post_cover(q, [0.50, 0.36, 0.22], Wood);
+    }
+    dress(&mut k, p, &[&keep_h, &tower_h, &station_h], &[&inn_h, &chalet_h, &lower_h]);
     k
+}
+
+/// Set dressing (props) + the few `set ...` solids. Kept out of the M1 run route (see kit tests).
+fn dress(k: &mut Kit, p: f32, castle: &[&House], village: &[&House]) {
+    // ---------------------------------------------------------------- crag
+    // rock buttresses on the plateau faces (mostly embedded; tops stay under the plateau rim)
+    let mut n = 0u32;
+    let mut x: f32 = -47.0;
+    while x < 48.0 {
+        if x.abs() > 4.5 && !(41.0..=48.0).contains(&x) {
+            let j = jitter(n);
+            let h = 3.8 + j * 1.6;
+            let col = if n % 2 == 0 { ROCK } else { [0.36, 0.38, 0.44] };
+            k.rock(v(x, h * 0.5 - 0.3, -10.5), v(6.6 + j * 2.0, h, 2.4), (j - 0.5) * 0.3, col);
+            if n % 3 == 0 {
+                k.prop(PropShape::Sphere, v(x + 0.5, 0.25, -8.9), v(3.6, 0.9, 1.8), Vec3::ZERO, SNOW, Ice, "snowdrift");
+            }
+        }
+        x += 6.0;
+        n += 1;
+    }
+    for i in 0..7 {
+        let z = -15.0 - i as f32 * 9.5;
+        let j = jitter(100 + i);
+        for (sx, base) in [(-1.0f32, -50.5f32), (1.0, 50.5)] {
+            let h = 3.9 + j * 1.5;
+            k.rock(v(base, h * 0.5 - 0.3, z), v(2.6, h, 5.0 + j * 2.0), j * 0.6, if i % 2 == 0 { ROCK } else { [0.36, 0.38, 0.44] });
+            // snowy scree wedge falling away from the plateau foot
+            let yaw = if sx > 0.0 { 0.0 } else { PI };
+            k.prop(PropShape::Wedge, v(base + sx * 4.6, 1.6, z), v(8.0, 3.2, 7.2), v(yaw, 0.0, 0.0), if i % 2 == 0 { [0.80, 0.83, 0.90] } else { [0.70, 0.73, 0.80] }, Dirt, "scree");
+        }
+    }
+    // south flanks of the crag (away from the village route)
+    for (i, x) in [-44.0f32, -36.0, -28.0, 30.0, 38.0].into_iter().enumerate() {
+        k.prop(PropShape::Wedge, v(x, 1.4, -6.2), v(7.2, 2.8, 8.0), v(-PI * 0.5, 0.0, 0.0), if i % 2 == 0 { [0.78, 0.81, 0.88] } else { [0.70, 0.73, 0.80] }, Dirt, "scree");
+    }
+    // the crag continues north beyond the castle, falling to the valley
+    k.prop(PropShape::Wedge, v(0.0, 3.0, -86.0), v(12.0, 6.0, 104.0), v(-PI * 0.5, 0.0, 0.0), [0.50, 0.52, 0.58], Concrete, "crag");
+    for i in 0..7 {
+        let x = -42.0 + i as f32 * 14.0;
+        k.rock(v(x, 2.5, -81.0), v(9.0, 5.4, 3.0), jitter(200 + i) * 0.6, ROCK);
+    }
+
+    // ---------------------------------------------------------------- castle
+    // snow on the wall-walks + crenellations on the outer edges
+    k.sheet(-35.0, -26.5, 35.0, -25.0, 13.04, SNOW, Ice, "snow");
+    k.sheet(-35.0, -70.0, 35.0, -68.5, 13.04, SNOW, Ice, "snow");
+    k.sheet(-35.0, -68.5, -33.5, -26.5, 13.04, SNOW, Ice, "snow");
+    k.sheet(33.5, -68.5, 35.0, -26.5, 13.04, SNOW, Ice, "snow");
+    k.merlons(-33.0, -24.9, 33.0, -24.9, 13.0, 0.5, 1.0, 1.1, 2.8, STONE);
+    k.merlons(-33.0, -70.1, 33.0, -70.1, 13.0, 0.5, 1.0, 1.1, 2.8, STONE);
+    k.merlons(-35.1, -66.0, -35.1, -29.0, 13.0, 0.5, 1.0, 1.1, 2.8, STONE);
+    k.merlons(35.1, -66.0, 35.1, -29.0, 13.0, 0.5, 1.0, 1.1, 2.8, STONE);
+    // corner towers (props; offsets keep the west ledge route clear)
+    for (tx, tz) in [(-33.0f32, -27.0f32), (34.0, -26.5), (-33.0, -68.0), (34.0, -69.0)] {
+        k.round_tower(tx, tz, p - 2.0, 2.6, 13.0, 5.5, STONE, ROOF);
+        k.prop(PropShape::Cone, v(tx, p + 11.0 + 3.6, tz), v(3.6, 2.6, 3.6), Vec3::ZERO, SNOW, Ice, "roof snow");
+        k.glow(PropShape::Box, v(tx, p + 8.0, tz + 2.62), v(0.35, 0.9, 0.06), Vec3::ZERO, WINDOW, 2.5, "lit slit");
+    }
+    // gatehouse over the south gate: block + snowy gable, two half-round flanking towers (solid cores)
+    k.pbx(v(-4.6, 13.0, -27.2), v(4.6, 17.0, -24.3), [0.58, 0.56, 0.54], Brick, "gatehouse");
+    k.gable_roof(-4.6, -27.2, 4.6, -24.3, 17.0, 3.0, 0.4, true, SNOW, "gatehouse roof");
+    for sx in [-1.0f32, 1.0] {
+        k.round_tower(sx * 4.2, -24.4, p, 1.8, 10.5, 3.6, STONE, ROOF);
+        k.cbx(v(sx * 4.2 - 1.2, p, -25.6), v(sx * 4.2 + 1.2, p + 10.0, -23.2), Brick, STONE, "set gate tower");
+        k.glow(PropShape::Box, v(sx * 4.2, p + 7.5, -22.58), v(0.3, 0.8, 0.06), Vec3::ZERO, WINDOW, 2.5, "lit slit");
+    }
+    for i in 0..9 {
+        let x = -1.6 + i as f32 * 0.4;
+        k.prop(PropShape::Box, v(x, p + 4.0, -25.75), v(0.08, 1.1, 0.08), Vec3::ZERO, [0.12, 0.12, 0.13], Steel, "portcullis");
+    }
+    k.prop(PropShape::Box, v(0.0, p + 4.4, -25.75), v(3.8, 0.12, 0.12), Vec3::ZERO, [0.12, 0.12, 0.13], Steel, "portcullis");
+    k.pbx(v(-2.3, p + 4.5, -26.6), v(2.3, p + 5.1, -24.9), [0.48, 0.46, 0.45], Brick, "gate arch");
+    k.prop(PropShape::Box, v(0.0, p + 5.7, -24.85), v(1.2, 1.3, 0.1), Vec3::ZERO, [0.70, 0.12, 0.10], Fabric, "coat of arms");
+    // Bergfried: the round keep, landmark of the level (solid core inside the drum)
+    let (bx, bz) = (LANDMARK.0, LANDMARK.2);
+    k.round_tower(bx, bz, p, 3.5, 24.0, 7.0, [0.66, 0.64, 0.61], ROOF);
+    k.prop(PropShape::Cone, v(bx, p + 24.0 + 4.8, bz), v(4.0, 3.0, 4.0), Vec3::ZERO, SNOW, Ice, "roof snow");
+    k.cbx(v(bx - 2.4, p, bz - 2.4), v(bx + 2.4, p + 24.0, bz + 2.4), Brick, [0.66, 0.64, 0.61], "set bergfried");
+    for (i, a) in [0.0f32, 0.8, -0.9, 0.3, 2.2].into_iter().enumerate() {
+        let y = p + 7.0 + i as f32 * 3.6;
+        let d = v(a.sin(), 0.0, a.cos());
+        k.glow(PropShape::Box, v(bx, y, bz) + d * 3.52, v(0.45, 1.0, 0.08), v(a, 0.0, 0.0), WINDOW, 2.8, "lit slit");
+    }
+    k.rod(v(bx, p + 31.0, bz), v(bx, p + 34.5, bz), 0.12, [0.15, 0.15, 0.15], Steel, "flagpole");
+    k.prop(PropShape::Box, v(bx + 0.9, p + 33.8, bz), v(1.6, 1.0, 0.04), Vec3::ZERO, [0.85, 0.12, 0.12], Fabric, "flag");
+    // keep + archive tower: crenellated parapets, snow on the roofs, lit windows
+    for h in castle.iter().take(2) {
+        let roof = h.y0 + h.floors as f32 * h.floor_h;
+        k.sheet(h.x0 + 0.25, h.z0 + 0.25, h.x1 - 0.25, h.z1 - 0.25, roof + 0.03, SNOW, Ice, "roof snow");
+        let y = roof + 0.9;
+        k.merlons(h.x0 + 0.5, h.z0 + 0.12, h.x1 - 0.5, h.z0 + 0.12, y, 0.3, 0.6, 0.8, 2.4, STONE);
+        k.merlons(h.x0 + 0.5, h.z1 - 0.12, h.x1 - 0.5, h.z1 - 0.12, y, 0.3, 0.6, 0.8, 2.4, STONE);
+        k.merlons(h.x0 + 0.12, h.z0 + 0.5, h.x0 + 0.12, h.z1 - 0.5, y, 0.3, 0.6, 0.8, 2.4, STONE);
+        k.merlons(h.x1 - 0.12, h.z0 + 0.5, h.x1 - 0.12, h.z1 - 0.5, y, 0.3, 0.6, 0.8, 2.4, STONE);
+    }
+    // archive tower: corner bartizan with a pointed roof (sniper roof stays free)
+    k.round_tower(20.6, -64.6, p + 6.0, 1.3, 5.0, 3.2, STONE, ROOF);
+    for (hi, h) in castle.iter().enumerate() {
+        // castle windows: glow only on the lit ones (no frame props: budget)
+        for (i, w) in house_windows(h).iter().enumerate() {
+            if (i * 7 + w.floor as usize * 3 + hi) % 5 < 3 {
+                let n = side_normal(w.side);
+                let along = v(n.z.abs(), 0.0, n.x.abs());
+                let sz = along * (w.w * 0.9) + Vec3::Y * (w.h * 0.6) + v(n.x.abs(), 0.0, n.z.abs()) * 0.05;
+                k.glow(PropShape::Box, w.c + n * 0.03 + Vec3::Y * 0.2, sz, Vec3::ZERO, WINDOW, 2.4, "lit window");
+            }
+        }
+    }
+    // upper cable-car station: snowy gable roof + bullwheel housing
+    {
+        let h = castle[2];
+        let roof = h.y0 + h.floor_h;
+        k.gable_roof(h.x0, h.z0, h.x1, h.z1, roof, 2.6, 0.6, false, SNOW, "station roof");
+        k.pbx(v(h.x0 - 0.6, roof - 0.25, h.z0 - 0.6), v(h.x1 + 0.6, roof, h.z1 + 0.6), ROOF, Wood, "eaves");
+    }
+    // wall lanterns at the courtyard lamps + a post lamp
+    for x in [-6.0f32, 6.0] {
+        k.glow(PropShape::Box, v(x, p + 4.0, -27.1), v(0.4, 0.55, 0.4), Vec3::ZERO, WARM, 3.0, "lantern");
+        k.rod(v(x, p + 4.3, -26.45), v(x, p + 4.3, -27.1), 0.06, [0.1, 0.1, 0.1], Steel, "bracket");
+    }
+    k.lamp_post(0.0, p, -45.0, 3.2, WARM, 3.0);
+
+    // ---------------------------------------------------------------- cable car
+    let la = [v(-41.6, 6.6, 18.0), v(-40.4, 6.6, 18.0)];
+    let ua = [v(-44.6, 10.8, -30.2), v(-43.4, 10.8, -30.2)];
+    let iron = [0.14, 0.14, 0.16];
+    for i in 0..2 {
+        k.rod(la[i], ua[i], 0.07, [0.05, 0.05, 0.06], Steel, "cable");
+    }
+    // lower station gantry + bullwheel
+    for sx in [-1.8f32, 1.8] {
+        k.rod(v(-41.0 + sx, 3.4, 19.5), v(-41.0 + sx, 6.9, 18.6), 0.25, iron, Steel, "gantry");
+    }
+    k.prop(PropShape::Box, v(-41.0, 6.9, 18.6), v(4.0, 0.3, 0.4), Vec3::ZERO, iron, Steel, "gantry");
+    k.prop(PropShape::Torus, v(-41.0, 6.7, 18.9), v(3.0, 3.0, 3.0), Vec3::ZERO, [0.30, 0.30, 0.32], Steel, "bullwheel");
+    // pylon (lattice) at z 6
+    let (px, pz, ptop) = (-40.8, 6.0, 7.4);
+    for (dx, dz) in [(-1.3f32, -1.3f32), (1.3, -1.3), (-1.3, 1.3), (1.3, 1.3)] {
+        k.rod(v(px + dx, 0.0, pz + dz), v(px + dx * 0.3, ptop, pz + dz * 0.3), 0.18, iron, Steel, "pylon leg");
+    }
+    for (a, b) in [(-1.0f32, 1.0f32), (1.0, -1.0)] {
+        k.rod(v(px - 1.1, 1.0, pz + a * 1.1), v(px + 1.1, 4.5, pz + b * 0.6), 0.08, iron, Steel, "pylon brace");
+        k.rod(v(px + a * 1.1, 1.0, pz - 1.1), v(px + b * 0.6, 4.5, pz + 1.1), 0.08, iron, Steel, "pylon brace");
+    }
+    k.prop(PropShape::Box, v(px - 0.2, ptop, pz), v(3.4, 0.35, 0.5), Vec3::ZERO, iron, Steel, "pylon arm");
+    // cabins: the interactive one at the upper station + one mid-span
+    let cabin = |k: &mut Kit, c: Vec3, cable_y: f32, cx: f32| {
+        k.pbx(c - v(1.3, 1.3, 1.6), c + v(1.3, 1.3, 1.6), [0.78, 0.14, 0.12], SheetMetal, "cable car");
+        k.pbx(c + v(-1.45, 1.3, -1.75), c + v(1.45, 1.55, 1.75), [0.20, 0.20, 0.22], SheetMetal, "cable car roof");
+        k.glow(PropShape::Box, c + v(0.0, 0.35, 0.0), v(2.66, 0.7, 2.7), Vec3::ZERO, WINDOW, 2.0, "cabin windows");
+        k.rod(c + v(0.0, 1.55, 0.0), v(cx, cable_y, c.z), 0.12, iron, Steel, "hanger");
+        k.prop(PropShape::Box, v(cx, cable_y, c.z), v(0.5, 0.35, 1.2), Vec3::ZERO, iron, Steel, "carriage");
+    };
+    cabin(k, v(-44.0, p + 1.4, -27.5), 10.55, -44.43);
+    let t = (18.0 - -3.0) / 48.2;
+    cabin(k, v(-40.4 - 3.0 * t, 8.43 - 2.3, -3.0), 6.6 + 4.2 * t, -40.4 - 3.0 * t);
+
+    // ---------------------------------------------------------------- village
+    for (hi, h) in village.iter().enumerate() {
+        let roof = h.y0 + h.floors as f32 * h.floor_h;
+        let along_x = (h.x1 - h.x0) >= (h.z1 - h.z0);
+        k.gable_roof(h.x0, h.z0, h.x1, h.z1, roof + 0.02, 3.2, 0.8, along_x, SNOW, "snow roof");
+        k.pbx(v(h.x0 - 0.8, roof - 0.2, h.z0 - 0.8), v(h.x1 + 0.8, roof + 0.05, h.z1 + 0.8), ROOF, Wood, "eaves");
+        // chimney with a warm glow at the top
+        let cx = h.x0 + (h.x1 - h.x0) * 0.7;
+        let cz = h.z0 + (h.z1 - h.z0) * 0.35;
+        k.pbx(v(cx - 0.4, roof, cz - 0.4), v(cx + 0.4, roof + 4.2, cz + 0.4), [0.55, 0.45, 0.40], Brick, "chimney");
+        for (i, w) in house_windows(h).iter().enumerate() {
+            let lit = if (i + hi) % 3 != 0 { 2.6 } else { 0.0 };
+            k.dress_window(w, [0.95, 0.93, 0.88], lit, WINDOW, Some([0.20, 0.36, 0.24]));
+        }
+        // snow drift against the north wall
+        k.prop(PropShape::Sphere, v((h.x0 + h.x1) * 0.5, 0.1, h.z0 - 0.6), v(h.x1 - h.x0, 0.9, 1.6), Vec3::ZERO, SNOW, Ice, "snowdrift");
+    }
+    // chalet balcony (props: deck + rail)
+    k.pbx(v(17.2, 2.2, 49.0), v(28.8, 2.4, 50.0), [0.45, 0.30, 0.18], Wood, "balcony");
+    k.balusters(17.2, 49.05, 28.8, 49.05, 2.4, 1.0, [0.45, 0.30, 0.18]);
+    // onion-dome church (solid nave + tower, props for roof, dome, spire, windows)
+    k.cbx(v(40.0, 0.0, 40.0), v(48.0, 7.0, 52.0), Plaster, [0.93, 0.90, 0.82], "set church");
+    k.cbx(v(42.3, 0.0, 52.0), v(45.7, 15.0, 55.4), Plaster, [0.93, 0.90, 0.82], "set church tower");
+    k.gable_roof(40.0, 40.0, 48.0, 52.0, 7.0, 4.0, 0.5, false, SNOW, "church roof");
+    k.prop(PropShape::Sphere, v(44.0, 16.6, 53.7), v(3.6, 3.4, 3.6), Vec3::ZERO, [0.30, 0.45, 0.38], SheetMetal, "onion dome");
+    k.prop(PropShape::Cone, v(44.0, 19.0, 53.7), v(1.6, 2.4, 1.6), Vec3::ZERO, [0.30, 0.45, 0.38], SheetMetal, "onion dome");
+    k.rod(v(44.0, 19.8, 53.7), v(44.0, 22.0, 53.7), 0.1, [0.85, 0.70, 0.30], Steel, "cross");
+    k.prop(PropShape::Box, v(44.0, 21.4, 53.7), v(0.8, 0.1, 0.1), Vec3::ZERO, [0.85, 0.70, 0.30], Steel, "cross");
+    k.prop(PropShape::Cylinder, v(44.0, 12.5, 55.45), v(1.4, 1.4, 0.1), v(0.0, PI * 0.5, 0.0), [0.95, 0.92, 0.80], Plaster, "clock");
+    for z in [42.5f32, 46.0, 49.5] {
+        k.glow(PropShape::Box, v(39.96, 3.8, z), v(0.06, 2.2, 0.9), Vec3::ZERO, [1.0, 0.62, 0.30], 2.2, "lit church window");
+    }
+    // village square: frozen fountain (cover), US jeep (American zone 1954, cover), woodpile, lamp posts
+    k.cbx(v(-5.2, 0.0, 58.8), v(-2.8, 0.7, 61.2), Concrete, [0.70, 0.70, 0.72], "set fountain");
+    k.prop(PropShape::Cylinder, v(-4.0, 0.36, 60.0), v(3.4, 0.72, 3.4), Vec3::ZERO, [0.70, 0.70, 0.72], Concrete, "fountain basin");
+    k.prop(PropShape::Cylinder, v(-4.0, 0.74, 60.0), v(3.0, 0.06, 3.0), Vec3::ZERO, [0.82, 0.92, 1.0], Ice, "fountain ice");
+    k.prop(PropShape::Cylinder, v(-4.0, 1.5, 60.0), v(0.35, 1.8, 0.35), Vec3::ZERO, [0.62, 0.62, 0.64], Concrete, "fountain column");
+    k.prop(PropShape::Sphere, v(-4.0, 2.5, 60.0), v(0.7, 0.4, 0.7), Vec3::ZERO, SNOW, Ice, "fountain snow");
+    k.cbx(v(-13.7, 0.0, 51.2), v(-10.3, 1.0, 52.8), SheetMetal, [0.33, 0.36, 0.25], "set jeep");
+    let olive = [0.33, 0.36, 0.25];
+    k.pbx(v(-13.8, 0.45, 51.1), v(-10.2, 1.05, 52.9), olive, SheetMetal, "jeep body");
+    k.pbx(v(-11.4, 1.05, 51.15), v(-11.3, 1.6, 52.85), olive, SheetMetal, "jeep windscreen");
+    k.prop(PropShape::Cylinder, v(-10.6, 1.06, 52.0), v(0.6, 0.02, 0.6), Vec3::ZERO, [0.95, 0.95, 0.92], Plaster, "jeep star");
+    for (wx, wz) in [(-13.0f32, 51.0f32), (-13.0, 53.0), (-10.9, 51.0), (-10.9, 53.0)] {
+        k.prop(PropShape::Cylinder, v(wx, 0.38, wz), v(0.76, 0.3, 0.76), v(0.0, PI * 0.5, 0.0), [0.08, 0.08, 0.08], Rubber, "wheel");
+    }
+    k.prop(PropShape::Sphere, v(-12.0, 1.1, 52.0), v(3.0, 0.25, 1.6), Vec3::ZERO, SNOW, Ice, "snow");
+    for i in 0..5 {
+        k.prop(PropShape::Cylinder, v(-31.0, 0.25 + i as f32 * 0.0, 41.0 + i as f32 * 0.45), v(0.4, 2.0, 0.4), v(0.0, 0.0, PI * 0.5), [0.50, 0.34, 0.20], Wood, "logs");
+    }
+    for (x, z) in [(-18.0f32, 45.0f32), (16.0, 54.0), (-34.0, 20.0)] {
+        k.lamp_post(x, 0.0, z, 3.0, WARM, 3.0);
+    }
+    // ---------------------------------------------------------------- trees
+    // in-bounds pines: props + one thin trunk solid each (cover + no walk-through)
+    for (i, (x, y, z, h)) in [
+        (-60.0f32, 0.0f32, 70.0f32, 9.0f32),
+        (-62.0, 0.0, 10.0, 8.5),
+        (55.0, 0.0, 72.0, 9.5),
+        (58.0, 0.0, 12.0, 8.0),
+        (35.0, 0.0, 30.0, 8.0),
+        (-10.0, 0.0, 30.0, 8.0),
+        (-45.0, p, -15.0, 7.0),
+        (40.0, p, -18.0, 7.0),
+        (-68.0, 0.0, 42.0, 10.0),
+        (-70.0, 0.0, -4.0, 9.0),
+        (68.0, 0.0, -2.0, 10.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let _ = i;
+        k.conifer(x, y, z, h, Some(SNOW));
+        k.cbx(v(x - 0.2, y, z - 0.2), v(x + 0.2, y + h * 0.35, z + 0.2), Wood, [0.35, 0.25, 0.18], "set pine trunk");
+    }
+    // forest on the slopes outside the play area
+    for i in 0..26u32 {
+        let a = i as f32 / 26.0 * std::f32::consts::TAU + jitter(i) * 0.12;
+        let r = 1.0 + jitter(i + 500) * 0.45;
+        let (x, z) = (a.sin() * 95.0 * r, a.cos() * 108.0 * r);
+        let h = 10.0 + jitter(i + 900) * 6.0;
+        k.far_pine(x, 0.0, z, h, Some(SNOW));
+    }
+    // snowfield beyond the ground plane + Alpine backdrop (Tennengebirge / Hochkönig)
+    k.sheet(-700.0, -700.0, 700.0, 700.0, -0.04, SNOW, Ice, "snowfield");
+    for (i, (x, z, r, h)) in [
+        (-210.0f32, -260.0f32, 110.0f32, 150.0f32),
+        (-20.0, -300.0, 130.0, 190.0),
+        (170.0, -260.0, 110.0, 160.0),
+        (280.0, -110.0, 100.0, 140.0),
+        (-290.0, -80.0, 100.0, 130.0),
+        (-260.0, 170.0, 100.0, 110.0),
+        (250.0, 190.0, 100.0, 120.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        k.massif(x, z, r, h, i as u32 + 1, [0.14, 0.20, 0.22], [0.78, 0.82, 0.92]);
+    }
 }

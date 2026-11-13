@@ -1,0 +1,21 @@
+{
+ "duration": 40,
+ "god": true,
+ "shot_every": 100,
+ "shots_at": [
+  3.0,
+  20.0,
+  38.0
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "stand at spawn; bots idle/patrol on their posts (CO_AI_PASSIVE=1, --mission N)"
+  },
+  {
+   "t": 2.5,
+   "aim_at": "nearest_bot_chest",
+   "label": "frame the nearest bot"
+  }
+ ]
+}
