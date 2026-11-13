@@ -951,6 +951,311 @@ impl Kit {
     }
 }
 
+// ------------------------------------------------------------ painted lettering + period vehicles (SETS-A2, wave 3)
+// DECORATION only (PropDef). Orientation (same as kit_c): a sign with yaw `t` faces n = (sin t, 0, cos t) and reads
+// along r = (cos t, 0, -sin t); yaw 0 faces +Z (towards the start zone of a level).
+
+type Seg = (f32, f32, f32, f32);
+
+/// Stroke font for painted signs (unit cell, x right, y up). Latin capitals, digits and a few marks.
+fn sign_glyph(c: char) -> &'static [Seg] {
+    match c {
+        'A' => &[(0.0, 0.0, 0.5, 1.0), (0.5, 1.0, 1.0, 0.0), (0.22, 0.38, 0.78, 0.38)],
+        'B' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 0.8, 1.0), (0.8, 1.0, 0.8, 0.5), (0.0, 0.5, 1.0, 0.5), (1.0, 0.5, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0)],
+        'C' => &[(1.0, 1.0, 0.0, 1.0), (0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0)],
+        'D' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 0.7, 1.0), (0.7, 1.0, 1.0, 0.7), (1.0, 0.7, 1.0, 0.3), (1.0, 0.3, 0.7, 0.0), (0.7, 0.0, 0.0, 0.0)],
+        'E' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (0.0, 0.5, 0.8, 0.5), (0.0, 0.0, 1.0, 0.0)],
+        'F' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (0.0, 0.5, 0.8, 0.5)],
+        'G' => &[(1.0, 1.0, 0.0, 1.0), (0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (1.0, 0.0, 1.0, 0.45), (1.0, 0.45, 0.5, 0.45)],
+        'H' => &[(0.0, 0.0, 0.0, 1.0), (1.0, 0.0, 1.0, 1.0), (0.0, 0.5, 1.0, 0.5)],
+        'I' => &[(0.5, 0.0, 0.5, 1.0)],
+        'J' => &[(1.0, 1.0, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.3)],
+        'K' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 0.45, 1.0, 1.0), (0.3, 0.6, 1.0, 0.0)],
+        'L' => &[(0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0)],
+        'M' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 0.5, 0.4), (0.5, 0.4, 1.0, 1.0), (1.0, 1.0, 1.0, 0.0)],
+        'N' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 0.0), (1.0, 0.0, 1.0, 1.0)],
+        'O' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0)],
+        'P' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.5), (1.0, 0.5, 0.0, 0.5)],
+        'Q' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0), (0.6, 0.3, 1.05, -0.12)],
+        'R' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.5), (1.0, 0.5, 0.0, 0.5), (0.4, 0.5, 1.0, 0.0)],
+        'S' => &[(1.0, 1.0, 0.0, 1.0), (0.0, 1.0, 0.0, 0.5), (0.0, 0.5, 1.0, 0.5), (1.0, 0.5, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0)],
+        'T' => &[(0.0, 1.0, 1.0, 1.0), (0.5, 1.0, 0.5, 0.0)],
+        'U' => &[(0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (1.0, 0.0, 1.0, 1.0)],
+        'V' => &[(0.0, 1.0, 0.5, 0.0), (0.5, 0.0, 1.0, 1.0)],
+        'W' => &[(0.0, 1.0, 0.25, 0.0), (0.25, 0.0, 0.5, 0.6), (0.5, 0.6, 0.75, 0.0), (0.75, 0.0, 1.0, 1.0)],
+        'X' => &[(0.0, 0.0, 1.0, 1.0), (0.0, 1.0, 1.0, 0.0)],
+        'Y' => &[(0.0, 1.0, 0.5, 0.5), (1.0, 1.0, 0.5, 0.5), (0.5, 0.5, 0.5, 0.0)],
+        'Z' => &[(0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0)],
+        '0' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0), (0.2, 0.2, 0.8, 0.8)],
+        '1' => &[(0.55, 0.0, 0.55, 1.0), (0.55, 1.0, 0.2, 0.75)],
+        '2' => &[(0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.5), (1.0, 0.5, 0.0, 0.5), (0.0, 0.5, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0)],
+        '3' => &[(0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0), (0.2, 0.5, 1.0, 0.5)],
+        '4' => &[(0.0, 1.0, 0.0, 0.45), (0.0, 0.45, 1.0, 0.45), (0.75, 1.0, 0.75, 0.0)],
+        '5' => &[(1.0, 1.0, 0.0, 1.0), (0.0, 1.0, 0.0, 0.55), (0.0, 0.55, 1.0, 0.55), (1.0, 0.55, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0)],
+        '6' => &[(1.0, 1.0, 0.0, 1.0), (0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (1.0, 0.0, 1.0, 0.5), (1.0, 0.5, 0.0, 0.5)],
+        '7' => &[(0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 0.4, 0.0)],
+        '8' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0), (0.0, 0.5, 1.0, 0.5)],
+        '9' => &[(1.0, 0.5, 0.0, 0.5), (0.0, 0.5, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0)],
+        '-' => &[(0.15, 0.5, 0.85, 0.5)],
+        '+' => &[(0.1, 0.5, 0.9, 0.5), (0.5, 0.15, 0.5, 0.85)],
+        '!' => &[(0.5, 1.0, 0.5, 0.3), (0.5, 0.06, 0.5, 0.0)],
+        '.' => &[(0.5, 0.0, 0.5, 0.06)],
+        ',' => &[(0.55, 0.08, 0.4, -0.15)],
+        ':' => &[(0.5, 0.15, 0.5, 0.2), (0.5, 0.7, 0.5, 0.75)],
+        '\'' => &[(0.5, 1.0, 0.45, 0.72)],
+        '/' => &[(0.0, 0.0, 1.0, 1.0)],
+        '<' => &[(0.0, 0.5, 1.0, 0.5), (0.0, 0.5, 0.42, 0.88), (0.0, 0.5, 0.42, 0.12)],
+        '>' => &[(0.0, 0.5, 1.0, 0.5), (1.0, 0.5, 0.58, 0.88), (1.0, 0.5, 0.58, 0.12)],
+        _ => &[],
+    }
+}
+
+/// Accented capitals print as their base letter (+ umlaut dots / acute stroke).
+fn sign_fold(c: char) -> (char, u8) {
+    match c {
+        'Ä' => ('A', 1),
+        'Ö' => ('O', 1),
+        'Ü' => ('U', 1),
+        'É' => ('E', 2),
+        'È' | 'Ê' => ('E', 0),
+        'À' | 'Â' => ('A', 0),
+        'Ô' => ('O', 0),
+        'Ç' => ('C', 0),
+        _ => (c, 0),
+    }
+}
+
+/// Advance width of a glyph in units of the glyph height.
+fn sign_glyph_w(c: char) -> f32 {
+    match c {
+        ' ' => 0.45,
+        'I' | '1' | '!' | '.' | ',' | ':' | '\'' => 0.3,
+        'M' | 'W' => 0.8,
+        _ => 0.62,
+    }
+}
+
+/// Width and height (metres) of a painted text block (`\n` = new line), glyph height `h`.
+pub fn text_extent(text: &str, h: f32) -> (f32, f32) {
+    let gap = h * 0.24;
+    let mut w: f32 = 0.0;
+    let mut lines = 0;
+    for line in text.split('\n') {
+        let chars: Vec<char> = line.to_uppercase().chars().map(|c| sign_fold(c).0).collect();
+        let lw = chars.iter().map(|&c| sign_glyph_w(c) * h).sum::<f32>() + (chars.len() as f32 - 1.0).max(0.0) * gap;
+        w = w.max(lw);
+        lines += 1;
+    }
+    (w, h + (lines as f32 - 1.0).max(0.0) * h * 1.5)
+}
+
+/// Prefix the tag of every prop added since index `from` (e.g. `landmark` / `cablecar` for CAMERA3's intro search).
+pub fn retag(k: &mut Kit, from: usize, prefix: &str) {
+    for p in k.l.props.iter_mut().skip(from) {
+        p.tag = format!("{prefix} {}", p.tag);
+    }
+}
+
+impl Kit {
+    /// One flat stroke from `a` to `b` in the vertical plane of yaw `yaw` (thickness `th`, depth `depth`).
+    #[allow(clippy::too_many_arguments)]
+    fn sign_stroke(&mut self, a: Vec3, b: Vec3, yaw: f32, th: f32, depth: f32, col: [f32; 3], glow: f32, tag: &str) -> usize {
+        let r = v(yaw.cos(), 0.0, -yaw.sin());
+        let d = b - a;
+        let (dx, dy) = (d.dot(r), d.y);
+        let len = (dx * dx + dy * dy).sqrt();
+        let rot = v(yaw, 0.0, dy.atan2(dx));
+        let size = v(len + th, th, depth);
+        if glow > 0.0 {
+            self.glow(PropShape::Box, (a + b) * 0.5, size, rot, col, glow, tag)
+        } else {
+            self.prop(PropShape::Box, (a + b) * 0.5, size, rot, col, MaterialId::SheetMetal, tag)
+        }
+    }
+
+    /// Painted (or, with `glow` > 0, lit) capitals centred on `c`, facing yaw `yaw`, glyph height `h`, bold strokes
+    /// (0.15 h). `\n` starts a new centred line. Returns the block size (width, height). Props tagged `tag`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn letters(&mut self, text: &str, c: Vec3, yaw: f32, h: f32, col: [f32; 3], glow: f32, tag: &str) -> (f32, f32) {
+        let (n, r) = (v(yaw.sin(), 0.0, yaw.cos()), v(yaw.cos(), 0.0, -yaw.sin()));
+        let (bw, bh) = text_extent(text, h);
+        let full = format!("{tag} sign:{}", text.replace('\n', " "));
+        let tag = full.as_str();
+        let th = (h * 0.15).max(0.03);
+        let gap = h * 0.24;
+        for (li, line) in text.split('\n').enumerate() {
+            let chars: Vec<(char, u8)> = line.to_uppercase().chars().map(sign_fold).collect();
+            let lw = chars.iter().map(|&(c, _)| sign_glyph_w(c) * h).sum::<f32>() + (chars.len() as f32 - 1.0).max(0.0) * gap;
+            let base_y = c.y + bh * 0.5 - h - li as f32 * h * 1.5;
+            let mut cur = -lw * 0.5;
+            for &(ch, mark) in &chars {
+                let gw = sign_glyph_w(ch) * h;
+                // strokes are inset by half a stroke so the block edge = the ink edge
+                let (iw, ih) = ((gw - th).max(th), h - th);
+                let o = c + n * 0.05 + r * (cur + th * 0.5);
+                let at = |x: f32, y: f32| o + r * (x * iw) + Vec3::Y * (base_y - c.y + th * 0.5 + y * ih);
+                for &(x0, y0, x1, y1) in sign_glyph(ch) {
+                    self.sign_stroke(at(x0, y0), at(x1, y1), yaw, th, 0.04, col, glow, tag);
+                }
+                match mark {
+                    1 => {
+                        for x in [0.25f32, 0.75] {
+                            self.sign_stroke(at(x, 1.18), at(x, 1.22), yaw, th, 0.04, col, glow, tag);
+                        }
+                    }
+                    2 => {
+                        self.sign_stroke(at(0.4, 1.15), at(0.7, 1.32), yaw, th * 0.8, 0.04, col, glow, tag);
+                    }
+                    _ => {}
+                }
+                cur += gw + gap;
+            }
+        }
+        (bw, bh)
+    }
+
+    /// A painted sign board: `board` panel (+ optional `frame` border) with `ink` capitals of height `h`, centred on
+    /// `c`, facing yaw `yaw`. Margin 0.45 h. Returns the board size (width, height).
+    #[allow(clippy::too_many_arguments)]
+    pub fn sign(&mut self, text: &str, c: Vec3, yaw: f32, h: f32, ink: [f32; 3], board: [f32; 3], frame: Option<[f32; 3]>, tag: &str) -> (f32, f32) {
+        let (tw, th) = text_extent(text, h);
+        let m = h * 0.45;
+        let (w, hh) = (tw + 2.0 * m, th + 2.0 * m);
+        let n = v(yaw.sin(), 0.0, yaw.cos());
+        let full = format!("{tag} sign:{}", text.replace('\n', " "));
+        self.prop(PropShape::Box, c, v(w, hh, 0.06), v(yaw, 0.0, 0.0), board, MaterialId::Wood, &full);
+        if let Some(fc) = frame {
+            let r = v(yaw.cos(), 0.0, -yaw.sin());
+            let t = (h * 0.12).max(0.04);
+            let (a, b) = (w * 0.5 - t * 0.5, hh * 0.5 - t * 0.5);
+            let o = c + n * 0.035;
+            for (p, q) in [(v(-a, -b, 0.0), v(a, -b, 0.0)), (v(a, -b, 0.0), v(a, b, 0.0)), (v(a, b, 0.0), v(-a, b, 0.0)), (v(-a, b, 0.0), v(-a, -b, 0.0))] {
+                self.sign_stroke(o + r * p.x + Vec3::Y * p.y, o + r * q.x + Vec3::Y * q.y, yaw, t, 0.02, fc, 0.0, tag);
+            }
+        }
+        self.letters(text, c, yaw, h, ink, 0.0, tag);
+        (w, hh)
+    }
+
+    /// Motorcycle (BMW R75 / Zuendapp style, 1940s-50s), optional sidecar on the right. Nose to -Z at yaw 0.
+    pub fn motorcycle(&mut self, x: f32, y: f32, z: f32, yaw: f32, col: [f32; 3], sidecar: bool) {
+        let n0 = self.l.props.len();
+        use std::f32::consts::FRAC_PI_2;
+        let (s, c) = yaw.sin_cos();
+        let (f, r) = (v(-s, 0.0, -c), v(c, 0.0, -s));
+        let p = v(x, y, z);
+        let black = [0.07, 0.07, 0.08];
+        let chrome = [0.80, 0.80, 0.82];
+        let wheel = |k: &mut Kit, at: Vec3, d: f32| {
+            k.prop(PropShape::Cylinder, at, v(d, 0.12, d), v(yaw, 0.0, FRAC_PI_2), black, MaterialId::Rubber, "moto wheel");
+            k.prop(PropShape::Cylinder, at, v(d * 0.45, 0.14, d * 0.45), v(yaw, 0.0, FRAC_PI_2), chrome, MaterialId::Steel, "moto hub");
+        };
+        wheel(self, p + f * 0.72 + Vec3::Y * 0.34, 0.68);
+        wheel(self, p - f * 0.68 + Vec3::Y * 0.34, 0.68);
+        // mudguards, tank, saddle, boxer cylinders, fork, bars, headlamp
+        self.prop(PropShape::Box, p + f * 0.72 + Vec3::Y * 0.72, v(0.16, 0.06, 0.62), v(yaw, -0.15, 0.0), col, MaterialId::SheetMetal, "moto mudguard");
+        self.prop(PropShape::Box, p - f * 0.66 + Vec3::Y * 0.74, v(0.18, 0.06, 0.66), v(yaw, 0.2, 0.0), col, MaterialId::SheetMetal, "moto mudguard");
+        self.prop(PropShape::Capsule, p + f * 0.12 + Vec3::Y * 0.86, v(0.32, 0.62, 0.28), v(yaw, FRAC_PI_2, 0.0), col, MaterialId::SheetMetal, "moto tank");
+        self.prop(PropShape::Box, p - f * 0.32 + Vec3::Y * 0.9, v(0.26, 0.1, 0.36), v(yaw, 0.0, 0.0), black, MaterialId::Rubber, "moto saddle");
+        self.prop(PropShape::Cylinder, p + f * 0.1 + Vec3::Y * 0.45, v(0.2, 0.8, 0.2), v(yaw, 0.0, FRAC_PI_2), [0.55, 0.55, 0.57], MaterialId::Steel, "moto engine");
+        self.rod(p + f * 0.72 + Vec3::Y * 0.34, p + f * 0.5 + Vec3::Y * 1.02, 0.06, chrome, MaterialId::Steel, "moto fork");
+        self.rod(p + f * 0.5 + Vec3::Y * 1.05 - r * 0.38, p + f * 0.5 + Vec3::Y * 1.05 + r * 0.38, 0.04, black, MaterialId::Steel, "moto bars");
+        self.prop(PropShape::Sphere, p + f * 0.66 + Vec3::Y * 0.95, v(0.2, 0.2, 0.2), v(yaw, 0.0, 0.0), chrome, MaterialId::Steel, "moto headlamp");
+        if sidecar {
+            let q = p + r * 0.95;
+            self.prop(PropShape::Capsule, q + Vec3::Y * 0.62, v(0.62, 1.7, 0.55), v(yaw, FRAC_PI_2, 0.0), col, MaterialId::SheetMetal, "sidecar");
+            self.prop(PropShape::Box, q - f * 0.1 + Vec3::Y * 0.92, v(0.42, 0.06, 0.5), v(yaw, 0.0, 0.0), black, MaterialId::Rubber, "sidecar seat");
+            wheel(self, q + r * 0.12 - f * 0.2 + Vec3::Y * 0.3, 0.6);
+            self.rod(p + Vec3::Y * 0.45, q + Vec3::Y * 0.45, 0.06, black, MaterialId::Steel, "sidecar frame");
+            self.prop(PropShape::Cylinder, q - f * 0.9 + Vec3::Y * 0.7, v(0.56, 0.12, 0.56), v(yaw, FRAC_PI_2, 0.0), black, MaterialId::Rubber, "sidecar spare");
+        }
+        retag(self, n0, "vehicle");
+    }
+
+    /// Riva Tritone / Aquarama style runabout (varnished mahogany, maple caulking, cream seats, chrome), waterline `y`,
+    /// bow to -Z at yaw 0. `len` ~ 7-8.5 m.
+    pub fn riva(&mut self, x: f32, y: f32, z: f32, yaw: f32, len: f32) {
+        let n0 = self.l.props.len();
+        use std::f32::consts::FRAC_PI_4;
+        let (s, c) = yaw.sin_cos();
+        let (f, r) = (v(-s, 0.0, -c), v(c, 0.0, -s));
+        let p = v(x, y, z);
+        let w = len * 0.3;
+        let hull = [0.52, 0.20, 0.08];
+        let deck = [0.62, 0.28, 0.11];
+        let maple = [0.95, 0.88, 0.68];
+        let chrome = [0.85, 0.86, 0.88];
+        self.prop(PropShape::Box, p + Vec3::Y * 0.3 - f * (len * 0.08), v(w, 0.8, len * 0.78), v(yaw, 0.0, 0.0), hull, MaterialId::Wood, "riva hull");
+        let b = w * 0.7071;
+        self.prop(PropShape::Box, p + Vec3::Y * 0.3 + f * (len * 0.31), v(b, 0.8, b), v(yaw + FRAC_PI_4, 0.0, 0.0), hull, MaterialId::Wood, "riva bow");
+        // rounded transom
+        self.prop(PropShape::Cylinder, p + Vec3::Y * 0.3 - f * (len * 0.47), v(w, 0.8, w * 0.45), v(yaw, 0.0, 0.0), hull, MaterialId::Wood, "riva transom");
+        // varnished deck + the maple caulking lines that make a Riva a Riva
+        self.prop(PropShape::Box, p + Vec3::Y * 0.71 - f * (len * 0.08), v(w * 0.98, 0.02, len * 0.76), v(yaw, 0.0, 0.0), deck, MaterialId::Wood, "riva deck");
+        for i in -2..=2 {
+            let o = r * (i as f32 * w * 0.18);
+            self.prop(PropShape::Box, p + o + Vec3::Y * 0.725 - f * (len * 0.1), v(0.05, 0.02, len * 0.74), v(yaw, 0.0, 0.0), maple, MaterialId::Wood, "riva caulking");
+        }
+        // white boot stripe at the waterline, cockpits (cream leather), windscreen, chrome bow fitting, ensign
+        self.prop(PropShape::Box, p - f * (len * 0.08), v(w + 0.04, 0.12, len * 0.78), v(yaw, 0.0, 0.0), [0.95, 0.95, 0.92], MaterialId::Wood, "riva boot");
+        for (k, d) in [(0.0f32, 0.9f32), (1.0, 0.75)] {
+            let at = p - f * (len * (0.02 + k * 0.22)) + Vec3::Y * 0.82;
+            self.prop(PropShape::Box, at, v(w * 0.8, 0.28, len * 0.13 * d), v(yaw, 0.0, 0.0), [0.93, 0.88, 0.76], MaterialId::Fabric, "riva seats");
+        }
+        self.prop(PropShape::Box, p + f * (len * 0.07) + Vec3::Y * 1.0, v(w * 0.9, 0.36, 0.05), v(yaw, -0.45, 0.0), [0.70, 0.85, 0.95], MaterialId::Glass, "riva windscreen");
+        self.prop(PropShape::Box, p + f * (len * 0.07) + Vec3::Y * 1.18, v(w * 0.92, 0.04, 0.06), v(yaw, -0.45, 0.0), chrome, MaterialId::Steel, "riva chrome");
+        self.prop(PropShape::Box, p + f * (len * 0.4) + Vec3::Y * 0.76, v(0.1, 0.08, len * 0.12), v(yaw, 0.0, 0.0), chrome, MaterialId::Steel, "riva chrome");
+        self.rod(p - f * (len * 0.5) + Vec3::Y * 0.72, p - f * (len * 0.52) + Vec3::Y * 1.5, 0.04, chrome, MaterialId::Steel, "riva staff");
+        self.prop(PropShape::Box, p - f * (len * 0.52) - r * 0.0 + Vec3::Y * 1.38 - f * 0.25, v(0.03, 0.3, 0.45), v(yaw, 0.0, 0.0), [0.85, 0.10, 0.15], MaterialId::Fabric, "riva ensign");
+        retag(self, n0, "vehicle");
+    }
+
+    /// Vespa 150 style scooter (1950s-60s): rounded rear cowl, leg shield, small wheels. Nose to -Z at yaw 0.
+    pub fn vespa(&mut self, x: f32, y: f32, z: f32, yaw: f32, col: [f32; 3]) {
+        let n0 = self.l.props.len();
+        use std::f32::consts::FRAC_PI_2;
+        let (s, c) = yaw.sin_cos();
+        let (f, r) = (v(-s, 0.0, -c), v(c, 0.0, -s));
+        let p = v(x, y, z);
+        let black = [0.07, 0.07, 0.08];
+        for d in [0.62f32, -0.6] {
+            self.prop(PropShape::Cylinder, p + f * d + Vec3::Y * 0.22, v(0.44, 0.1, 0.44), v(yaw, 0.0, FRAC_PI_2), black, MaterialId::Rubber, "vespa wheel");
+        }
+        self.prop(PropShape::Sphere, p - f * 0.45 + Vec3::Y * 0.5, v(0.62, 0.55, 0.95), v(yaw, 0.0, 0.0), col, MaterialId::SheetMetal, "vespa cowl");
+        self.prop(PropShape::Box, p + f * 0.1 + Vec3::Y * 0.3, v(0.42, 0.06, 0.8), v(yaw, 0.0, 0.0), col, MaterialId::SheetMetal, "vespa floor");
+        self.prop(PropShape::Box, p + f * 0.52 + Vec3::Y * 0.62, v(0.48, 0.72, 0.08), v(yaw, -0.2, 0.0), col, MaterialId::SheetMetal, "vespa shield");
+        self.prop(PropShape::Sphere, p + f * 0.62 + Vec3::Y * 0.38, v(0.3, 0.3, 0.45), v(yaw, 0.0, 0.0), col, MaterialId::SheetMetal, "vespa mudguard");
+        self.rod(p + f * 0.55 + Vec3::Y * 0.95, p + f * 0.6 + Vec3::Y * 1.1, 0.07, col, MaterialId::Steel, "vespa column");
+        self.rod(p + f * 0.6 + Vec3::Y * 1.1 - r * 0.32, p + f * 0.6 + Vec3::Y * 1.1 + r * 0.32, 0.04, [0.80, 0.80, 0.82], MaterialId::Steel, "vespa bars");
+        self.prop(PropShape::Sphere, p + f * 0.66 + Vec3::Y * 1.12, v(0.16, 0.16, 0.1), v(yaw, 0.0, 0.0), [0.95, 0.93, 0.85], MaterialId::Glass, "vespa lamp");
+        self.prop(PropShape::Box, p - f * 0.3 + Vec3::Y * 0.85, v(0.26, 0.1, 0.62), v(yaw, 0.0, 0.0), [0.30, 0.20, 0.14], MaterialId::Rubber, "vespa saddle");
+        retag(self, n0, "vehicle");
+    }
+
+    /// Land Rover Series IIA 88 (1958-71): boxy body, bonnet, spare wheel on the bonnet, canvas tilt. Nose to -Z at yaw 0.
+    pub fn land_rover(&mut self, x: f32, y: f32, z: f32, yaw: f32, col: [f32; 3], tilt: [f32; 3]) {
+        let n0 = self.l.props.len();
+        use std::f32::consts::FRAC_PI_2;
+        let (s, c) = yaw.sin_cos();
+        let (f, r) = (v(-s, 0.0, -c), v(c, 0.0, -s));
+        let p = v(x, y, z);
+        let black = [0.07, 0.07, 0.08];
+        self.prop(PropShape::Box, p + Vec3::Y * 0.85 - f * 0.45, v(1.6, 0.75, 2.4), v(yaw, 0.0, 0.0), col, MaterialId::SheetMetal, "landrover body");
+        self.prop(PropShape::Box, p + Vec3::Y * 0.9 + f * 1.15, v(1.3, 0.65, 1.1), v(yaw, 0.0, 0.0), col, MaterialId::SheetMetal, "landrover bonnet");
+        self.prop(PropShape::Box, p + Vec3::Y * 1.55 - f * 0.95, v(1.56, 0.85, 1.6), v(yaw, 0.0, 0.0), tilt, MaterialId::Fabric, "landrover tilt");
+        self.prop(PropShape::Box, p + Vec3::Y * 1.5 + f * 0.25, v(1.5, 0.5, 0.05), v(yaw, -0.12, 0.0), [0.70, 0.85, 0.95], MaterialId::Glass, "landrover windscreen");
+        self.prop(PropShape::Box, p + Vec3::Y * 0.85 + f * 1.71, v(1.0, 0.45, 0.05), v(yaw, 0.0, 0.0), [0.75, 0.75, 0.72], MaterialId::Steel, "landrover grille");
+        self.prop(PropShape::Cylinder, p + Vec3::Y * 1.27 + f * 1.15, v(0.7, 0.2, 0.7), v(yaw, 0.0, 0.0), black, MaterialId::Rubber, "landrover spare");
+        for (df, dr) in [(1.1f32, -0.72f32), (1.1, 0.72), (-1.1, -0.72), (-1.1, 0.72)] {
+            self.prop(PropShape::Cylinder, p + f * df + r * dr + Vec3::Y * 0.38, v(0.76, 0.24, 0.76), v(yaw, 0.0, FRAC_PI_2), black, MaterialId::Rubber, "landrover wheel");
+        }
+        for dr in [-0.42f32, 0.42] {
+            self.prop(PropShape::Sphere, p + f * 1.72 + r * dr + Vec3::Y * 0.95, v(0.18, 0.18, 0.08), v(yaw, 0.0, 0.0), [0.95, 0.93, 0.85], MaterialId::Glass, "landrover lamp");
+        }
+        retag(self, n0, "vehicle");
+    }
+}
+
 #[cfg(test)]
 mod sets_a_tests {
     use super::*;
@@ -1084,5 +1389,48 @@ mod sets_a_probe {
                 println!("inter {} {:?} {:?}..{:?}", i.id, i.kind, a, b);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod sets_a2_tests {
+    /// G8 closure (wave 3, M1-M4): >= 3 distinct legible signs per level (prop tags `sign <name>`), >= 1 period vehicle
+    /// prop group, CAMERA3 tags (`landmark` on M1-M4, `cablecar` on M1), M1 HUD name = dossier fortress, prop budget.
+    /// `cargo test -p co_world sets_a2_g8 -- --nocapture` prints the numbers.
+    #[test]
+    fn sets_a2_g8_closure() {
+        use std::collections::BTreeSet;
+        let vehicles = ["moto ", "sidecar", "riva ", "vespa ", "landrover ", "jeep ", "ds19 ", "car body", "seaplane "];
+        let mut fails = vec![];
+        for id in 1..=4u32 {
+            let l = crate::maps::level(id).unwrap();
+            let signs: BTreeSet<String> = l
+                .props
+                .iter()
+                .filter_map(|p| p.tag.split_whitespace().position(|w| w == "sign").map(|i| p.tag.split_whitespace().skip(i).take(2).collect::<Vec<_>>().join(" ")))
+                .filter(|t| t != "sign" && t != "sign post" && t != "sign snow" && !t.ends_with("banner"))
+                .collect();
+            let veh: BTreeSet<&str> = vehicles.iter().copied().filter(|v| l.props.iter().any(|p| p.tag.contains(v))).collect();
+            let lm = l.props.iter().filter(|p| p.tag.starts_with("landmark")).count();
+            let cc = l.props.iter().filter(|p| p.tag.contains("cablecar")).count();
+            println!("M{id} {}: props {} solids {} | signs {} {:?} | vehicle kinds {:?} | landmark props {lm} cablecar props {cc}", l.name, l.props.len(), l.solids.len(), signs.len(), signs, veh);
+            if signs.len() < 3 {
+                fails.push(format!("M{id}: {} signs", signs.len()));
+            }
+            if veh.is_empty() {
+                fails.push(format!("M{id}: no period vehicle"));
+            }
+            if lm == 0 {
+                fails.push(format!("M{id}: no landmark tag"));
+            }
+            if id == 1 && (cc == 0 || l.name != "Schloss Kraehenfels") {
+                fails.push(format!("M1: cablecar {cc}, name {}", l.name));
+            }
+            // stroke lettering = one Box prop per stroke (shared mesh + material => instanced); wave-2 levels had ~610
+            if l.props.len() > 1100 {
+                fails.push(format!("M{id}: {} props", l.props.len()));
+            }
+        }
+        assert!(fails.is_empty(), "{}", fails.join("\n"));
     }
 }

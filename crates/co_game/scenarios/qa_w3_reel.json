@@ -1,0 +1,18 @@
+{
+  "duration": 21.0,
+  "shot_every": 0,
+  "shots_at": [3.0, 4.2, 5.6, 6.6, 7.4, 8.6, 9.4, 10.6, 11.4, 12.4, 13.2, 14.2, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0],
+  "keys": [
+    {"t": 0.0, "label": "J1 briefing dossier"},
+    {"t": 2.4, "label": "J2 over-the-shoulder, idle at start zone"},
+    {"t": 4.6, "move": [0, 1], "label": "J3 walking (gait, feet, weapon in hands)"},
+    {"t": 6.2, "move": [0, 1], "sprint": true, "label": "J4 sprinting (sprint FOV, loadout)"},
+    {"t": 8.0, "move": [0.3, 1], "sneak": true, "crouch": true, "label": "J5 crouched sneak (stealth meter, radar)"},
+    {"t": 10.0, "move": [0, 0], "crouch": true, "aim": true, "label": "QA crouched aim (ADS, muzzle, reticle vs sleeve)"},
+    {"t": 11.0, "move": [0, 0], "crouch": false, "engage": 45, "label": "J6 aim + return fire at nearest visible bot (reticle, tracers, words)"},
+    {"t": 13.6, "engage": 45, "aim": true, "label": "J7 sustained fire (impacts, camera FX, panels on headshot)"},
+    {"t": 15.4, "look": [1.1, 0.05], "label": "J8 pan across the level (ink, tones, lighting)"},
+    {"t": 17.4, "look": [-0.4, 0.15], "label": "J9 look up toward heights / skyline"},
+    {"t": 19.0, "look": [0, 0], "crouch": true, "label": "QA crouch idle (near-clip void)"}
+  ]
+}

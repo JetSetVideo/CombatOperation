@@ -1,0 +1,108 @@
+{
+ "duration": 8.0,
+ "shot_every": 1000,
+ "shots_at": [
+  2.8,
+  3.9,
+  4.4,
+  5.8,
+  6.3,
+  7.6
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "slot": 1,
+   "god": true,
+   "aim_at": "point:-12.00,1.40,80.00",
+   "label": "briefing"
+  },
+  {
+   "t": 2.0,
+   "slot": 1,
+   "god": true,
+   "aim": true,
+   "aim_at": "point:-12.00,1.40,80.00",
+   "cam": {
+    "pos": [
+     -0.25,
+     1.55,
+     81.05
+    ],
+    "look_at": [
+     -0.3,
+     1.45,
+     80.0
+    ],
+    "fov": 30
+   },
+   "label": "ADS stand, left side head"
+  },
+  {
+   "t": 3.0,
+   "slot": 1,
+   "god": true,
+   "aim": true,
+   "fire": true,
+   "aim_at": "point:-12.00,1.40,80.00",
+   "cam": {
+    "pos": [
+     -0.25,
+     1.55,
+     81.05
+    ],
+    "look_at": [
+     -0.3,
+     1.45,
+     80.0
+    ],
+    "fov": 30
+   },
+   "label": "fire stand, left side head"
+  },
+  {
+   "t": 4.6,
+   "slot": 1,
+   "god": true,
+   "aim": true,
+   "fire": true,
+   "crouch": true,
+   "aim_at": "point:-12.00,1.40,80.00",
+   "cam": {
+    "pos": [
+     -0.25,
+     1.05,
+     81.05
+    ],
+    "look_at": [
+     -0.3,
+     0.95,
+     80.0
+    ],
+    "fov": 34
+   },
+   "label": "fire crouch, left side head"
+  },
+  {
+   "t": 6.4,
+   "slot": 1,
+   "god": true,
+   "aim": true,
+   "aim_at": "point:-12.00,1.40,80.00",
+   "cam": {
+    "pos": [
+     0.9,
+     1.6,
+     80.6
+    ],
+    "look_at": [
+     -0.3,
+     1.45,
+     80.0
+    ],
+    "fov": 30
+   },
+   "label": "ADS stand, rear-left over shoulder"
+  }
+ ]
+}

@@ -90,8 +90,11 @@ mod gpu {
         pub bmax: Vec4,
         /// x actor (0/1), y night actor floor (display), z night rim strength, w lamp-pool bands (0/1)
         pub p2: Vec4,
-        /// rgb night rim / inner-line colour (display linear), a unused
+        /// rgb night rim / inner-line colour (display linear; enemies: the level's enemy rim), a INK3 foliage flag
         pub rim: Vec4,
+        /// RENDER3 (G4): x enemy actor (0/1), y enemy rim strength outside night (0..1),
+        /// z lamp-pool halftone edge dot cell (cm, world-anchored; 0 = off), w unused
+        pub p3: Vec4,
     }
 
     /// RENDER2 grade + flash passes (layout mirrored in grade.wgsl / flash.wgsl).
@@ -114,6 +117,13 @@ mod gpu {
         pub ink: Vec4,
         pub lamps: [Vec4; 8],
         pub lamp_cols: [Vec4; 8],
+        /// RENDER3 (G4): x day colour script on (0/1), y day shadow-band colour strength, z explicit day sky
+        /// (sky_top/sky_hor = zenith/horizon colours, 3 flat bands), w night pool cap (display-linear luma, 0 = off)
+        pub look: Vec4,
+        /// RENDER3 (G4): muzzle spill lights (xyz world pos, w pulse 0..1.5) for the screen-space warm spill
+        pub muzzles: [Vec4; 4],
+        /// rgb muzzle spill colour (display linear), a radius (m)
+        pub muzzle_col: Vec4,
     }
 
     /// Camera-side settings for the ink pass (extracted to the render world).
@@ -132,6 +142,9 @@ mod gpu {
         /// INK2: x spotted-black strength (0 day .. 1 night; RENDER2 may tune per level), y tone (halftone+hatch)
         /// strength, z ink line weight multiplier, w reserved
         pub g: Vec4,
+        /// RENDER3 (G4): rgb enemy rim colour of the level (display linear), a = enemy silhouette alpha marker (0.17;
+        /// player/other silhouettes 0.2) — for INK3's night contour tint. Appended: old shaders ignore it.
+        pub h: Vec4,
     }
 }
 pub use gpu::{CelParams, GradeSettings, InkPostSettings};
@@ -237,8 +250,10 @@ pub fn cel_tone(t: f32, bands: u32) -> f32 {
     if bands >= 4 {
         // night lamp pools: flat concentric rings on a geometric ladder 1.35 x 1.8^k, k = 0..6 (RENDER2, F1)
         let mut hot = tone;
+        // G4 (RENDER3): 3 flat rings only (1.35 / 2.43 / 4.37) — the pool core is capped well below paper
+        // white (the grade pass soft-caps the display luma at NightScript.pool_cap)
         let mut e = 1.35f32;
-        for _ in 0..7 {
+        for _ in 0..POOL_RINGS {
             if t >= e {
                 hot = e;
             }
@@ -247,6 +262,33 @@ pub fn cel_tone(t: f32, bands: u32) -> f32 {
         hot
     } else {
         tone
+    }
+}
+
+/// Number of flat hot rings of a night lamp pool (mirror: cel.wgsl `cel_tone`).
+pub const POOL_RINGS: u32 = 3;
+/// Lamp-pool halftone edge band: dots of the 2nd ring's colour grow from 0 % at the 1st ring (t = 1.35) to
+/// 100 % at the 2nd ring (t = 2.43) on top of the 1st ring's flat colour — a printed falloff instead of a soft gradient (mirror: cel.wgsl `pool_cov`).
+pub fn pool_dot_coverage(t: f32) -> f32 {
+    let (a, b) = (1.35f32, 1.35 * 1.8);
+    if t <= a {
+        0.0
+    } else {
+        ((t / a).log2() / (b / a).log2()).clamp(0.0, 1.0)
+    }
+}
+
+/// Display-referred soft cap (mirror: grade.wgsl `soft_cap`): luminance above 75 % of `cap` is compressed
+/// exponentially so it never exceeds `cap` (lamp pools / moonlit snow stay below paper white, hue kept).
+pub fn soft_cap(l: f32, cap: f32) -> f32 {
+    if cap <= 0.0 {
+        return l;
+    }
+    let k0 = 0.75 * cap;
+    if l <= k0 {
+        l
+    } else {
+        k0 + (cap - k0) * (1.0 - (-(l - k0) / (cap - k0)).exp())
     }
 }
 
@@ -369,18 +411,21 @@ fn spawn_fog_volume(mut commands: Commands, look: Res<RenderLook>, solids: Res<W
     ));
 }
 
-fn setup_camera(mut commands: Commands, look: Res<RenderLook>, cams: Query<Entity, Added<MainCamera>>) {
+fn setup_camera(mut commands: Commands, look: Res<RenderLook>, cams: Query<Entity, Added<MainCamera>>, mut tel: ResMut<Telemetry>) {
     for e in &cams {
         let mut ec = commands.entity(e);
         ec.insert((Msaa::Off, InkPostSettings::default(), GradeSettings::default(), Exposure { ev100: BASE_EV100 }));
         // F14: anti-aliasing AFTER the ink pass (graph: ink -> flash -> FXAA/SMAA). CO_RENDER_AA=fxaa|smaa|off.
         match std::env::var("CO_RENDER_AA").unwrap_or_default().as_str() {
-            "off" | "0" => {}
+            "off" | "0" => tel.set("render.aa", 0.0),
             "smaa" => {
                 ec.insert(Smaa::default());
+                tel.set("render.aa", 2.0);
             }
             _ => {
-                ec.insert(Fxaa { enabled: true, edge_threshold: Sensitivity::High, edge_threshold_min: Sensitivity::High });
+                // G4 (J15 stair-steps): Ultra thresholds — FXAA also treats the ink lines' lower-contrast edges
+                ec.insert(Fxaa { enabled: true, edge_threshold: Sensitivity::Ultra, edge_threshold_min: Sensitivity::Ultra });
+                tel.set("render.aa", 1.0);
             }
         }
         // CO_RENDER_PREPASS=0 (perf A/B only): no prepass -> the ink node skips itself.
@@ -423,20 +468,33 @@ fn mark_volumetric_lights(
 
 /// Actor meshes: descendants (<= 5 levels) of an `Actor`, plus the GEAR weapon/strap meshes
 /// (separate roots named "GearItem" / "GearStrap"; matched by name, plugins never import each other).
-fn is_actor_mesh(mut e: Entity, parents: &Query<&ChildOf>, actors: &Query<(), With<Actor>>, names: &Query<&Name>) -> bool {
+/// Returns the root found (the Actor entity, or the gear root).
+fn actor_root(mut e: Entity, parents: &Query<&ChildOf>, actors: &Query<(), With<Actor>>, names: &Query<&Name>) -> Option<Entity> {
     for _ in 0..5 {
         if actors.get(e).is_ok() {
-            return true;
+            return Some(e);
         }
         if names.get(e).is_ok_and(|n| matches!(n.as_str(), "GearItem" | "GearStrap")) {
-            return true;
+            return Some(e);
         }
         match parents.get(e) {
             Ok(p) => e = p.parent(),
-            Err(_) => return false,
+            Err(_) => return None,
         }
     }
-    false
+    None
+}
+
+/// INK3: foliage meshes (props/solids named by their kit tag) -> cel alpha + 2 for the ink pass's leaf contours.
+fn is_foliage_mesh(e: Entity, names: &Query<&Name>) -> bool {
+    let Ok(n) = names.get(e) else { return false };
+    let n = n.as_str();
+    if n.contains("trunk") || n.contains("snow") || n.contains("hedgehog") || n.starts_with("Steel") {
+        return false;
+    }
+    ["frond", "crown", "cypress", "bush", "undergrowth", "vine", "foliage", "hedge", "leaf", "fern", "shrub"]
+        .iter()
+        .any(|w| n.contains(w))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -451,6 +509,7 @@ fn swap_materials(
     added: Query<(Entity, &MeshMaterial3d<StandardMaterial>), Added<MeshMaterial3d<StandardMaterial>>>,
     parents: Query<&ChildOf>,
     actors: Query<(), With<Actor>>,
+    bots: Query<(), With<Bot>>,
     names: Query<&Name>,
     inter: Query<(&InteractiveC, &Mesh3d, &Transform)>,
     meshes: Res<Assets<Mesh>>,
@@ -486,11 +545,15 @@ fn swap_materials(
             continue;
         }
         let water = water_box(e);
-        let actor = is_actor_mesh(e, &parents, &actors, &names);
+        let root = actor_root(e, &parents, &actors, &names);
+        let actor = root.is_some();
+        // G4: enemies (bots) get the level's enemy rim hue, distinct from the player's
+        let enemy = root.is_some_and(|r| bots.get(r).is_ok());
+        let foliage = !actor && water.is_none() && is_foliage_mesh(e, &names);
         let lin = base.base_color.to_linear();
         let heat = heat_for(actor, 0.2126 * lin.red + 0.7152 * lin.green + 0.0722 * lin.blue);
         let kind = if water.is_some() { 1u32 } else { 0 };
-        let key = (h.0.id(), if kind == 1 { 1000 + e.index() } else { 0 }, heat.to_bits());
+        let key = (h.0.id(), if kind == 1 { 1000 + e.index() } else if foliage { 1 } else if enemy { 2 } else { 0 }, heat.to_bits());
         let handle = if let Some(c) = look.cache.get(&key) {
             c.clone()
         } else {
@@ -508,7 +571,8 @@ fn swap_materials(
                 bmin,
                 bmax,
                 p2: Vec4::new(if actor { 1.0 } else { 0.0 }, script.actor_floor, script.rim_strength, if night { 1.0 } else { 0.0 }),
-                rim: script.rim_col.extend(0.0),
+                rim: if enemy { script.enemy_rim } else { script.rim_col }.extend(if foliage { 1.0 } else { 0.0 }),
+                p3: Vec4::new(if enemy { 1.0 } else { 0.0 }, script.enemy_rim_day, if kind == 0 && night { script.pool_dots } else { 0.0 }, 0.0),
             };
             let c = cel_mats.add(CelMaterial { base: base.clone(), extension: CelExt { params } });
             look.cache.insert(key, c.clone());
@@ -593,6 +657,7 @@ fn eye_adaptation(
     mut clock: Local<(u64, f32)>,
     harness: Option<Res<crate::harness::HarnessState>>,
     mut flash_t0: Local<Option<f32>>,
+    script: Res<NightScript>,
 ) {
     let dt = time.delta_secs();
     // Same clock as the harness: starts after 30 boot frames (shader compiles).
@@ -661,7 +726,8 @@ fn eye_adaptation(
     } else {
         fx.eye_adaptation = adapt_step(fx.eye_adaptation, fx.eye_target, dt);
     }
-    exposure.ev100 = ev100_for(fx.eye_adaptation);
+    // G4: per-level exposure bias (M7/M9 rainy dawn/dusk mid-key)
+    exposure.ev100 = ev100_for(fx.eye_adaptation) - script.ev_bias;
     tel.set("render.scene_light", l as f64);
     tel.set("render.eye_target", fx.eye_target as f64);
     tel.set("render.eye_adaptation", fx.eye_adaptation as f64);
@@ -724,6 +790,7 @@ fn update_post_settings(
         f: Vec4::new(to_light.x, to_light.y, to_light.z, sun_share),
         // w: INK2 retina contrast-flattening gate (RENDER2-6): off on scripted night levels
         g: Vec4::new(if look.night { script.spotted_black } else { 0.0 }, 1.0, 1.0, if script.night && script.name != "night" { 0.0 } else { 1.0 }),
+        h: script.enemy_rim.extend(0.17),
     };
 }
 
@@ -785,6 +852,22 @@ pub struct NightScript {
     pub dither: f32,
     /// INK2's deep-band spotted-black strength (`InkPostSettings.g.x`)
     pub spotted_black: f32,
+    /// RENDER3 (G4): enemy rim / inner-line colour — a hue distinct from the player's `rim_col`
+    pub enemy_rim: Vec3,
+    /// enemy rim strength outside night levels (dusk/dawn/shade: a coloured rim on the shadowed side)
+    pub enemy_rim_day: f32,
+    /// exposure bias in EV (+1 = twice as bright) on top of the retina adaptation (M7/M9 mid-key)
+    pub ev_bias: f32,
+    /// day colour script in the grade pass (lift/gain/saturation/highlight tint/shadow-band colour)
+    pub day_grade: bool,
+    /// day: strength of the shadow-band colour (`shadow_tint` used as a MULTIPLY colour on the cel shadow bands)
+    pub shadow_band: f32,
+    /// day: explicit sky (sky_top/sky_hor are absolute colours, 3 flat BD bands) instead of the clear colour
+    pub sky_override: bool,
+    /// night: lamp-pool / highlight cap (8-bit display luma; 0 = off)
+    pub pool_cap: f32,
+    /// night: lamp-pool halftone edge band, world-anchored dot cell in cm (0 = flat rings only)
+    pub pool_dots: f32,
 }
 
 impl Default for NightScript {
@@ -830,9 +913,78 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
         rim_col: Vec3::ONE,
         dither: 1.0,
         spotted_black: 0.0,
+        enemy_rim: srgb3(1.0, 0.42, 0.26),
+        enemy_rim_day: 0.85,
+        ev_bias: 0.0,
+        day_grade: false,
+        shadow_band: 0.0,
+        sky_override: false,
+        pool_cap: 0.0,
+        pool_dots: 0.0,
     };
     if !night {
-        return day;
+        return match mission {
+            // Kingfisher Cay 1963, noon: the cream sand washed the planes together (J12) -> one saturated
+            // violet-blue shadow band on sand/structures, a deep cobalt sky in 3 flat bands, highlights held back.
+            3 => NightScript {
+                name: "M3 cobalt noon",
+                sky_top: srgb3(0.16, 0.38, 0.80),
+                sky_hor: srgb3(0.60, 0.86, 0.92),
+                day_grade: true,
+                sky_override: true,
+                shadow_tint: srgb3(0.60, 0.55, 0.98),
+                shadow_band: 0.6,
+                saturation: 1.1,
+                gain: 0.88,
+                ..day
+            },
+            // La Joliette 1977, 17:40 autumn: low sun under the overcast -> ochre stone + rust, slate-teal
+            // shadows, amber horizon under a slate sky (French Connection grit). Signature: ochre/teal.
+            6 => NightScript {
+                name: "M6 ochre dusk-light",
+                sky_top: srgb3(0.30, 0.40, 0.56),
+                sky_hor: srgb3(0.95, 0.72, 0.46),
+                day_grade: true,
+                sky_override: true,
+                shadow_tint: srgb3(0.48, 0.70, 0.80),
+                shadow_band: 0.5,
+                light_tint: srgb3(1.0, 0.76, 0.46),
+                light_tint_a: 0.45,
+                saturation: 1.35,
+                gain: 1.0,
+                ..day
+            },
+            // Costa Sombra 1985, rainy dawn: +1 EV, teal-grey lifted aplats, pink-amber dawn highlights.
+            7 => NightScript {
+                name: "M7 rain dawn",
+                day_grade: true,
+                ev_bias: 2.5,
+                pool_cap: 215.0,
+                floor: 0.05,
+                gain: 1.15,
+                shadow_tint: srgb3(0.50, 0.66, 0.68),
+                shadow_band: 0.15,
+                light_tint: srgb3(1.0, 0.80, 0.66),
+                light_tint_a: 0.25,
+                ..day
+            },
+            // Golden Harbour 1997, rainy dusk: +1 EV, aplats tinted deep blue-teal (a coloured BD night, J12).
+            9 => NightScript {
+                name: "M9 neon rain dusk",
+                day_grade: true,
+                ev_bias: 2.6,
+                pool_cap: 215.0,
+                floor: 0.055,
+                gain: 1.15,
+                shadow_tint: srgb3(0.30, 0.52, 0.78),
+                shadow_band: 0.3,
+                light_tint: srgb3(1.0, 0.74, 0.55),
+                light_tint_a: 0.2,
+                saturation: 1.05,
+                ..day
+            },
+            _ => day,
+        };
     }
     let generic = NightScript {
         name: "night",
@@ -860,10 +1012,14 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
         halo: 0.9,
         halo_radius: 2.2,
         scotopic: 0.4,
-        actor_floor: 0.006,
+        actor_floor: 0.012,
         rim_strength: 1.0,
         rim_col: srgb3(0.80, 0.90, 1.0),
         spotted_black: 1.0,
+        // G4: lifted silhouette interior (two-tone costume mass, actor_floor 0.006 -> 0.012) + lamp pools
+        // capped below paper white
+        pool_cap: 200.0,
+        pool_dots: 6.0,
         ..day
     };
     match mission {
@@ -882,6 +1038,7 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
             moon_halo: 0.35,
             stars: 0.35,
             snow: 0.9,
+            enemy_rim: srgb3(1.0, 0.50, 0.26),
             ..generic
         },
         // Port Hercule 1968: teal harbour, gold quay lamps, a low yellow moon over the sea.
@@ -905,6 +1062,7 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
             halo_radius: 2.5,
             scotopic: 0.25,
             rim_col: srgb3(0.65, 1.0, 0.95),
+            enemy_rim: srgb3(1.0, 0.40, 0.32),
             ..generic
         },
         // East Berlin 1972: sodium fog. Orange lamps in thick ochre fog, violet shadows, hazy moon.
@@ -934,14 +1092,17 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
             halo_radius: 3.0,
             scotopic: 0.1,
             rim_col: srgb3(1.0, 0.78, 0.45),
+            // the cool counter-hue of the sodium album (J12): enemies carry a signal-green rim
+            enemy_rim: srgb3(0.40, 1.0, 0.78),
             ..generic
         },
-        // Halcyon Tower 1988: neon/office. Violet sky with a magenta city glow, cyan light.
+        // Halcyon Tower 1988: deep INDIGO night (not violet, J12/G4) with a warm city glow on the horizon,
+        // warm office practicals (amber light tint), cyan player rim.
         8 => NightScript {
-            name: "M8 neon office",
-            sky_top: srgb3(0.13, 0.06, 0.24),
-            sky_hor: srgb3(0.46, 0.16, 0.48),
-            fog: srgb3(0.20, 0.09, 0.28),
+            name: "M8 indigo office",
+            sky_top: srgb3(0.05, 0.06, 0.21),
+            sky_hor: srgb3(0.24, 0.24, 0.50),
+            fog: srgb3(0.10, 0.12, 0.28),
             fog_density: 0.008,
             fog_falloff: 0.12,
             fog_max: 0.4,
@@ -953,12 +1114,13 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
             // the plaza is lit by the city glow: a high violet floor so figures cut out against it
             floor: 0.13,
             black_thr: 0.012,
-            saturation: 1.15,
+            saturation: 0.8,
             gain: 1.3,
-            shadow_tint: srgb3(0.32, 0.16, 0.60),
+            shadow_tint: srgb3(0.20, 0.25, 0.62),
             shadow_tint_a: 0.45,
-            light_tint: srgb3(0.55, 0.95, 1.0),
-            light_tint_a: 0.35,
+            // warm practicals: lit office windows / lamps / fluorescents lean amber (Die Hard, not Miami Vice)
+            light_tint: srgb3(1.0, 0.72, 0.40),
+            light_tint_a: 0.7,
             halo: 1.0,
             halo_radius: 2.0,
             scotopic: 0.15,
@@ -986,12 +1148,43 @@ pub fn muzzle_pulse(age: f32) -> f32 {
     muzzle_pulse_len(age, MUZZLE_PULSE_S)
 }
 
+/// Pulse with a floor: the first two rendered frames after a shot are always lit (1.0, 0.6), so a shot is
+/// never skipped at low frame rates (a 70 ms pulse fits inside one 150 ms swarm frame). Unit tested.
+pub fn muzzle_pulse_frames(age: f32, len: f32, frames_lit: u8) -> f32 {
+    let floor = match frames_lit {
+        0 => 1.0,
+        1 => 0.6,
+        _ => 0.0,
+    };
+    if age < 0.0 {
+        return 0.0;
+    }
+    muzzle_pulse_len(age, len).max(floor)
+}
+
 fn muzzle_pulse_len(age: f32, len: f32) -> f32 {
     if !(0.0..len).contains(&age) {
         return 0.0;
     }
     let k = 1.0 - age / len;
     k * k
+}
+
+/// HSV hue (deg) of a linear colour (telemetry + tests).
+pub fn hue_deg(c: Vec3) -> f32 {
+    let (mx, mn) = (c.max_element(), c.min_element());
+    let d = mx - mn;
+    if d < 1e-6 {
+        return 0.0;
+    }
+    let h = if mx == c.x {
+        ((c.y - c.z) / d).rem_euclid(6.0)
+    } else if mx == c.y {
+        (c.z - c.x) / d + 2.0
+    } else {
+        (c.x - c.y) / d + 4.0
+    };
+    h * 60.0
 }
 
 /// Indices of the `cap` lamps nearest to `eye` (stable for ties).
@@ -1027,6 +1220,11 @@ fn pick_night_script(mut script: ResMut<NightScript>, look: Res<RenderLook>, lev
     tel.set("render.script_mission", level.mission_id as f64);
     tel.set("render.script_night", if script.night { 1.0 } else { 0.0 });
     tel.set("render.rain", script.rain as f64);
+    // G4 closure (VERIFY): player vs enemy rim hue (deg) of this level's script, exposure bias
+    tel.set("render.rim_hue_player", hue_deg(script.rim_col) as f64);
+    tel.set("render.rim_hue_enemy", hue_deg(script.enemy_rim) as f64);
+    tel.set("render.ev_bias", script.ev_bias as f64);
+    tel.set("render.day_grade", if script.day_grade { 1.0 } else { 0.0 });
     info!("render2 colour script: {} (mission {})", script.name, level.mission_id);
 }
 
@@ -1035,8 +1233,8 @@ pub struct MuzzleLight;
 
 #[derive(Resource, Default)]
 pub struct MuzzleLights {
-    /// (light entity, age s, shooter entity, peak lumens)
-    slots: Vec<(Entity, f32, Option<Entity>, f32)>,
+    /// (light entity, age s, shooter entity, peak lumens, frames lit)
+    slots: Vec<(Entity, f32, Option<Entity>, f32, u8)>,
     next: usize,
     pub fired: u32,
 }
@@ -1051,7 +1249,7 @@ fn spawn_muzzle_lights(mut commands: Commands, mut pool: ResMut<MuzzleLights>) {
                 Name::new(format!("RenderMuzzleLight{i}")),
             ))
             .id();
-        pool.slots.push((e, 99.0, None, 0.0));
+        pool.slots.push((e, 99.0, None, 0.0, 9));
     }
 }
 
@@ -1119,10 +1317,11 @@ fn muzzle_lights(
             let who = shooters.iter().find(|(_, a, _)| a.id == *shooter);
             let ent = who.map(|w| w.0);
             let at = who.and_then(|w| w.2).map(|g| g.muzzle_world).filter(|m| *m != Vec3::ZERO).unwrap_or(*origin);
-            let peak = if *suppressed { 0.25 } else { 1.0 } * if look.night { 260_000.0 } else { 120_000.0 };
+            // G4: night peak 260k -> 140k lm (V2 M1_J7: one SMG burst lit 46 % of the frame to clip)
+            let peak = if *suppressed { 0.25 } else { 1.0 } * if look.night { 140_000.0 } else { 120_000.0 };
             let i = pool.next % pool.slots.len();
             pool.next = pool.next.wrapping_add(1);
-            pool.slots[i] = (pool.slots[i].0, 0.0, ent, peak);
+            pool.slots[i] = (pool.slots[i].0, 0.0, ent, peak, 0);
             pool.fired += 1;
             if let Ok((_, mut tf)) = lights.get_mut(pool.slots[i].0) {
                 tf.translation = at;
@@ -1132,8 +1331,10 @@ fn muzzle_lights(
     let mut lit = 0;
     for slot in pool.slots.iter_mut() {
         let Ok((mut pl, mut tf)) = lights.get_mut(slot.0) else { continue };
-        let k = muzzle_pulse_len(slot.1, len);
+        // G4 "muzzle light on every shot": at least 2 rendered frames per shot whatever the frame time
+        let k = muzzle_pulse_frames(slot.1, len, slot.4);
         if k > 0.0 {
+            slot.4 = slot.4.saturating_add(1);
             if let Some(m) = slot.2.and_then(|s| grips.get(s).ok()).map(|g| g.muzzle_world).filter(|m| *m != Vec3::ZERO) {
                 tf.translation = m;
             }
@@ -1142,7 +1343,7 @@ fn muzzle_lights(
             tel.set("render.muzzle_light_y", tf.translation.y as f64);
             tel.set("render.muzzle_light_z", tf.translation.z as f64);
             tel.set("render.muzzle_light_lm", pl.intensity as f64);
-            pl.range = 9.0;
+            pl.range = if look.night { 7.0 } else { 9.0 };
             lit += 1;
         } else if pl.intensity != 0.0 {
             // idle: zero intensity + tiny range far below the map (Visibility toggling on a light was
@@ -1167,10 +1368,17 @@ fn update_grade_settings(
     dirs: Query<&GlobalTransform, With<DirectionalLight>>,
     points: Query<(&GlobalTransform, &PointLight, &InheritedVisibility), Without<MuzzleLight>>,
     spots: Query<(&GlobalTransform, &SpotLight, &InheritedVisibility)>,
+    muzzles: Query<(&GlobalTransform, &PointLight), With<MuzzleLight>>,
     mut cam: Query<(&GlobalTransform, &mut GradeSettings), With<MainCamera>>,
     mut tel: ResMut<Telemetry>,
+    mut band_debug: Local<bool>,
+    mut band_init: Local<bool>,
 ) {
     let t0 = std::time::Instant::now();
+    if !*band_init {
+        *band_init = true;
+        *band_debug = env_flag("CO_RENDER_BAND_DEBUG") == Some(true);
+    }
     let Ok((ctf, mut gs)) = cam.single_mut() else { return };
     let s = &*script;
     let eye = ctf.translation();
@@ -1206,6 +1414,16 @@ fn update_grade_settings(
         lamp_cols[k] = cn.extend(strength);
     }
     let fog_on = s.fog_density > 0.0 && !(fx.thermal || fx.night_vision);
+    // G4: screen-space warm muzzle spill (works in daylight too, where a point light vanishes in the lit band)
+    let mut mz = [Vec4::ZERO; 4];
+    let mut n_mz = 0;
+    for (tf, pl) in &muzzles {
+        if n_mz < 4 && pl.intensity > 0.0 {
+            mz[n_mz] = tf.translation().extend((pl.intensity / 120_000.0).min(1.5));
+            n_mz += 1;
+        }
+    }
+    let vision = fx.thermal || fx.night_vision;
     *gs = GradeSettings {
         sky_top: s.sky_top.extend(if s.night { 1.0 } else { 0.0 }),
         sky_hor: s.sky_hor.extend(s.dither),
@@ -1226,7 +1444,18 @@ fn update_grade_settings(
         ink: lin4(palette.ink),
         lamps,
         lamp_cols,
+        look: Vec4::new(
+            if s.day_grade && !vision { 1.0 } else { 0.0 },
+            // CO_RENDER_BAND_DEBUG=1: the grade pass paints the cel band (alpha) as grey (-1 marker)
+            if *band_debug { -1.0 } else { s.shadow_band },
+            if s.sky_override && !vision { 1.0 } else { 0.0 },
+            if s.pool_cap > 0.0 && !vision { srgb3(s.pool_cap / 255.0, 0.0, 0.0).x } else { 0.0 },
+        ),
+        // night: the muzzle point light already prints hot rings (cel band 4); the screen-space spill is for day
+        muzzles: if vision || s.night { [Vec4::ZERO; 4] } else { mz },
+        muzzle_col: srgb3(1.0, 0.70, 0.36).extend(3.5),
     };
+    tel.set("render.muzzle_spill", n_mz as f64);
     tel.set("render.halo_lamps", if s.night { pick.len() as f64 } else { 0.0 });
     tel.set("render2_grade_us", t0.elapsed().as_secs_f64() * 1e6);
 }
@@ -1533,21 +1762,94 @@ mod tests {
         assert_eq!(cel_tone(band_input(1.0, 0.65), 3), 1.0);
         // night, ambient share 0.45 -> ambient-only surface is in the SHADOW band (hatching / spotted blacks)
         assert_eq!(cel_tone(band_input(0.45, 0.45), 3), cel_tone(0.2, 3));
-        // lamp pool punch kept: t = 30 on top of a night key stays far in the hot rings
-        assert!(cel_tone(band_input(30.0, 0.45), 4) > 20.0);
+        // lamp pool punch kept: t = 30 on top of a night key lands in the (capped) hot core
+        assert!(cel_tone(band_input(30.0, 0.45), 4) > 4.0);
     }
 
     #[test]
     fn lamp_pools_are_flat_concentric_rings() {
-        // a lamp pool sweep (t from 0 to 60) gives exactly 7 extra FLAT levels above "lit"
+        // a lamp pool sweep (t from 0 to 60) gives exactly 3 extra FLAT levels above "lit" (G4: capped core)
         let mut tones: Vec<u32> = (0..6000).map(|i| (cel_tone(i as f32 * 0.01, 4) * 1000.0) as u32).collect();
         tones.dedup();
-        assert_eq!(tones.len(), 11, "{tones:?}");
+        assert_eq!(tones.len(), 4 + POOL_RINGS as usize, "{tones:?}");
         assert!(tones.windows(2).all(|w| w[1] > w[0]));
         assert_eq!(cel_tone(1.5, 4), cel_tone(2.4, 4));
         assert_eq!(cel_tone(2.5, 4), cel_tone(4.3, 4));
-        // a strong pool keeps its punch (muzzle light / lamp core): >= 20x the moonlit key
-        assert!(cel_tone(50.0, 4) > 20.0);
+        // the core is capped: a 50x muzzle/lamp hot spot is the same flat core as a 5x one
+        assert_eq!(cel_tone(50.0, 4), cel_tone(5.0, 4));
+        assert!(cel_tone(50.0, 4) > 4.0 && cel_tone(50.0, 4) < 4.5);
+    }
+
+    #[test]
+    fn pool_edge_is_a_halftone_ramp() {
+        assert_eq!(pool_dot_coverage(1.0), 0.0);
+        assert_eq!(pool_dot_coverage(2.43), 1.0);
+        let mut prev = 0.0;
+        for i in 0..=100 {
+            let c = pool_dot_coverage(1.12 + i as f32 * 0.0131);
+            assert!(c >= prev && (0.0..=1.0).contains(&c));
+            prev = c;
+        }
+        // half the dots at the geometric middle of the edge band
+        assert!((pool_dot_coverage((1.35f32 * 2.43).sqrt()) - 0.5).abs() < 0.01);
+        assert_eq!(pool_dot_coverage(1.3), 0.0);
+    }
+
+    #[test]
+    fn soft_cap_never_reaches_paper_white() {
+        let cap = 0.578; // sRGB 200 in linear light
+        for i in 0..200 {
+            let l = i as f32 * 0.05;
+            let c = soft_cap(l, cap);
+            assert!(c <= cap + 1e-6, "{l} -> {c}");
+            if l <= 0.75 * cap {
+                assert_eq!(c, l);
+            }
+        }
+        assert!(soft_cap(1.0, cap) > soft_cap(0.6, cap));
+        assert_eq!(soft_cap(3.0, 0.0), 3.0);
+    }
+
+    #[test]
+    fn muzzle_light_lights_at_least_two_frames() {
+        // at 5 fps (0.2 s frames) a 70 ms pulse would be over before the 2nd frame: the floor keeps it lit
+        assert_eq!(muzzle_pulse_frames(0.0, MUZZLE_PULSE_S, 0), 1.0);
+        assert_eq!(muzzle_pulse_frames(0.2, MUZZLE_PULSE_S, 1), 0.6);
+        assert_eq!(muzzle_pulse_frames(0.4, MUZZLE_PULSE_S, 2), 0.0);
+        // at 60 fps the normal decay rules after the floor
+        assert!(muzzle_pulse_frames(0.033, MUZZLE_PULSE_S, 2) > 0.0);
+    }
+
+    #[test]
+    fn g4_scripts_enemy_rim_exposure_and_signatures() {
+        for m in [1u32, 4, 5, 8] {
+            let s = script_for(m, true);
+            // enemy rim hue differs from the player's rim (hue distance in normalised rgb)
+            let n = |v: Vec3| v / v.max_element().max(1e-4);
+            assert!((n(s.enemy_rim) - n(s.rim_col)).length() > 0.5, "{}: enemy rim too close to the player's", s.name);
+            let dh = (hue_deg(s.enemy_rim) - hue_deg(s.rim_col)).abs();
+            assert!(dh.min(360.0 - dh) >= 60.0, "{}: rim hues {} vs {}", s.name, hue_deg(s.enemy_rim), hue_deg(s.rim_col));
+            assert!(s.pool_cap > 0.0 && s.pool_cap <= 210.0 && s.pool_dots > 0.0, "{}", s.name);
+        }
+        // M8 indigo, not violet: blue dominates red in the sky and the shadow tint; warm light tint
+        let m8 = script_for(8, true);
+        assert!(m8.sky_top.z > m8.sky_top.x * 2.0 && m8.shadow_tint.z > m8.shadow_tint.x * 2.0);
+        assert!(m8.sky_hor.x <= m8.sky_hor.z * 0.5, "{:?}", m8.sky_hor);
+        assert!(m8.light_tint.x > m8.light_tint.z * 1.5);
+        // M7/M9 (rain dawn/dusk) brighter; M3/M6 get a day colour script + explicit sky
+        for m in [7u32, 9] {
+            let s = script_for(m, false);
+            assert!(s.ev_bias >= 0.9 && s.day_grade && s.floor > 0.0, "{}", s.name);
+        }
+        for m in [3u32, 6] {
+            let s = script_for(m, false);
+            assert!(s.day_grade && s.sky_override && s.shadow_band > 0.0, "{}", s.name);
+        }
+        // M6 signature: warm (ochre) highlights over cool (teal) shadows
+        let m6 = script_for(6, false);
+        assert!(m6.light_tint.x > m6.light_tint.z * 2.0 && m6.shadow_tint.z > m6.shadow_tint.x);
+        // the other day levels keep the neutral wave-2 look
+        assert!(!script_for(0, false).day_grade && !script_for(10, false).day_grade);
     }
 
     #[test]

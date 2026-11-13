@@ -11,7 +11,8 @@ use std::f32::consts::PI;
 const WHITE: [f32; 3] = [0.96, 0.96, 0.94];
 const QUAY: [f32; 3] = [0.72, 0.70, 0.66];
 const SODIUM: [f32; 3] = [1.0, 0.75, 0.40];
-const NEON: [f32; 3] = [1.0, 0.30, 0.65];
+/// Casino portico light: warm incandescent (wave 3, J19: pink neon read "1980s synthwave", not 1968 Monaco).
+const NEON: [f32; 3] = [1.0, 0.78, 0.48];
 /// The Calypso Nera is black-hulled.
 const HULL: [f32; 3] = [0.09, 0.09, 0.12];
 const TEAK: [f32; 3] = [0.62, 0.44, 0.27];
@@ -149,7 +150,8 @@ pub fn build() -> Kit {
 fn dress(k: &mut Kit, q: f32, d: f32, sun: f32, houses: &[&House]) {
     use co_core::Vec3;
     let (casino, cafe, office, cabin) = (houses[0], houses[1], houses[2], houses[3]);
-    // ------------------------------------------------------------ the yacht
+    // ------------------------------------------------------------ the yacht (props tagged `landmark`, CAMERA3)
+    let lm0 = k.l.props.len();
     k.sheet(-7.9, -69.9, 9.9, -10.1, d + 0.03, TEAK, Wood, "teak deck");
     // pointed bow + rounded stern (props; railings close the deck)
     k.prop(PropShape::Box, v(1.0, d * 0.5, -70.0), v(12.73, d, 12.73), v(std::f32::consts::FRAC_PI_4, 0.0, 0.0), HULL, SheetMetal, "bow");
@@ -161,6 +163,11 @@ fn dress(k: &mut Kit, q: f32, d: f32, sun: f32, houses: &[&House]) {
         k.pbx(v(x - 0.04, 0.8, -70.0), v(x + 0.04, 1.05, -10.0), [0.70, 0.10, 0.10], SheetMetal, "boot top");
         let mut z = -66.0;
         while z < -12.0 {
+            // the bow name (wave 3) sits at z -61.7..-56.3: no portholes there
+            if (-63.0..-55.0).contains(&z) {
+                z += 3.4;
+                continue;
+            }
             k.glow(PropShape::Cylinder, v(x, 1.9, z), v(0.45, 0.06, 0.45), v(0.0, 0.0, std::f32::consts::FRAC_PI_2), LAMPLIGHT, 2.2, "porthole");
             z += 3.4;
         }
@@ -196,11 +203,21 @@ fn dress(k: &mut Kit, q: f32, d: f32, sun: f32, houses: &[&House]) {
     for x in [-2.5f32, 4.5] {
         k.pbx(v(x - 1.4, d + 0.5, -23.8), v(x + 1.4, d + 0.62, -20.2), [0.97, 0.95, 0.90], Fabric, "cushion");
     }
+    // wave 3 (J19): a squared transom facing the start quay with the gilt name + port of registry, and the name on
+    // both bows (starboard reads from the east-quay route, port from the casino side)
+    k.pbx(v(-4.6, 0.8, -7.4), v(6.6, d - 0.02, -6.5), HULL, SheetMetal, "transom");
+    k.pbx(v(-4.6, d - 0.48, -6.49), v(6.6, d - 0.33, -6.45), GOLD, Steel, "gold stripe");
+    // gold leaf catches the deck lights: a faint glow keeps the name above the night ink/halftone (3x crop read it faint)
+    k.letters("CALYPSO NERA", v(1.0, 2.15, -6.47), 0.0, 0.85, GOLD, 1.3, "sign transom name");
+    k.letters("MONACO", v(1.0, 1.2, -6.47), 0.0, 0.42, GOLD, 1.3, "sign transom port");
+    k.letters("CALYPSO NERA", v(10.06, 1.95, -59.0), std::f32::consts::FRAC_PI_2, 0.5, GOLD, 1.3, "sign bow name");
+    k.letters("CALYPSO NERA", v(-8.06, 1.95, -59.0), -std::f32::consts::FRAC_PI_2, 0.5, GOLD, 1.3, "sign bow name");
+    retag(k, lm0, "landmark");
     // ------------------------------------------------------------ boats in the basin
     for (x, z, yaw) in [(-36.5f32, 22.0f32, 0.0f32), (-36.5, 9.0, 0.0), (-36.5, -4.0, 0.0), (-36.5, -17.0, 0.0), (-22.0, 36.0, std::f32::consts::PI), (-9.0, 36.0, std::f32::consts::PI), (22.0, 36.0, std::f32::consts::PI), (36.0, 14.0, 0.0)] {
-        k.runabout(x, 0.8, z, yaw, 6.5, [0.95, 0.92, 0.82]);
+        k.riva(x, 0.8, z, yaw, 7.5);
     }
-    k.runabout(-37.0, 0.8, -45.0, 0.0, 7.0, [0.95, 0.92, 0.82]); // the moored speedboat
+    k.riva(-37.0, 0.8, -45.0, 0.0, 8.0); // the moored speedboat (Riva Aquarama, 1962-)
     for (i, (x, z)) in [(26.0f32, 8.0f32), (28.0, -16.0), (-24.0, -32.0), (-26.0, -60.0), (26.0, -70.0)].into_iter().enumerate() {
         let len = 10.0 + i as f32;
         k.prop(PropShape::Capsule, v(x, 1.1, z), v(2.8, len * 0.7, 2.0), v(0.0, std::f32::consts::FRAC_PI_2, 0.0), [0.95, 0.95, 0.93], Wood, "sailboat hull");
@@ -212,7 +229,8 @@ fn dress(k: &mut Kit, q: f32, d: f32, sun: f32, houses: &[&House]) {
     for (x, z) in [(42.0f32, 20.0f32), (42.0, -10.0), (42.0, -40.0), (42.0, -70.0), (-20.0, 45.0), (20.0, 45.0), (-42.0, 0.0)] {
         k.lamp_post(x, q, z, 3.9, LAMPLIGHT, 3.2);
     }
-    for (x, z) in [(42.0f32, 5.0f32), (42.0, -25.0), (42.0, -55.0), (-42.0, -30.0), (0.0, 42.0)] {
+    // (wave 3: the quay-edge post moved 0 -> -6 m: it stood in front of the CALYPSO NERA transom from the start)
+    for (x, z) in [(42.0f32, 5.0f32), (42.0, -25.0), (42.0, -55.0), (-42.0, -30.0), (-6.0, 42.0)] {
         k.lamp_post(x, q, z, 3.9, LAMPLIGHT, 3.2);
     }
     // ------------------------------------------------------------ casino (Beaux-Arts silhouette)
@@ -382,6 +400,27 @@ fn dress(k: &mut Kit, q: f32, d: f32, sun: f32, houses: &[&House]) {
             }
         }
         n += 1;
+    }
+    // ------------------------------------------------------------ wave 3: period signs (J19: 2-3 legible signs)
+    // quay name plate in the start view (white enamel, red border, navy capitals), 24 m ahead-right of the spawn
+    for x in [6.9f32, 10.1] {
+        k.rod(v(x, q, 41.2), v(x, q + 2.3, 41.2), 0.1, [0.12, 0.12, 0.14], Steel, "sign post");
+    }
+    k.sign("QUAI ALBERT 1ER\nPORT HERCULE", v(8.5, q + 1.75, 41.27), 0.0, 0.3, [0.08, 0.14, 0.38], [0.97, 0.96, 0.92], Some([0.80, 0.10, 0.14]), "sign quay");
+    // harbour master's office: rooftop board facing the start quay
+    {
+        let (ox, oz, top) = ((office.x0 + office.x1) * 0.5, office.z1 - 0.3, q + office.floors as f32 * office.floor_h);
+        for dx in [-3.5f32, 3.5] {
+            k.rod(v(ox + dx, top, oz), v(ox + dx, top + 1.2, oz), 0.14, [0.12, 0.12, 0.14], Steel, "sign post");
+        }
+        k.sign("CAPITAINERIE", v(ox, top + 1.9, oz + 0.1), 0.0, 0.7, [0.08, 0.14, 0.38], [0.97, 0.96, 0.92], Some([0.80, 0.10, 0.14]), "sign capitainerie");
+    }
+    // Monte-Carlo: lit rooftop letters of the Hotel de Paris (Place du Casino, north-east of the port), facing the start
+    {
+        let (hx, hz) = (88.0f32, -40.0f32);
+        let gy = ground_y(hx, hz) + 11.0;
+        let yaw = (-hx).atan2(65.0 - hz);
+        k.letters("HOTEL DE PARIS", v(hx, gy, hz), yaw, 1.8, [1.0, 0.86, 0.55], 2.6, "sign hotel");
     }
     let _ = SODIUM;
 }

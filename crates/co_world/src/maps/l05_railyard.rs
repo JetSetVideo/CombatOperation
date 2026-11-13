@@ -202,4 +202,36 @@ fn dress(k: &mut Kit) {
     // yard clutter: oil drums, a brake van shed lamp, telephone box by the signal box
     kb::pb(k, v(35.6, 1.1, 3.0), v(0.9, 2.2, 0.9), [0.85, 0.75, 0.25], SheetMetal, "phone box");
     let _ = Q;
+    letter(k);
+}
+
+/// SETS-B2 wave 3 (G8, J19 #4): legible DDR lettering in the spawn sightline and along the yard.
+/// Paint at night is drawn unlit at a low level (`PAINT_LIT`) so it reads in the fog like lamp-lit enamel.
+fn letter(k: &mut Kit) {
+    const IVORY: [f32; 3] = [0.80, 0.77, 0.66];
+    const ENAMEL: [f32; 3] = [0.74, 0.73, 0.68];
+    const PAINT_LIT: f32 = 1.0;
+    let west = -PI * 0.5; // faces -X, reads toward +Z
+    // track-0 wagon B (z 61-73, west side, white paint): "DEUTSCHE REICHSBAHN" on the south panel (seen
+    // broadside in the reel's J8 pan), a big "DR" on the north panel (spawn view). Wagon A's side is under the
+    // HUD radar / grazing in the start frame, so it keeps only its placard.
+    kb::letters(k, "DEUTSCHE", v(-1.58, 2.42, 63.6), west, 0.42, IVORY, PAINT_LIT, "DR lettering");
+    kb::letters(k, "REICHSBAHN", v(-1.58, 1.72, 63.6), west, 0.42, IVORY, PAINT_LIT, "DR lettering");
+    kb::letters(k, "DR", v(-1.58, 2.3, 70.35), west, 0.7, IVORY, PAINT_LIT, "DR lettering");
+    // DR yard board ("Rbf" = Rangierbahnhof, DR abbreviation) between tracks -12 and 0, facing the spawn (centre-right of the start frame)
+    let c = v(-3.3, 1.85, 58.5);
+    let (bw, bh) = kb::sign(k, &[("DEUTSCHE REICHSBAHN", 0.27), ("RBF OST", 0.27)], c, 0.0, kb::INKY, ENAMEL, PAINT_LIT, "DR warning sign");
+    kb::sign_posts(k, c, 0.0, bw, bh, [0.30, 0.30, 0.30]);
+    // yard service road between the walk lane and track 0: a Trabant 601 (staff car, nose to the spawn, ~16 deg
+    // right of the start view, SETS-A2 review) and an East Berlin street sign (Markgrafendamm runs along the
+    // Rummelsburg yard by Ostkreuz)
+    kb::pbb(k, v(-4.4, 0.0, 61.0), v(-2.0, 0.035, 80.0), [0.40, 0.39, 0.37], Concrete, "yard road");
+    kb::saloon(k, -3.1, 73.5, false, 3.56, 1.5, 0.95, 0.5, [0.80, 0.78, 0.66], true, "trabant");
+    let post = v(-9.9, 0.0, 67.5);
+    kb::rod(k, post, post + v(0.0, 2.8, 0.0), 0.05, [0.30, 0.30, 0.30], Steel, "sign post");
+    kb::sign(k, &[("MARKGRAFENDAMM", 0.15)], post + v(0.0, 2.55, 0.06), 0.0, kb::INKY, ENAMEL, PAINT_LIT, "street sign");
+    // signal box name board on the parapet over the door (enamel, black on white) + a gooseneck lamp
+    kb::sign(k, &[("RANGIERBAHNHOF OST", 0.36)], v(42.0, 6.9, 0.04), 0.0, kb::INKY, ENAMEL, PAINT_LIT, "signal box sign");
+    kb::rod(k, v(42.0, 7.5, 0.02), v(42.0, 7.9, 0.5), 0.03, [0.30, 0.30, 0.30], Steel, "sign lamp arm");
+    k.glow(kb::CONE, v(42.0, 7.8, 0.55), v(0.35, 0.22, 0.35), v(0.0, 0.0, 0.0), kb::SODIUM, 3.0, "sign lamp");
 }

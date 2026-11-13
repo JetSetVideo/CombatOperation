@@ -20,7 +20,8 @@ pub const VOLCANO: (f32, f32, f32, f32) = (80.0, 65.0, -250.0, 140.0);
 
 pub fn build() -> Kit {
     let mut k = Kit::new(3, "Kingfisher Cay", 90.0, 90.0, 40.0);
-    k.ground(Sand, srgb(0.90, 0.82, 0.58));
+    // wave 3 (J12: 38-60 % of M3 over luma 200, planes merge): sand one step darker, sea one step deeper
+    k.ground(Sand, srgb(0.85, 0.76, 0.52));
 
     // --- mangrove swamp + boardwalks (top 0.5 over water at 0.35)
     k.water(-90.0, 30.0, -22.1, 56.0, 0.35);
@@ -166,7 +167,7 @@ fn dress(k: &mut Kit, f1: f32) {
     let white = [0.93, 0.93, 0.88];
     let steel = [0.42, 0.45, 0.48];
     // ------------------------------------------------------------ shoreline + sea
-    let sea = [0.10, 0.55, 0.62];
+    let sea = [0.02, 0.36, 0.55];
     let lagoon = [0.30, 0.75, 0.72];
     k.sheet(-700.0, 96.0, 700.0, 700.0, 0.03, sea, Water, "sea");
     k.sheet(-700.0, -700.0, 700.0, -91.0, 0.03, sea, Water, "sea");
@@ -180,7 +181,7 @@ fn dress(k: &mut Kit, f1: f32) {
         if i % 2 == 0 {
             k.prop(PropShape::Sphere, v(x, 0.0, 95.0), v(w, 0.12, d), v(jitter(i + 90), 0.0, 0.0), lagoon, Water, "lagoon");
         } else {
-            k.prop(PropShape::Sphere, v(x, 0.0, 97.0), v(w, 0.14, d * 1.4), v(jitter(i + 90), 0.0, 0.0), [0.92, 0.85, 0.62], Sand, "sand spit");
+            k.prop(PropShape::Sphere, v(x, 0.0, 97.0), v(w, 0.14, d * 1.4), v(jitter(i + 90), 0.0, 0.0), [0.88, 0.79, 0.55], Sand, "sand spit");
         }
         k.prop(PropShape::Box, v(x, 0.05, 99.5 + jitter(i + 7) * 3.0), v(w * 0.8, 0.04, 0.5), v(jitter(i + 3) * 0.4, 0.0, 0.0), [0.97, 0.98, 0.97], Water, "surf");
     }
@@ -223,7 +224,7 @@ fn dress(k: &mut Kit, f1: f32) {
             continue;
         }
         let w = 7.0 + jitter(i + 710) * 6.0;
-        k.prop(PropShape::Sphere, v(x, 0.36, 56.0 - jitter(i + 720) * 3.5), v(w, 0.08, 3.0 + jitter(i + 730) * 4.0), v(jitter(i + 740), 0.0, 0.0), [0.90, 0.82, 0.58], Sand, "sand lobe");
+        k.prop(PropShape::Sphere, v(x, 0.36, 56.0 - jitter(i + 720) * 3.5), v(w, 0.08, 3.0 + jitter(i + 730) * 4.0), v(jitter(i + 740), 0.0, 0.0), [0.85, 0.76, 0.52], Sand, "sand lobe");
         if i % 2 == 0 {
             k.prop(PropShape::Sphere, v(x + 3.0, 0.36, 30.0 + jitter(i + 750) * 3.0), v(w * 0.8, 0.08, 3.0 + jitter(i + 760) * 3.0), v(jitter(i + 770), 0.0, 0.0), [0.52, 0.46, 0.32], Dirt, "mud lobe");
         }
@@ -260,6 +261,7 @@ fn dress(k: &mut Kit, f1: f32) {
             k.rod(v(b.0, y0, b.1), v(a.0, y1, a.1), 0.12, steel, Steel, "lattice");
         }
     }
+    let lm0 = k.l.props.len(); // radar dish props tagged `landmark` (CAMERA3)
     let dish_c = v(23.0, 15.4, -29.3);
     k.prop(PropShape::Sphere, dish_c, v(5.6, 5.6, 1.1), v(0.0, -0.45, 0.0), [0.95, 0.95, 0.93], SheetMetal, "radar dish");
     k.prop(PropShape::Cylinder, dish_c + v(0.0, 0.5, 1.1), v(0.5, 0.25, 0.5), v(0.0, -0.45 + FRAC_PI_2, 0.0), [0.20, 0.20, 0.22], Steel, "dish hub");
@@ -267,6 +269,7 @@ fn dress(k: &mut Kit, f1: f32) {
     k.rod(dish_c + v(-1.8, 1.4, 0.3), dish_c + v(0.0, 1.6, 2.9), 0.06, steel, Steel, "feed strut");
     k.rod(dish_c + v(1.8, 1.4, 0.3), dish_c + v(0.0, 1.6, 2.9), 0.06, steel, Steel, "feed strut");
     k.rod(v(23.0, 12.0, -29.2), dish_c, 0.35, steel, Steel, "dish pedestal");
+    retag(k, lm0, "landmark");
     for y in [16.0f32, 18.5, 21.0] {
         k.prop(PropShape::Box, v(20.0, y, -30.0), v(2.6, 0.08, 0.08), Vec3::ZERO, steel, Steel, "aerial");
     }
@@ -322,6 +325,28 @@ fn dress(k: &mut Kit, f1: f32) {
     for (dx, dz) in [(-1.2f32, -0.95f32), (-1.2, 0.95), (1.2, -0.95), (1.2, 0.95)] {
         k.prop(PropShape::Cylinder, jc + v(dx, 0.38, dz), v(0.76, 0.3, 0.76), v(0.0, FRAC_PI_2, 0.0), [0.08, 0.08, 0.08], Rubber, "wheel");
     }
+    // ------------------------------------------------------------ wave 3: period signs + a Land Rover (J19 G8)
+    // landing board on the beach, turned to the start zone (white, red border, black capitals)
+    {
+        let (sx, sz) = (6.0f32, 67.0f32);
+        let yaw = (-sx).atan2(81.5 - sz);
+        let r = v(yaw.cos(), 0.0, -yaw.sin());
+        for o in [-1.3f32, 1.3] {
+            k.rod(v(sx, 0.0, sz) + r * o, v(sx, 2.6, sz) + r * o, 0.12, [0.45, 0.32, 0.20], Wood, "sign post");
+        }
+        k.sign("PRIVATE PROPERTY\nOBSIDIAN FOUNDATION\nNO LANDING", v(sx, 1.85, sz) + v(yaw.sin(), 0.0, yaw.cos()) * 0.08, yaw, 0.2, [0.06, 0.06, 0.07], [0.97, 0.96, 0.92], Some([0.82, 0.10, 0.12]), "sign landing");
+    }
+    // company board over the compound gate
+    for x in [-4.0f32, 4.0] {
+        k.rod(v(x, 2.5, 10.3), v(x, 4.4, 10.3), 0.14, [0.20, 0.20, 0.22], Steel, "sign post");
+    }
+    k.sign("OBSIDIAN FOUNDATION\nKINGFISHER CAY", v(0.0, 4.1, 10.4), 0.0, 0.42, [0.10, 0.10, 0.12], [0.96, 0.95, 0.90], Some([0.10, 0.10, 0.12]), "sign gate");
+    // Esso roundel on the white fuel tank (1963 brand: red capitals in a blue-bordered white oval)
+    k.prop(PropShape::Cylinder, v(4.5, 3.0, -49.86), v(5.0, 0.06, 2.4), v(0.0, FRAC_PI_2, 0.0), [0.05, 0.20, 0.60], SheetMetal, "sign esso");
+    k.prop(PropShape::Cylinder, v(4.5, 3.0, -49.8), v(4.5, 0.06, 2.0), v(0.0, FRAC_PI_2, 0.0), [0.98, 0.98, 0.96], SheetMetal, "sign esso");
+    k.letters("ESSO", v(4.5, 3.0, -49.78), 0.0, 1.2, [0.85, 0.08, 0.10], 0.0, "sign esso");
+    // Land Rover Series IIA on the beach (British colony, 1963), angled towards the start
+    k.land_rover(13.0, 0.0, 66.0, 0.8, [0.30, 0.40, 0.30], [0.80, 0.74, 0.58]);
     // ------------------------------------------------------------ backdrop: volcano + neighbouring cays
     k.volcano(80.0, -250.0, 150.0, 140.0);
     for (i, (x, z, r, h)) in [(-300.0f32, -260.0f32, 80.0f32, 40.0f32), (-380.0, 120.0, 90.0, 35.0), (330.0, 160.0, 70.0, 30.0)].into_iter().enumerate() {

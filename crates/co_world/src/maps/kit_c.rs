@@ -115,6 +115,25 @@ fn glyph(c: char) -> &'static [Seg] {
         '元' => &[(0.25, 0.95, 0.75, 0.95), (0.05, 0.65, 0.95, 0.65), (0.38, 0.65, 0.1, 0.0), (0.62, 0.65, 0.62, 0.05), (0.62, 0.05, 0.95, 0.05)],
         '七' => &[(0.05, 0.55, 0.95, 0.7), (0.4, 1.0, 0.4, 0.1), (0.4, 0.1, 0.95, 0.1)],
         '金' => &[(0.5, 1.0, 0.0, 0.6), (0.5, 1.0, 1.0, 0.6), (0.25, 0.6, 0.75, 0.6), (0.2, 0.35, 0.8, 0.35), (0.5, 0.6, 0.5, 0.0), (0.0, 0.0, 1.0, 0.0), (0.28, 0.25, 0.36, 0.1), (0.72, 0.25, 0.64, 0.1)],
+        // wave 3 (M9 eye-level street signs): 入 (entrance), 行 (goldsmith 金行), 道 (road)
+        '入' => &[(0.3, 0.95, 0.55, 0.82), (0.55, 0.82, 0.1, 0.0), (0.5, 0.62, 0.95, 0.0)],
+        '行' => &[(0.25, 1.0, 0.05, 0.8), (0.28, 0.75, 0.02, 0.48), (0.17, 0.6, 0.17, 0.0), (0.45, 0.9, 0.95, 0.9), (0.4, 0.62, 1.0, 0.62), (0.78, 0.62, 0.78, 0.0), (0.78, 0.0, 0.66, 0.1)],
+        '道' => &[
+            (0.06, 0.95, 0.16, 0.85),
+            (0.04, 0.62, 0.18, 0.62),
+            (0.18, 0.62, 0.18, 0.15),
+            (0.18, 0.15, 0.34, 0.02),
+            (0.34, 0.02, 1.0, 0.02),
+            (0.48, 1.0, 0.54, 0.9),
+            (0.86, 1.0, 0.8, 0.9),
+            (0.36, 0.88, 1.0, 0.88),
+            (0.45, 0.76, 0.45, 0.2),
+            (0.45, 0.76, 0.9, 0.76),
+            (0.9, 0.76, 0.9, 0.2),
+            (0.45, 0.2, 0.9, 0.2),
+            (0.45, 0.57, 0.9, 0.57),
+            (0.45, 0.38, 0.9, 0.38),
+        ],
         '茶' => &[(0.05, 0.85, 0.95, 0.85), (0.3, 1.0, 0.3, 0.72), (0.7, 1.0, 0.7, 0.72), (0.5, 0.72, 0.05, 0.45), (0.5, 0.72, 0.95, 0.45), (0.2, 0.35, 0.8, 0.35), (0.5, 0.45, 0.5, 0.0), (0.5, 0.3, 0.2, 0.08), (0.5, 0.3, 0.8, 0.08)],
         '港' => &[
             (0.05, 0.9, 0.15, 0.8),
@@ -174,13 +193,15 @@ pub fn neon(k: &mut Kit, text: &str, c: Vec3, yaw: f32, h: f32, col: [f32; 3], g
     }
     let origin = c + n * 0.03 - r * (tw * 0.5) + Vec3::Y * (tht * 0.5);
     let mut cur = 0.0;
+    // wave 3: strokes carry the text (`neon:<TEXT>`) so VERIFY's worldprobe can list every sign of a level
+    let tag = format!("neon:{text}");
     for &ch in &chars {
         let w = glyph_w(ch, h);
         let base = if vertical { origin + r * ((tw - w) * 0.5) - Vec3::Y * (cur + h) } else { origin + r * cur - Vec3::Y * h };
         for &(x0, y0, x1, y1) in glyph(ch) {
             let a = base + r * (x0 * w) + Vec3::Y * (y0 * h);
             let b = base + r * (x1 * w) + Vec3::Y * (y1 * h);
-            bar(k, a, b, yaw, th, 0.05, col, glow, "neon");
+            bar(k, a, b, yaw, th, 0.05, col, glow, &tag);
         }
         cur += if vertical { h + gap } else { w + gap };
     }
@@ -248,7 +269,7 @@ pub fn skyscraper(k: &mut Kit, x: f32, z: f32, w: f32, h: f32, n: Vec3, body: [f
     let rows = ((h - 6.0) / 7.0).floor().max(1.0) as u32;
     let mut lit_n = 0;
     for i in 0..rows {
-        if hash(seed * 31 + i) < 0.45 || lit_n >= 3 {
+        if hash(seed * 31 + i) < 0.45 || lit_n >= 2 {
             continue;
         }
         lit_n += 1;
@@ -309,10 +330,19 @@ pub fn xmas_tree(k: &mut Kit, base: Vec3, h: f32) {
 
 /// CRT monitor + keyboard on a desk top (`at.y` = desk top), screen facing `yaw`.
 pub fn crt(k: &mut Kit, at: Vec3, yaw: f32, screen: [f32; 3]) {
+    crt_kb(k, at, yaw, screen, true);
+}
+
+/// CRT monitor with an optional keyboard (the keyboard is invisible beyond ~5 m: prop budget).
+pub fn crt_kb(k: &mut Kit, at: Vec3, yaw: f32, screen: [f32; 3], keyboard: bool) {
     let n = frame(yaw).0;
-    k.prop(Box, at + Vec3::Y * 0.2, v(0.42, 0.38, 0.40), v(yaw, 0.0, 0.0), [0.82, 0.79, 0.70], Rubber, "crt");
+    // casing: beige "putty" plastic lit by its own screen (unlit, low emissive) so the night grade cannot turn it
+    // navy (V3 vision check: unlit casings read dark blue in the M8 offices)
+    k.glow(Box, at + Vec3::Y * 0.2, v(0.42, 0.38, 0.40), v(yaw, 0.0, 0.0), [0.60, 0.56, 0.46], 1.0, "crt");
     k.glow(Box, at + Vec3::Y * 0.21 + n * 0.205, v(0.32, 0.25, 0.01), v(yaw, 0.0, 0.0), screen, 1.3, "crt screen");
-    k.prop(Box, at + Vec3::Y * 0.015 + n * 0.38, v(0.45, 0.03, 0.16), v(yaw, 0.0, 0.0), [0.78, 0.76, 0.68], Rubber, "keyboard");
+    if keyboard {
+        k.prop(Box, at + Vec3::Y * 0.015 + n * 0.38, v(0.45, 0.03, 0.16), v(yaw, 0.0, 0.0), [0.78, 0.76, 0.68], Rubber, "keyboard");
+    }
 }
 
 /// Office swivel chair (post + seat disc + back), facing `yaw`.
@@ -395,7 +425,7 @@ pub fn birdcage(k: &mut Kit, hook: Vec3, col: [f32; 3]) {
     let top = hook - Vec3::Y * 0.35;
     k.prop(Box, hook - Vec3::Y * 0.17, v(0.02, 0.35, 0.02), Vec3::ZERO, [0.2, 0.2, 0.2], Steel, "cage hook");
     k.prop(Sphere, top - Vec3::Y * 0.05, v(0.42, 0.25, 0.42), Vec3::ZERO, col, Wood, "cage dome");
-    for (i, y) in [0.1f32, 0.3, 0.52].into_iter().enumerate() {
+    for (i, y) in [0.1f32, 0.52].into_iter().enumerate() {
         let s = 0.42 + 0.02 * i as f32;
         k.prop(Torus, top - Vec3::Y * y, v(s, 0.12, s), Vec3::ZERO, col, Wood, "cage ring");
     }
@@ -411,7 +441,6 @@ pub fn birdcage(k: &mut Kit, hook: Vec3, col: [f32; 3]) {
 pub fn lantern(k: &mut Kit, c: Vec3, s: f32) {
     k.glow(Sphere, c, v(s, s * 0.85, s), Vec3::ZERO, [1.0, 0.18, 0.12], 2.6, "lantern");
     k.prop(Cylinder, c + Vec3::Y * (s * 0.45), v(s * 0.5, s * 0.1, s * 0.5), Vec3::ZERO, [0.9, 0.7, 0.2], Wood, "lantern cap");
-    k.prop(Cylinder, c - Vec3::Y * (s * 0.45), v(s * 0.5, s * 0.1, s * 0.5), Vec3::ZERO, [0.9, 0.7, 0.2], Wood, "lantern cap");
     k.prop(Box, c - Vec3::Y * (s * 0.8), v(0.03, s * 0.5, 0.03), Vec3::ZERO, [0.95, 0.75, 0.2], Fabric, "tassel");
 }
 
@@ -565,7 +594,9 @@ mod tests {
             hv.sort_by(|a, b| b.1.cmp(&a.1));
             println!("  top tags: {:?}", &hv[..hv.len().min(14)]);
             assert!(l.solids.len() <= 400, "{}: {} solids", l.name, l.solids.len());
-            assert!(l.props.len() <= 600, "{}: {} props", l.name, l.props.len());
+            // wave 3: 600 -> 700. world.rs dedups prop materials by (colour, emissive, material) and every prop
+            // shares one unit mesh per shape, so Bevy batches same-colour props; G8 dressing needs the room.
+            assert!(l.props.len() <= 700, "{}: {} props", l.name, l.props.len());
             for p in &l.props {
                 assert!(p.size.is_finite() && p.center.is_finite() && p.rot.is_finite(), "{}: bad prop {}", l.name, p.tag);
             }

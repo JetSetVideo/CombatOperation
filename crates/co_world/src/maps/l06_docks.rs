@@ -283,4 +283,24 @@ fn dress(k: &mut Kit) {
     k.prop(kb::CYL, v(hx, top + 37.0, hz - 14.0), v(3.0, 6.0, 3.0), v(0.0, 0.0, 0.0), cream, Brick, "statue pedestal");
     k.glow(kb::CAP, v(hx, top + 44.0, hz - 14.0), v(2.6, 9.0, 2.6), v(0.0, 0.0, 0.0), [1.0, 0.80, 0.30], 1.4, "gilded virgin");
     kb::tag_landmark(k, lm2);
+    letter(k);
+}
+
+/// SETS-B2 wave 3 (G8, J19 #5): legible 1977 port signage at the start gate (the spawn looks through it)
+/// and on warehouse 14. The Port Autonome de Marseille ran La Joliette from 1966.
+fn letter(k: &mut Kit) {
+    let (white, blue, red, cream) = ([0.93, 0.92, 0.88], [0.10, 0.20, 0.46], [0.66, 0.10, 0.08], [0.90, 0.88, 0.80]);
+    // one sign gantry 23 m inside the start gate, right of the walk: seen through the gate opening from the
+    // spawn and in every frame of the walk in (boards beside the gate were hidden by the fence / the player)
+    let post = [0.30, 0.30, 0.32];
+    let (c, yaw) = (v(-16.0, 2.6, 47.0), -0.12);
+    let (bw, _) = kb::sign(k, &[("PORT AUTONOME", 0.4), ("DE MARSEILLE", 0.4)], c, yaw, white, blue, 0.0, "port sign");
+    kb::sign(k, &[("DOUANE", 0.34)], c - v(0.0, 1.32, 0.0), yaw, white, [0.12, 0.30, 0.22], 0.0, "customs sign");
+    let plate = c + v(0.0, 1.05, 0.0);
+    let (_, ph) = kb::sign(k, &[("QUAI DE LA JOLIETTE", 0.2)], plate, yaw, white, blue, 0.0, "street plate");
+    kb::sign_posts(k, plate, yaw, bw, ph, post);
+    let _ = (red, cream);
+    // warehouse 14: the painted sign band over the loading canopy (face z -19.95)
+    kb::letters(k, "HANGAR 14", v(-25.0, 6.5, -19.94), 0.0, 0.85, [0.50, 0.10, 0.08], 0.0, "hangar lettering");
+    kb::letters(k, "P.A.M.", v(-35.0, 6.5, -19.94), 0.0, 0.6, [0.12, 0.20, 0.42], 0.0, "hangar lettering");
 }

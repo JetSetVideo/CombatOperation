@@ -27,7 +27,9 @@ const WINDOW: [f32; 3] = [1.0, 0.72, 0.36];
 pub const LANDMARK: (f32, f32, f32, f32) = (-2.5, 18.0, -57.0, 31.0);
 
 pub fn build() -> Kit {
-    let mut k = Kit::new(1, "Werfen Castle", 80.0, 90.0, 40.0);
+    // Wave 3 (SETS-A2, J19): the HUD level name = the dossier's fortress (missions.rs: "above Werfen, the fortress
+    // SCHLOSS KRAEHENFELS"); the intro recitatif keeps "WERFEN, AUSTRIA".
+    let mut k = Kit::new(1, "Schloss Kraehenfels", 80.0, 90.0, 40.0);
     k.ground(Dirt, srgb(SNOW[0], SNOW[1], SNOW[2]));
     let p = 6.0; // plateau height
 
@@ -203,7 +205,12 @@ fn dress(k: &mut Kit, p: f32, castle: &[&House], village: &[&House]) {
     k.prop(PropShape::Box, v(0.0, p + 4.4, -25.75), v(3.8, 0.12, 0.12), Vec3::ZERO, [0.12, 0.12, 0.13], Steel, "portcullis");
     k.pbx(v(-2.3, p + 4.5, -26.6), v(2.3, p + 5.1, -24.9), [0.48, 0.46, 0.45], Brick, "gate arch");
     k.prop(PropShape::Box, v(0.0, p + 5.7, -24.85), v(1.2, 1.3, 0.1), Vec3::ZERO, [0.70, 0.12, 0.10], Fabric, "coat of arms");
-    // Bergfried: the round keep, landmark of the level (solid core inside the drum)
+    // wave 3 (J19 "no legible signage"): the fortress name over the gate (between the flanking towers, 4.8 m), lit cream
+    // capitals on an oxblood banner; reads from the foot of the stairs (the start-view name is on the Wegweiser)
+    k.prop(PropShape::Box, v(0.0, 15.0, -24.26), v(4.7, 1.95, 0.06), Vec3::ZERO, [0.40, 0.08, 0.07], Fabric, "sign gate banner");
+    k.letters("SCHLOSS\nKRAEHENFELS", v(0.0, 15.0, -24.26), 0.0, 0.45, [1.0, 0.90, 0.66], 1.6, "sign gate");
+    // Bergfried: the round keep, landmark of the level (solid core inside the drum); props tagged `landmark` (CAMERA3)
+    let lm0 = k.l.props.len();
     let (bx, bz) = (LANDMARK.0, LANDMARK.2);
     k.round_tower(bx, bz, p, 3.5, 24.0, 7.0, [0.66, 0.64, 0.61], ROOF);
     k.prop(PropShape::Cone, v(bx, p + 24.0 + 4.8, bz), v(4.0, 3.0, 4.0), Vec3::ZERO, SNOW, Ice, "roof snow");
@@ -215,6 +222,7 @@ fn dress(k: &mut Kit, p: f32, castle: &[&House], village: &[&House]) {
     }
     k.rod(v(bx, p + 31.0, bz), v(bx, p + 34.5, bz), 0.12, [0.15, 0.15, 0.15], Steel, "flagpole");
     k.prop(PropShape::Box, v(bx + 0.9, p + 33.8, bz), v(1.6, 1.0, 0.04), Vec3::ZERO, [0.85, 0.12, 0.12], Fabric, "flag");
+    retag(k, lm0, "landmark");
     // keep + archive tower: crenellated parapets, snow on the roofs, lit windows
     for h in castle.iter().take(2) {
         let roof = h.y0 + h.floors as f32 * h.floor_h;
@@ -252,40 +260,62 @@ fn dress(k: &mut Kit, p: f32, castle: &[&House], village: &[&House]) {
     }
     k.lamp_post(0.0, p, -45.0, 3.2, WARM, 3.0);
 
-    // ---------------------------------------------------------------- cable car
-    let la = [v(-41.6, 6.6, 18.0), v(-40.4, 6.6, 18.0)];
-    let ua = [v(-44.6, 10.8, -30.2), v(-43.4, 10.8, -30.2)];
+    // ---------------------------------------------------------------- cable car (wave 3: high rope, visible from the start)
+    // Valley station gantry tower (rope at 10 m) -> lattice pylon on the crag rim (21.5 m) -> upper station (10.8 m).
+    // From the start zone the pylon and the red mid-span cabin stand above the inn roof line (J16/J19: "cable car
+    // missing"). Every prop tag contains `cablecar` (CAMERA3 intro shot 2).
+    let cc0 = k.l.props.len();
     let iron = [0.14, 0.14, 0.16];
-    for i in 0..2 {
-        k.rod(la[i], ua[i], 0.07, [0.05, 0.05, 0.06], Steel, "cable");
+    let rope = [0.05, 0.05, 0.06];
+    let low = v(-41.0, 10.2, 18.6);
+    let top = v(-41.4, 21.5, -14.0);
+    let up = v(-44.0, 10.8, -30.2);
+    for dx in [-0.6f32, 0.6] {
+        let o = v(dx, 0.0, 0.0);
+        k.rod(low + o, top + o, 0.16, rope, Steel, "cable");
+        k.rod(top + o, up + o, 0.16, rope, Steel, "cable");
     }
-    // lower station gantry + bullwheel
-    for sx in [-1.8f32, 1.8] {
-        k.rod(v(-41.0 + sx, 3.4, 19.5), v(-41.0 + sx, 6.9, 18.6), 0.25, iron, Steel, "gantry");
+    // valley station: timber gantry tower over the station roof + bullwheel
+    for (dx, dz) in [(-1.6f32, -1.4f32), (1.6, -1.4), (-1.6, 1.4), (1.6, 1.4)] {
+        k.rod(v(low.x + dx, 3.2, low.z + dz), v(low.x + dx * 0.6, low.y + 0.3, low.z + dz * 0.6), 0.28, [0.36, 0.26, 0.18], Wood, "gantry");
     }
-    k.prop(PropShape::Box, v(-41.0, 6.9, 18.6), v(4.0, 0.3, 0.4), Vec3::ZERO, iron, Steel, "gantry");
-    k.prop(PropShape::Torus, v(-41.0, 6.7, 18.9), v(3.0, 3.0, 3.0), Vec3::ZERO, [0.30, 0.30, 0.32], Steel, "bullwheel");
-    // pylon (lattice) at z 6
-    let (px, pz, ptop) = (-40.8, 6.0, 7.4);
-    for (dx, dz) in [(-1.3f32, -1.3f32), (1.3, -1.3), (-1.3, 1.3), (1.3, 1.3)] {
-        k.rod(v(px + dx, 0.0, pz + dz), v(px + dx * 0.3, ptop, pz + dz * 0.3), 0.18, iron, Steel, "pylon leg");
+    for y in [5.6f32, 8.0] {
+        k.prop(PropShape::Box, v(low.x, y, low.z - 1.2), v(3.0, 0.2, 0.2), Vec3::ZERO, [0.36, 0.26, 0.18], Wood, "gantry brace");
     }
-    for (a, b) in [(-1.0f32, 1.0f32), (1.0, -1.0)] {
-        k.rod(v(px - 1.1, 1.0, pz + a * 1.1), v(px + 1.1, 4.5, pz + b * 0.6), 0.08, iron, Steel, "pylon brace");
-        k.rod(v(px + a * 1.1, 1.0, pz - 1.1), v(px + b * 0.6, 4.5, pz + 1.1), 0.08, iron, Steel, "pylon brace");
+    k.prop(PropShape::Box, v(low.x, low.y + 0.4, low.z), v(3.4, 0.35, 2.4), Vec3::ZERO, iron, Steel, "gantry");
+    k.prop(PropShape::Torus, v(low.x, low.y + 0.1, low.z + 0.3), v(3.0, 3.0, 3.0), Vec3::ZERO, [0.30, 0.30, 0.32], Steel, "bullwheel");
+    // lattice pylon on the crag rim (off the M1 route: the plateau leg starts at z -22)
+    let (px, pz, pb) = (top.x, top.z, p);
+    for (dx, dz) in [(-1.7f32, -1.7f32), (1.7, -1.7), (-1.7, 1.7), (1.7, 1.7)] {
+        k.rod(v(px + dx, pb, pz + dz), v(px + dx * 0.3, top.y - 0.5, pz + dz * 0.3), 0.22, iron, Steel, "pylon leg");
     }
-    k.prop(PropShape::Box, v(px - 0.2, ptop, pz), v(3.4, 0.35, 0.5), Vec3::ZERO, iron, Steel, "pylon arm");
-    // cabins: the interactive one at the upper station + one mid-span
-    let cabin = |k: &mut Kit, c: Vec3, cable_y: f32, cx: f32| {
-        k.pbx(c - v(1.3, 1.3, 1.6), c + v(1.3, 1.3, 1.6), [0.78, 0.14, 0.12], SheetMetal, "cable car");
-        k.pbx(c + v(-1.45, 1.3, -1.75), c + v(1.45, 1.55, 1.75), [0.20, 0.20, 0.22], SheetMetal, "cable car roof");
-        k.glow(PropShape::Box, c + v(0.0, 0.35, 0.0), v(2.66, 0.7, 2.7), Vec3::ZERO, WINDOW, 2.0, "cabin windows");
-        k.rod(c + v(0.0, 1.55, 0.0), v(cx, cable_y, c.z), 0.12, iron, Steel, "hanger");
-        k.prop(PropShape::Box, v(cx, cable_y, c.z), v(0.5, 0.35, 1.2), Vec3::ZERO, iron, Steel, "carriage");
+    for (i, (y0, y1)) in [(pb + 0.5, pb + 5.0), (pb + 5.0, pb + 9.5), (pb + 9.5, pb + 14.0)].into_iter().enumerate() {
+        let (s0, s1) = (1.7 - (y0 - pb) / (top.y - pb) * 1.2, 1.7 - (y1 - pb) / (top.y - pb) * 1.2);
+        let flip = if i % 2 == 0 { 1.0 } else { -1.0 };
+        k.rod(v(px - s0, y0, pz + s0 * flip), v(px + s1, y1, pz - s1 * flip), 0.09, iron, Steel, "pylon brace");
+        k.rod(v(px + s0 * flip, y0, pz - s0), v(px - s1 * flip, y1, pz + s1), 0.09, iron, Steel, "pylon brace");
+    }
+    k.prop(PropShape::Box, v(px, top.y - 0.3, pz), v(3.4, 0.4, 0.6), Vec3::ZERO, iron, Steel, "pylon arm");
+    for dx in [-0.6f32, 0.6] {
+        k.prop(PropShape::Cylinder, v(px + dx, top.y + 0.05, pz), v(0.9, 0.15, 0.9), v(0.0, 0.0, std::f32::consts::FRAC_PI_2), [0.30, 0.30, 0.32], Steel, "sheave");
+    }
+    k.glow(PropShape::Sphere, v(px, top.y + 0.7, pz), Vec3::splat(0.35), Vec3::ZERO, [1.0, 0.2, 0.15], 3.5, "beacon");
+    // cabins: the interactive one at the upper station + one high on the span in the start view
+    let on_rope = |a: Vec3, b: Vec3, z: f32| -> Vec3 { a.lerp(b, (z - a.z) / (b.z - a.z)) };
+    // `s` scales the cabin: the mid-span one is drawn 1.5x (a 40-passenger tram cabin) so it reads at ~95 m
+    let cabin = |k: &mut Kit, c: Vec3, carriage: Vec3, s: f32| {
+        k.pbx(c - v(1.3, 1.3, 1.6) * s, c + v(1.3, 1.3, 1.6) * s, [0.78, 0.14, 0.12], SheetMetal, "cabin");
+        k.pbx(c + v(-1.45, 1.3, -1.75) * s, c + v(1.45, 1.55, 1.75) * s, [0.20, 0.20, 0.22], SheetMetal, "cabin roof");
+        k.pbx(c + v(-1.32, -0.75, -1.62) * s, c + v(1.32, -0.45, 1.62) * s, [0.92, 0.88, 0.78], SheetMetal, "cabin stripe");
+        k.glow(PropShape::Box, c + v(0.0, 0.35, 0.0) * s, v(2.66, 0.7, 2.7) * s, Vec3::ZERO, WINDOW, 2.0, "cabin windows");
+        k.rod(c + v(0.0, 1.55 * s, 0.0), carriage, 0.12 * s, iron, Steel, "hanger");
+        k.prop(PropShape::Box, carriage, v(1.6, 0.4, 1.4) * s, Vec3::ZERO, iron, Steel, "carriage");
     };
-    cabin(k, v(-44.0, p + 1.4, -27.5), 10.55, -44.43);
-    let t = (18.0 - -3.0) / 48.2;
-    cabin(k, v(-40.4 - 3.0 * t, 8.43 - 2.3, -3.0), 6.6 + 4.2 * t, -40.4 - 3.0 * t);
+    let station = on_rope(top, up, -27.5);
+    cabin(k, v(-44.0, p + 1.4, -27.5), station, 1.0);
+    let mid = on_rope(top, up, -19.0);
+    cabin(k, mid - v(0.0, 4.4, 0.0), mid, 1.5);
+    retag(k, cc0, "cablecar");
 
     // ---------------------------------------------------------------- village
     for (hi, h) in village.iter().enumerate() {
@@ -334,6 +364,28 @@ fn dress(k: &mut Kit, p: f32, castle: &[&House], village: &[&House]) {
         k.prop(PropShape::Cylinder, v(wx, 0.38, wz), v(0.76, 0.3, 0.76), v(0.0, PI * 0.5, 0.0), [0.08, 0.08, 0.08], Rubber, "wheel");
     }
     k.prop(PropShape::Sphere, v(-12.0, 1.1, 52.0), v(3.0, 0.25, 1.6), Vec3::ZERO, SNOW, Ice, "snow");
+    // ---------------------------------------------------------------- wave 3: period signs + the exfil motorcycle
+    // (J19: 2-3 legible signs per level, "the promised cable car and motorcycle"). Props only, off the M1 route.
+    // Wegweiser in the start view (yellow boards, black capitals), 14 m ahead-right of the spawn.
+    let yel = [0.98, 0.80, 0.16];
+    let ink = [0.06, 0.06, 0.07];
+    k.rod(v(4.0, 0.0, 66.0), v(4.0, 3.1, 66.0), 0.12, [0.25, 0.22, 0.20], Steel, "sign post");
+    k.sign("SCHLOSS\nKRAEHENFELS", v(4.0, 2.55, 66.08), 0.0, 0.22, ink, yel, Some(ink), "sign wegweiser");
+    k.sign("< SEILBAHN", v(4.0, 1.78, 66.08), 0.0, 0.22, ink, yel, Some(ink), "sign wegweiser");
+    k.sign("WERFEN 3 KM >", v(4.0, 1.22, 66.08), 0.0, 0.17, ink, [0.95, 0.94, 0.90], Some(ink), "sign wegweiser");
+    k.prop(PropShape::Box, v(4.0, 3.12, 66.0), v(0.5, 0.12, 0.3), Vec3::ZERO, SNOW, Ice, "sign snow");
+    // inn: gilt capitals on a green board between the floors (south face, towards the start)
+    {
+        let h = village[0];
+        k.sign("GASTHOF ZUR POST", v(h.x1 - 4.4, 3.15, h.z1 + 0.04), 0.0, 0.5, [0.98, 0.80, 0.36], [0.12, 0.26, 0.17], Some([0.98, 0.80, 0.36]), "sign inn");
+        // chalet = the pension (codename EDELWEISS), painted under the eaves
+        let c = village[1];
+        k.sign("PENSION EDELWEISS", v((c.x0 + c.x1) * 0.5, 2.78, c.z1 + 0.04), 0.0, 0.36, [0.30, 0.10, 0.06], [0.95, 0.91, 0.80], Some([0.30, 0.10, 0.06]), "sign pension");
+        // valley station of the cable car: board on the gantry, facing the village
+        k.sign("SEILBAHN", v(-41.0, 9.0, 20.1), 0.0, 0.6, [0.95, 0.93, 0.86], [0.55, 0.10, 0.08], Some([0.95, 0.93, 0.86]), "sign cablecar station");
+    }
+    // requisitioned BMW R75 with sidecar (field grey) waiting by the square: the exfil ride of the dossier
+    k.motorcycle(-7.0, 0.0, 64.0, 0.45, [0.36, 0.38, 0.36], true);
     for i in 0..5 {
         k.prop(PropShape::Cylinder, v(-31.0, 0.25 + i as f32 * 0.0, 41.0 + i as f32 * 0.45), v(0.4, 2.0, 0.4), v(0.0, 0.0, PI * 0.5), [0.50, 0.34, 0.20], Wood, "logs");
     }

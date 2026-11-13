@@ -1,0 +1,59 @@
+{
+ "duration": 7.2,
+ "shot_every": 1000,
+ "shots_at": [
+  4.0,
+  4.3,
+  6.6,
+  7.0
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "slot": 1,
+   "god": true,
+   "aim_at": "point:12.00,1.30,74.00",
+   "label": "briefing"
+  },
+  {
+   "t": 2.0,
+   "slot": 1,
+   "god": true,
+   "aim_at": "point:12.00,1.30,74.00",
+   "cam": {
+    "pos": [
+     1.25,
+     1.3,
+     74.45
+    ],
+    "look_at": [
+     0.15,
+     1.1,
+     74.0
+    ],
+    "fov": 34
+   },
+   "label": "agent hands front close"
+  },
+  {
+   "t": 4.5,
+   "slot": 1,
+   "god": true,
+   "aim_at": "point:12.00,1.30,74.00",
+   "cam": {
+    "pos": [
+     2.6,
+     1.2,
+     74.0
+    ],
+    "look_at": [
+     0.0,
+     0.85,
+     74.0
+    ],
+    "fov": 44
+   },
+   "label": "agent full front"
+  }
+ ]
+}

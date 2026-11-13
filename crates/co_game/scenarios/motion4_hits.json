@@ -1,0 +1,184 @@
+{
+ "duration": 20.0,
+ "mission": 0,
+ "god": true,
+ "shot_every": 0.1,
+ "keys": [
+  {
+   "t": 0.0,
+   "slot": 1,
+   "goto": [
+    2.0,
+    0.0,
+    2.0
+   ],
+   "wait": true,
+   "wait_max": 15,
+   "label": "walk to 14 m from the patrolling guard"
+  },
+  {
+   "t": 0.5,
+   "slot": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "aim at the guard (main ADS camera)"
+  },
+  {
+   "t": 1.5,
+   "slot": 1,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "tap 0: a short burst into the guard"
+  },
+  {
+   "t": 1.65,
+   "slot": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "after tap 0: watch the hit reaction"
+  },
+  {
+   "t": 2.5,
+   "slot": 1,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "tap 1: a short burst into the guard"
+  },
+  {
+   "t": 2.65,
+   "slot": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "after tap 1: watch the hit reaction"
+  },
+  {
+   "t": 3.5,
+   "slot": 1,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "tap 2: a short burst into the guard"
+  },
+  {
+   "t": 3.65,
+   "slot": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "after tap 2: watch the hit reaction"
+  },
+  {
+   "t": 4.5,
+   "slot": 1,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "tap 3: a short burst into the guard"
+  },
+  {
+   "t": 4.65,
+   "slot": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "after tap 3: watch the hit reaction"
+  },
+  {
+   "t": 5.5,
+   "slot": 1,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "tap 4: a short burst into the guard"
+  },
+  {
+   "t": 5.65,
+   "slot": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "after tap 4: watch the hit reaction"
+  },
+  {
+   "t": 6.5,
+   "slot": 1,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "tap 5: a short burst into the guard"
+  },
+  {
+   "t": 6.65,
+   "slot": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "after tap 5: watch the hit reaction"
+  },
+  {
+   "t": 7.5,
+   "slot": 1,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "tap 6: a short burst into the guard"
+  },
+  {
+   "t": 7.65,
+   "slot": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "after tap 6: watch the hit reaction"
+  },
+  {
+   "t": 8.5,
+   "slot": 1,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "tap 7: a short burst into the guard"
+  },
+  {
+   "t": 8.65,
+   "slot": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "after tap 7: watch the hit reaction"
+  },
+  {
+   "t": 9.5,
+   "slot": 1,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "tap 8: a short burst into the guard"
+  },
+  {
+   "t": 9.65,
+   "slot": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "after tap 8: watch the hit reaction"
+  },
+  {
+   "t": 10.5,
+   "slot": 1,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "tap 9: a short burst into the guard"
+  },
+  {
+   "t": 10.65,
+   "slot": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "after tap 9: watch the hit reaction"
+  },
+  {
+   "t": 11.5,
+   "slot": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "hold"
+  }
+ ]
+}

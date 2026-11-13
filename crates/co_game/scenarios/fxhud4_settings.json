@@ -1,0 +1,15 @@
+{
+  "duration": 19,
+  "mission": 0,
+  "shots_at": [1.5, 3.0, 4.0, 6.0, 7.3, 8.5, 9.9, 11.2, 12.9, 15.0],
+  "shot_every": 100,
+  "keys": [
+    {"t": 0, "label": "settings open (CO_INPUT_TEST=tour), AZERTY labels"},
+    {"t": 1.4, "label": "pad A on RELOAD / KEY 1: PRESS A KEY modal"},
+    {"t": 3.4, "label": "physical F pressed: F is used by INTERACT -> swap prompt"},
+    {"t": 6.8, "label": "pad A = SWAP: F -> RELOAD, R -> INTERACT"},
+    {"t": 7.6, "label": "pad RB once -> MOUSE & PAD; d-pad down, right x2: MOUSE AIM MULTIPLIER 0.70 -> 0.80"},
+    {"t": 10.7, "label": "pad RB once -> VIDEO"},
+    {"t": 11.2, "label": "reset + save, back to CONTROLS, pad B closes, F1 help, W+A held"}
+  ]
+}

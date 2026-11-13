@@ -48,6 +48,13 @@ struct Grade {
     lamps: array<vec4<f32>, 8>,
     // rgb lamp colour (display), a halo intensity
     lamp_cols: array<vec4<f32>, 8>,
+    // RENDER3 (G4): x day colour script on, y day shadow-band colour strength, z explicit day sky (3 bands),
+    // w night pool cap (display-linear luma, 0 = off)
+    look: vec4<f32>,
+    // muzzle spill lights: xyz world pos, w pulse 0..1.5
+    muzzles: array<vec4<f32>, 4>,
+    // rgb spill colour, a radius (m)
+    muzzle_col: vec4<f32>,
 }
 @group(0) @binding(3) var<uniform> g: Grade;
 @group(0) @binding(4) var<uniform> view: View;
@@ -99,6 +106,16 @@ fn band(x: f32, edge: f32, aa: f32) -> f32 {
     return 1.0 - smoothstep(edge - aa, edge + aa, x);
 }
 
+// Display-referred soft cap: luminance above 75 % of `cap` compressed so it never exceeds `cap` (hue kept).
+// Mirror: render::soft_cap (unit tested).
+fn soft_cap(l: f32, cap: f32) -> f32 {
+    let k0 = 0.75 * cap;
+    if (l <= k0) {
+        return l;
+    }
+    return k0 + (cap - k0) * (1.0 - exp(-(l - k0) / (cap - k0)));
+}
+
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let dims_u = textureDimensions(screen_texture);
@@ -107,6 +124,8 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let scale = fdims.y / 1800.0;
     let src = textureSample(screen_texture, texture_sampler, in.uv);
     var col = src.rgb;
+    // INK3 R1: foliage pixels carry cel band alpha + 2 (decode here, pass the flag through)
+    let src_a = select(src.a, src.a - 2.0, src.a > 1.5);
     let night = g.sky_top.a > 0.5;
     let time = g.misc.x;
 
@@ -137,6 +156,14 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         var skyc: vec3<f32>;
         if (night) {
             skyc = mix(g.sky_hor.rgb, g.sky_top.rgb, k);
+        } else if (g.look.z > 0.5) {
+            // G4 day sky (M3/M6): explicit horizon/zenith colours in 3 flat BD bands with a soft 1-2 px edge
+            let ko = smoothstep(-0.02, 0.38, el);
+            let kb = clamp(ko * 2.999, 0.0, 2.999);
+            let e = fract(kb);
+            let aa = 0.04;
+            let step_k = (floor(kb) + smoothstep(1.0 - aa, 1.0, e)) / 2.0;
+            skyc = mix(g.sky_hor.rgb, g.sky_top.rgb, clamp(step_k, 0.0, 1.0));
         } else {
             // day: the level's clear colour at the horizon, deeper towards the zenith
             skyc = mix(col, col * g.sky_top.rgb, k);
@@ -179,19 +206,26 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         // eye adaptation: the night sky brightens a little as the eye adapts
         if (night) {
             skyc *= mix(0.75, 1.0, g.misc.z);
+            // G4: the moon disc obeys the same cap as the lamp pools (cream, never paper white)
+            if (g.look.w > 0.0) {
+                let Ls = lum(skyc);
+                if (Ls > 0.0) {
+                    skyc = skyc * (soft_cap(Ls, g.look.w) / Ls);
+                }
+            }
         }
         col = skyc;
     } else {
         // ---------------- night colour script (scene pixels) ----------------
         if (night) {
-            let shade = clamp((src.a - 0.25) / 0.75, 0.0, 1.0);
+            let shade = clamp((src_a - 0.25) / 0.75, 0.0, 1.0);
             let L = lum(col);
             // spotted blacks: shadow/deep cel band AND a dark value -> flat ink mass
             let blk = (1.0 - smoothstep(g.grade.y * 0.6, g.grade.y, L)) * (1.0 - smoothstep(0.36, 0.46, shade));
             // moonlit floor: lift the darks toward the level's shadow colour, except the night
             // character silhouettes (cel.wgsl marks them with alpha 0.2: kept as designed dark masses)
             let tint_n = g.shadow_tint.rgb / max(lum(g.shadow_tint.rgb), 0.02);
-            let sil = step(0.15, src.a) * (1.0 - step(0.24, src.a));
+            let sil = step(0.15, src_a) * (1.0 - step(0.24, src_a));
             // lift falls off with height: the ground (where figures stand) glows with the city/fog
             // light, facades and roofs stay night-dark so lit windows/neon pop
             let hfall = mix(0.3, 1.0, exp(-max(wp.y - 0.3, 0.0) / 2.5));
@@ -206,6 +240,48 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             // saturation
             c2 = mix(vec3<f32>(lum(c2)), c2, g.grade.z);
             col = mix(c2, g.ink.rgb * g.misc.w, blk);
+            // G4: lamp pools / moonlit snow capped below paper white (~luma 200), hue kept
+            if (g.look.w > 0.0) {
+                let Lc = lum(col);
+                if (Lc > 0.0) {
+                    col = col * (soft_cap(Lc, g.look.w) / Lc);
+                }
+            }
+        } else if (g.look.x > 0.5) {
+            // ---------------- G4 day colour script (M3 / M6 / M7 / M9) ----------------
+            let shade = clamp((src_a - 0.25) / 0.75, 0.0, 1.0);
+            let L = lum(col);
+            // exposure gain + darks lifted toward the level's shadow hue (no black-on-black aplats)
+            let tint_n = g.shadow_tint.rgb / max(lum(g.shadow_tint.rgb), 0.02);
+            let lw = 1.0 - smoothstep(0.02, 0.25, L);
+            var c2 = col * g.grade.w + tint_n * g.grade.x * lw;
+            // shadow-band colour: the cel shadow/mid bands (cast shadows included) MULTIPLIED by the band colour
+            // (hue REPLACED by the band colour at the same value x0.9 — a multiply cannot turn yellow sand blue)
+            let sb = (1.0 - smoothstep(0.62, 0.8, shade)) * max(g.look.y, 0.0);
+            c2 = mix(c2, tint_n * lum(c2) * 0.9, sb);
+            // highlights lean to the hour's light colour
+            let hl = smoothstep(0.3, 0.85, lum(c2)) * g.light_tint.a;
+            c2 = mix(c2, c2 * g.light_tint.rgb / max(lum(g.light_tint.rgb), 0.05), hl);
+            col = mix(vec3<f32>(lum(c2)), c2, g.grade.z);
+            if (g.look.y < 0.0) {
+                col = vec3<f32>(shade * shade);
+            }
+            if (g.look.w > 0.0) {
+                let Lc = lum(col);
+                if (Lc > 0.0) {
+                    col = col * (soft_cap(Lc, g.look.w) / Lc);
+                }
+            }
+        }
+        // ---------------- G4 muzzle spill (screen-space warm light, day and night) ----------------
+        for (var i = 0; i < 4; i++) {
+            let m = g.muzzles[i];
+            if (m.w > 0.0) {
+                let dm = distance(wp, m.xyz);
+                let f = 1.0 - smoothstep(0.0, g.muzzle_col.a, dm);
+                let k2 = f * f * m.w;
+                col += (col * 1.6 + vec3<f32>(0.02)) * g.muzzle_col.rgb * k2;
+            }
         }
         // ---------------- depth + height fog (analytic) ----------------
         if (g.fog.a > 0.0) {

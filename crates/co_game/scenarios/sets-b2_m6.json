@@ -1,0 +1,45 @@
+{
+ "duration": 10.0,
+ "shot_every": 0.75,
+ "mission": 6,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "start idle (over the shoulder)"
+  },
+  {
+   "t": 3.0,
+   "label": "M6 gate signs",
+   "cam": {
+    "pos": [
+     -19.5,
+     1.8,
+     74.0
+    ],
+    "look_at": [
+     -19.5,
+     1.8,
+     60.0
+    ],
+    "fov": 62
+   }
+  },
+  {
+   "t": 6.0,
+   "label": "M6 hangar 14 band",
+   "cam": {
+    "pos": [
+     -25.0,
+     2.0,
+     -6.0
+    ],
+    "look_at": [
+     -25.0,
+     5.5,
+     -20.0
+    ],
+    "fov": 64
+   }
+  }
+ ]
+}

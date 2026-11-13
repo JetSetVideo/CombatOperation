@@ -151,7 +151,8 @@ pub fn agent_outfit(mission: u32, year: u32, sex: Sex, seed: u32) -> OutfitHint 
                 o.sleeves = Sleeves::Bare;
                 o.feet = Feet::Heels;
                 o.necklace = true;
-                o.coat_tails = true;
+                // Short white evening gloves (1959 cocktail etiquette, J19).
+                o.gloves = true;
                 o.hair = HairStyle::Bun;
                 o.hair_rgb = [0.55, 0.36, 0.14];
             } else {
@@ -422,26 +423,38 @@ pub fn bot_outfit(mission: u32, year: u32, a: Archetype, sex: Sex, seed: u32) ->
             }
         }
         5 => {
-            o.jacket = Jacket::FieldJacket;
-            o.jacket_rgb = [0.47, 0.48, 0.45];
+            // CHAR3 (J19 #3): 1972 East Berlin = Volkspolizei greatcoats in stone grey with the dark-green
+            // collar/cap band, and Transportpolizei (railway police) in dark blue; peaked caps on the guards.
+            o.jacket = Jacket::Trenchcoat;
+            o.coat_tails = true;
+            o.jacket_rgb = [0.42, 0.455, 0.41];
             o.trousers_rgb = [0.33, 0.34, 0.32];
-            o.headgear = Headgear::Cap;
-            o.headgear_rgb = [0.40, 0.41, 0.38];
-            o.accent_rgb = [0.20, 0.32, 0.20];
+            o.headgear = Headgear::PeakedCap;
+            o.headgear_rgb = [0.40, 0.43, 0.39];
+            o.accent_rgb = [0.12, 0.27, 0.16];
+            o.boots_rgb = BLACK;
             match a {
                 A::Officer => {
-                    o.jacket = Jacket::Trenchcoat;
-                    o.coat_tails = true;
+                    o.jacket_rgb = [0.34, 0.37, 0.33];
+                    o.headgear_rgb = [0.34, 0.37, 0.33];
                     o.gloves = true;
                 }
-                A::Heavy => o.headgear = Headgear::Helmet,
+                A::Heavy => {
+                    // Trapo: dark-blue greatcoat and cap, black band.
+                    o.jacket_rgb = [0.13, 0.16, 0.27];
+                    o.trousers_rgb = [0.12, 0.14, 0.22];
+                    o.headgear_rgb = [0.13, 0.16, 0.27];
+                    o.accent_rgb = [0.06, 0.06, 0.07];
+                }
                 A::Sniper => {
                     o.jacket = Jacket::Parka;
+                    o.coat_tails = false;
                     o.headgear = Headgear::Beanie;
                     o.headgear_rgb = [0.30, 0.31, 0.29];
                 }
                 A::Civilian => {
                     o.jacket = Jacket::Overalls;
+                    o.coat_tails = false;
                     o.jacket_rgb = [0.36, 0.28, 0.18];
                     o.trousers_rgb = [0.36, 0.28, 0.18];
                     o.headgear = Headgear::FlatCap;

@@ -1,0 +1,117 @@
+{
+ "duration": 21.3,
+ "shot_every": 100,
+ "shots_at": [
+  3.1,
+  6.6,
+  10.1,
+  13.6,
+  17.1,
+  20.6
+ ],
+ "mission": 8,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "plaza wide xmas",
+   "cam": {
+    "pos": [
+     0,
+     2.0,
+     46
+    ],
+    "look_at": [
+     0,
+     6.5,
+     -5
+    ],
+    "fov": 62
+   }
+  },
+  {
+   "t": 3.5,
+   "label": "f3 corridor cubicles",
+   "cam": {
+    "pos": [
+     -16.5,
+     12.3,
+     -7.2
+    ],
+    "look_at": [
+     -3,
+     11.3,
+     -11.5
+    ],
+    "fov": 65
+   }
+  },
+  {
+   "t": 7.0,
+   "label": "f3 core wreath + cubicle C",
+   "cam": {
+    "pos": [
+     0.6,
+     12.3,
+     -9.0
+    ],
+    "look_at": [
+     1.8,
+     11.3,
+     -21.5
+    ],
+    "fov": 65
+   }
+  },
+  {
+   "t": 10.5,
+   "label": "f3 north cubicle D",
+   "cam": {
+    "pos": [
+     -4.8,
+     12.3,
+     -29.8
+    ],
+    "look_at": [
+     0.5,
+     11.1,
+     -35.2
+    ],
+    "fov": 65
+   }
+  },
+  {
+   "t": 14.0,
+   "label": "f4 west cubicle F",
+   "cam": {
+    "pos": [
+     -17.3,
+     16.0,
+     -12.5
+    ],
+    "look_at": [
+     -15.0,
+     14.9,
+     -25.0
+    ],
+    "fov": 65
+   }
+  },
+  {
+   "t": 17.5,
+   "label": "f3 east office cubicle E",
+   "cam": {
+    "pos": [
+     9.5,
+     12.3,
+     -33.0
+    ],
+    "look_at": [
+     17,
+     11.2,
+     -38.8
+    ],
+    "fov": 65
+   }
+  }
+ ]
+}

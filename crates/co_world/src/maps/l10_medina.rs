@@ -42,6 +42,9 @@ const SPANS: [(f32, f32); 12] = [
     (63.0, 74.0),
 ];
 
+/// South face of blocks (5,10) / (6,10): the side passages off the start street are z WIDE_ALLEY_Z..63 (wave 3).
+const WIDE_ALLEY_Z: f32 = 59.5;
+
 fn mid(i: usize) -> f32 {
     (SPANS[i].0 + SPANS[i].1) * 0.5
 }
@@ -115,6 +118,10 @@ pub fn build() -> Kit {
                 continue;
             }
             if let Some(h) = roof_h(cx, rz) {
+                // wave 3 (G8, J20 #2): blocks (5,10) and (6,10) stop 2 m short so the side passages at the stair
+                // foot are 3.5 m wide (z 59.5..63) and read as lanes from the spawn, not as 1.5 m door slots (the
+                // over-the-shoulder camera hides the west one behind the agent, so the east one matters most)
+                let z1 = if matches!((cx, rz), (5, 10) | (6, 10)) { WIDE_ALLEY_Z } else { z1 };
                 k.cbx(v(x0, 0.0, z0), v(x1, h, z1), Plaster, LIME[(cx + rz) % 4], "house");
             }
         }
@@ -247,6 +254,7 @@ pub fn build() -> Kit {
 
     // ================================================================ set dressing (props)
     street_faces(&mut k);
+    start_reads(&mut k);
     rooftops(&mut k);
     market(&mut k);
     minaret(&mut k, mc);
@@ -266,6 +274,7 @@ fn street_faces(k: &mut Kit) {
                 continue;
             }
             let (z0, z1) = SPANS[rz];
+            let z1 = if matches!((cx, rz), (5, 10) | (6, 10)) { WIDE_ALLEY_Z } else { z1 };
             let zc = (z0 + z1) * 0.5;
             // blue dado along the whole face
             k.prop(Box, v(face_x + frame(yaw).0.x * 0.03, 0.6, zc), v(0.04, 1.2, z1 - z0), Vec3::ZERO, BLUE, Plaster, "blue dado");
@@ -299,6 +308,55 @@ fn street_faces(k: &mut Kit) {
         let x = if i % 2 == 0 { -1.75 } else { 1.75 };
         pot_plant(k, v(x, 0.0, z), 0.9, [0.70, 0.40, 0.25], [0.25, 0.55, 0.25]);
     }
+}
+
+/// Wave 3 (G8, J20 #2): make the routes off the start street READABLE from the spawn (z 74, looking north
+/// through the z 68 gate). Props only (the geometry already exists; M10 sits at 395/400 solids):
+///  - the west street stair (10 steps, z 61 -> 57, up onto the 4 m roofs of block (5,10)): zellige risers
+///    alternating blue / green, a blue sloped balustrade + black iron handrail, geranium pots, a red
+///    parasol + chair on the roof terrace it lands on;
+///  - the two side alleys at z 61.5..63 (west = blue-washed "Chefchaouen" passage, east = ochre): painted
+///    walls for the first 5 m, a tiled lintel + brass lantern over each mouth, a terracotta paving band
+///    across the street linking both mouths;
+///  - a blue enamel street plaque "RUE SIAGHINE" (the medina's jewellers' street) on the gate band, white letters.
+fn start_reads(k: &mut Kit) {
+    let (x, z0) = (-1.4f32, 61.0f32);
+    for i in 0..10 {
+        let col = if i % 2 == 0 { BLUE } else { TILES[0] };
+        k.prop(Box, v(x, 0.4 * i as f32 + 0.2, z0 - 0.4 * i as f32 + 0.012), v(1.22, 0.4, 0.02), Vec3::ZERO, col, Plaster, "stair riser");
+    }
+    let ang = std::f32::consts::FRAC_PI_4;
+    let len = (32.0f32).sqrt();
+    k.prop(Box, v(-0.74, 2.0 + 0.45, z0 - 2.0), v(len, 0.9, 0.12), v(FRAC_PI_2, 0.0, ang), BLUE, Plaster, "stair balustrade");
+    k.prop(Box, v(-0.74, 2.0 + 0.97, z0 - 2.0), v(len + 0.4, 0.06, 0.06), v(FRAC_PI_2, 0.0, ang), [0.08, 0.08, 0.09], Steel, "stair handrail");
+    for i in [2usize, 6] {
+        pot_plant(k, v(-1.85, 0.4 * (i + 1) as f32, z0 - 0.4 * i as f32 - 0.2), 0.7, [0.72, 0.38, 0.22], [0.75, 0.15, 0.25]);
+    }
+    let t = v(-5.0, 4.0, 57.8);
+    k.prop(Cylinder, t + Vec3::Y * 1.1, v(0.07, 2.2, 0.07), Vec3::ZERO, [0.9, 0.9, 0.88], Steel, "parasol");
+    k.prop(Cone, t + Vec3::Y * 2.3, v(2.6, 0.55, 2.6), Vec3::ZERO, [0.85, 0.22, 0.18], Fabric, "parasol");
+    k.prop(Box, t + v(1.0, 0.25, 0.4), v(0.5, 0.5, 0.5), Vec3::ZERO, [0.95, 0.95, 0.95], Rubber, "plastic chair");
+    // side alleys (z 61.5..63): painted walls, tiled lintel + lantern at the mouth, paving band across the street
+    for (sx, wall) in [(-1.0f32, [0.22f32, 0.45, 0.85]), (1.0, [0.88, 0.66, 0.30])] {
+        // the whole 9.5 m passage + the wall facing its far end are washed, so it reads as a lane, not a door
+        let zs = WIDE_ALLEY_Z;
+        for zf in [zs + 0.03, 62.97] {
+            k.prop(Box, v(sx * 6.75, 1.9, zf), v(9.5, 3.8, 0.04), Vec3::ZERO, wall, Plaster, "alley wash");
+        }
+        k.prop(Box, v(sx * 12.97, 1.9, (zs + 63.0) * 0.5), v(0.04, 3.8, 63.0 - zs), Vec3::ZERO, wall, Plaster, "alley wash");
+        laundry(k, v(sx * 2.4, 3.3, zs), v(sx * 2.4, 3.2, 63.0), 31 + sx as u32);
+        k.prop(Box, v(sx * 2.25, 2.6, zs - 0.25), v(0.25, 0.4, 0.25), Vec3::ZERO, [0.80, 0.60, 0.25], Steel, "alley lantern");
+        k.prop(Cone, v(sx * 2.25, 2.9, zs - 0.25), v(0.3, 0.2, 0.3), Vec3::ZERO, [0.80, 0.60, 0.25], Steel, "alley lantern");
+        // terracotta paving runs from the street centre into the passage
+        let w = 63.0 - zs - 0.1;
+        k.prop(Box, v(sx * 6.0, 0.012, (zs + 63.0) * 0.5), v(12.0, 0.02, w), Vec3::ZERO, [0.74, 0.40, 0.25], Plaster, "paving band");
+    }
+    // blue enamel street plaque on the south face of the z 68 gate band (faces the spawn), white letters
+    neon(k, "RUE SIAGHINE", v(0.0, 3.25, 68.0 + 1.0), 0.0, 0.24, [0.97, 0.97, 0.95], 0.0, false, Some([0.10, 0.28, 0.62]));
+    // painted blade sign projecting over the EAST passage mouth (faces the spawn) + the café's name over its door
+    k.prop(Box, v(1.4, 3.48, 63.1), v(1.25, 0.04, 0.04), Vec3::ZERO, [0.10, 0.10, 0.10], Steel, "sign bracket");
+    neon(k, "HAMMAM", v(1.4, 3.25, 63.1), 0.0, 0.22, [0.10, 0.28, 0.62], 0.0, false, Some([0.95, 0.92, 0.82]));
+    neon(k, "CAFE", v(-25.35, 3.1, 31.0), FRAC_PI_2, 0.4, [0.95, 0.92, 0.82], 0.0, false, Some([0.10, 0.45, 0.38]));
 }
 
 /// Roofscape: satellite dish clusters, TV aerials, laundry, plastic chairs, terrace rugs.

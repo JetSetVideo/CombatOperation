@@ -1,0 +1,4 @@
+#!/bin/sh
+# VERIFY (wave 3): run a QA python tool with numpy + pillow (uv-cached env, no pip needed).
+# Usage: tools/qa/npy tools/qa/w3px.py stats FRAME.png
+exec uv run --quiet --no-project --with numpy --with pillow python "$@"

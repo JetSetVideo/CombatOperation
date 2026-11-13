@@ -21,7 +21,7 @@
 //!   `gear_player_model`, `gear_foregrip_gap_cm` (left wrist -> foregrip, for MOTION2).
 use crate::state::*;
 use bevy::prelude::*;
-use co_body::gear::{self as cg, CarrySpot, DropBody, GunFamily, GunSpec, PartMat, Shape};
+use co_body::gear::{self as cg, CarryPolicy, CarrySpot, DropBody, GunFamily, GunSpec, PartMat, Shape};
 use co_body::{hitboxes_into, pose_is_valid, rest_pose, Archetype, BodyDims, BodyFrame, Girth, Joint, Pose, Proportions};
 use co_combat as cc;
 use std::collections::HashMap;
@@ -33,6 +33,7 @@ impl Plugin for GearPlugin {
         app.insert_resource(GearActive)
             .init_resource::<GearCost>()
             .add_systems(Startup, init_gear_assets)
+            .add_systems(PostStartup, gun_rack)
             .add_systems(Update, (attach_gear, write_grips).chain().in_set(CoSet::Movement))
             .add_systems(Update, place_gear.in_set(CoSet::Rig));
     }
@@ -116,6 +117,9 @@ pub struct Gear {
     /// Loadout slots of the last / previous long gun held: the one shown on the back.
     pub last_long: Option<usize>,
     pub prev_long: Option<usize>,
+    /// G1: what the body shows besides the hands' weapon (player: from the mission; bots: military,
+    /// they carry only their held weapon anyway).
+    pub policy: CarryPolicy,
 }
 
 #[derive(Component)]
@@ -248,6 +252,28 @@ fn spawn_item(commands: &mut Commands, a: &GearAssets, model: usize) -> Entity {
     root
 }
 
+/// QA hook (CHAR3, weapon silhouettes vs labels): `CO_CHAR3_GUNS=1` hangs every catalogue model on a
+/// rack 3 m in front (+X) of the player spawn, right side toward the spawn, muzzles to +Z, in two columns
+/// (catalogue order top-down, left column first). Static, never touched by `place_gear`.
+fn gun_rack(mut commands: Commands, assets: Option<Res<GearAssets>>, spawns: Option<Res<SpawnPoints>>, mut tel: ResMut<Telemetry>) {
+    if !std::env::var("CO_CHAR3_GUNS").is_ok_and(|v| v == "1") {
+        return;
+    }
+    let (Some(a), Some(sp)) = (assets, spawns) else { return };
+    let rows = a.models.len().div_ceil(2);
+    for (i, m) in a.models.iter().enumerate() {
+        let (col, row) = (i / rows, i % rows);
+        let mid = Vec3::new(3.0, 2.55 - 0.2 * row as f32, -0.85 + 1.75 * col as f32);
+        // Weapon -Z (muzzle) -> world +Z; weapon +X (right side) -> world -X (toward the spawn).
+        let rot = Quat::from_rotation_y(std::f32::consts::PI);
+        let origin = sp.player + mid - rot * Vec3::new(0.0, 0.0, -m.spec.length * 0.5);
+        let e = spawn_item(&mut commands, &a, i);
+        commands.entity(e).insert((Transform { translation: origin, rotation: rot, ..default() }, Visibility::Inherited));
+        eprintln!("[char3] rack col {col} row {row}: {} ({:?}, {:.2} m)", m.id, m.spec.family, m.spec.length);
+    }
+    tel.set("char3_rack_models", a.models.len() as f64);
+}
+
 // --- loadout rules (same as COMBAT / BOTS) ---------------------------------------------
 
 /// The player's 5 slots: mission loadout when it names 5 known weapons, else the era kit
@@ -366,6 +392,7 @@ fn attach_gear(
                 strap,
                 last_long: None,
                 prev_long: None,
+                policy: if is_player { cg::carry_policy(level.as_ref().map(|l| l.mission_id).unwrap_or(0)) } else { CarryPolicy::Military },
             },
         ));
     }
@@ -570,12 +597,19 @@ fn place_gear(
         }
 
         // 4. Hand item.
+        // G1: a weapon whose carry spot is not shown on this body (long gun in the bag on a covert
+        // mission, pistol in the clutch under a dress) appears in the hands at the hand-over instead
+        // of flying out of an invisible sling.
+        let cur_spot_raw = cur_slot.map(|i| gear.spots[i]).unwrap_or(cur_spot);
+        let spot_hidden = !matches!(cur_spot_raw, CarrySpot::Stowed) && !cg::body_shows(gear.policy, cur_spot_raw, false)
+            || matches!(cur_spot_raw, CarrySpot::Stowed) && gear.policy != CarryPolicy::Military;
+        let hand_shown = dead || phase == 0 || grip.held || !spot_hidden;
         if let Ok((mut t, mut item, mut vis)) = items.get_mut(gear.hand) {
             set_model(&mut item, cur, &a, &mut parts);
             t.translation = place.0;
             t.rotation = place.1;
-            *vis = Visibility::Inherited;
-            n_items += 1;
+            *vis = if hand_shown { Visibility::Inherited } else { Visibility::Hidden };
+            n_items += hand_shown as u32;
         }
         grip.muzzle_world = place.0 + place.1 * spec.muzzle();
         if grip.held {
@@ -613,8 +647,10 @@ fn place_gear(
             }
         }
         let cur_long = cur_slot.is_some_and(|i| i < n_slots && is_long(gear.spots[i]));
-        let back_slot = if cur_long && phase == 1 {
-            // The held long gun is on its way to the back: nothing else there.
+        let policy = gear.policy;
+        let back_slot = if cur_long || !cg::body_shows(policy, CarrySpot::Back, false) {
+            // G1: never two long guns on one body (a long gun in the hands, or on its way to the back),
+            // and no slung long gun at all on covert / dress missions.
             None
         } else {
             let pref = if cur_long { gear.prev_long } else { gear.last_long };
@@ -658,6 +694,9 @@ fn place_gear(
                         continue;
                     }
                 }
+            } else if !cg::body_shows(policy, gear.spots[i], cur_long) {
+                *vis = Visibility::Hidden;
+                continue;
             } else {
                 carry_world(m, gear.spots[i])
             };
@@ -695,9 +734,31 @@ fn place_gear(
                 }
             }
             if is_player {
+                // G1 closure: long guns drawn on the body incl. the hands (must stay <= 1) and the policy.
+                let hand_long = hand_shown && cur_long;
+                tel.set("gear_body_long", (n_back + hand_long as u32) as f64);
+                tel.set("gear_long_on_body", (n_back + hand_long as u32) as f64); // VERIFY's name
+                tel.set("gear_policy", policy as u8 as f64);
                 tel.set("gear_slung", n_back as f64);
                 tel.set("gear_strap_segs", if pts.is_some() { STRAP_SEGS as f64 } else { 0.0 });
             }
+        }
+        // CAMERA3 R1 (G7): when the lens is pushed into the agent, camera.rs hides the player's rig root;
+        // the gear items and strap are not its children, so they hide here with it (previous frame's flag).
+        if is_player && tel.counters.get("camera_player_hidden").is_some_and(|v| *v > 0.5) {
+            for e in std::iter::once(gear.hand).chain(gear.carried.iter().copied()) {
+                if let Ok((_, _, mut v)) = items.get_mut(e) {
+                    *v = Visibility::Hidden;
+                }
+            }
+            for e in gear.strap.iter() {
+                if let Ok((_, mut v)) = straps.get_mut(*e) {
+                    *v = Visibility::Hidden;
+                }
+            }
+            tel.set("gear_hidden_with_rig", 1.0);
+        } else if is_player {
+            tel.set("gear_hidden_with_rig", 0.0);
         }
     }
     let us = cost.us + t0.elapsed().as_secs_f64() * 1e6;

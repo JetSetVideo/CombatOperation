@@ -25,7 +25,7 @@ impl Plugin for FxPlugin {
         app.insert_resource(FxRng(Rng::new(7)))
             .init_resource::<FxState>()
             .add_systems(Startup, setup_fx)
-            .add_systems(Update, (fx_events, fx_particles, fx_tracers, fx_words).chain().in_set(CoSet::Hud));
+            .add_systems(Update, (fx_events, fx_particles, fx_tracers, fx_words, fx_word_ink).chain().in_set(CoSet::Hud));
     }
 }
 
@@ -44,7 +44,76 @@ pub struct FxRng(pub Rng);
 
 // ---------------------------------------------------------------- pure rules
 
-/// Onomatopoeia for a gunshot. `burst` = this shooter fired < 0.35 s ago.
+/// G6: weapon classes for the lettering (a .357 revolver goes BLAM!, a rifle never FUMP).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WClass {
+    Pistol,
+    Revolver,
+    Smg,
+    Rifle,
+    Sniper,
+    Shotgun,
+    Crossbow,
+}
+
+/// Weapon class from the weapon's display name (COMBAT catalogue), the caliber as fallback.
+pub fn weapon_class(name: &str, caliber: Caliber) -> WClass {
+    use Caliber::*;
+    let n = name.to_lowercase();
+    if n.contains("revolver") {
+        WClass::Revolver
+    } else if n.contains("crossbow") || n.contains("xbow") {
+        WClass::Crossbow
+    } else if n.contains("shotgun") {
+        WClass::Shotgun
+    } else if n.contains("sniper") || n.contains("anti-materiel") || n.contains("long-range") {
+        WClass::Sniper
+    } else if n.contains("smg") || n.contains("submachine") {
+        WClass::Smg
+    } else if n.contains("rifle") || n.contains("carbine") {
+        WClass::Rifle
+    } else if n.contains("pistol") {
+        WClass::Pistol
+    } else {
+        match caliber {
+            Magnum357 => WClass::Revolver,
+            Nato556 | Soviet762x39 | Nato762 => WClass::Rifle,
+            Lapua338 | Bmg50 => WClass::Sniper,
+            Gauge12 => WClass::Shotgun,
+            Bolt => WClass::Crossbow,
+            Lr22 | Acp32 | Para9 | Acp45 => WClass::Pistol,
+        }
+    }
+}
+
+/// Onomatopoeia per weapon class (G6). `burst` = this shooter fired < 0.35 s ago.
+/// FUMP is kept for smoke / launchers only.
+pub fn word_for_class(class: WClass, suppressed: bool, burst: bool) -> &'static str {
+    if suppressed {
+        return "PFFT";
+    }
+    match (class, burst) {
+        (WClass::Pistol, false) => "PAN!",
+        (WClass::Pistol, true) => "PAN! PAN!",
+        (WClass::Revolver, _) => "BLAM!",
+        (WClass::Smg, false) => "TAK!",
+        (WClass::Smg, true) => "BRRRT!",
+        (WClass::Rifle, false) => "KRAK!",
+        (WClass::Rifle, true) => "TAC-TAC-TAC!",
+        (WClass::Sniper, _) => "KA-BLAM!",
+        (WClass::Shotgun, _) => "BOOM!",
+        (WClass::Crossbow, _) => "THWIP",
+    }
+}
+
+/// Does this weapon throw a spent case per shot? Revolvers keep theirs in the cylinder,
+/// crossbows have none.
+pub fn ejects_brass(class: WClass) -> bool {
+    !matches!(class, WClass::Revolver | WClass::Crossbow)
+}
+
+/// Onomatopoeia for a gunshot by caliber only (kept for callers without a weapon name).
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn word_for_shot(caliber: Caliber, suppressed: bool, burst: bool) -> &'static str {
     use Caliber::*;
     if suppressed || caliber == Lr22 {
@@ -70,9 +139,9 @@ pub fn word_for_material(m: MaterialId) -> &'static str {
         Wood | Plywood => "TOK",
         Steel | SheetMetal => "KLANG",
         Glass | Ice => "KRSSH",
-        Concrete | ReinforcedConcrete | Brick | Plaster | Drywall => "PAF",
+        Concrete | ReinforcedConcrete | Brick | Plaster | Drywall => "TCHAK",
         Water => "PLOUF",
-        Sand | Dirt => "FUMP",
+        Sand | Dirt => "THUP",
         Fabric | Rubber => "FFT",
         Flesh | Bone | Kevlar => "WHAK!",
         Air => "",
@@ -400,6 +469,9 @@ pub struct Word {
     pub tilt: f32,
     pub shooter: u32,
     pub dirty: bool,
+    /// A shot word (counts toward "one word per burst") and whether it was ever on screen.
+    pub shot: bool,
+    pub seen: bool,
 }
 
 /// Pool bookkeeping (pure data; the ECS side mirrors it).
@@ -425,6 +497,13 @@ pub struct FxState {
     pub words_pushed: u32,
     pub words_in_centre: u32,
     pub words_recycled: u64,
+    /// G6 closure: player bursts, bursts whose word reached the screen, hit/miss words,
+    /// revolver casings (must stay 0).
+    pub bursts: u32,
+    pub bursts_worded: u32,
+    pub hit_words: u32,
+    pub miss_words: u32,
+    pub revolver_brass: u32,
     pub smoke_clouds: u32,
     pub muzzle_grip: u64,
     pub cracks: u64,
@@ -465,7 +544,12 @@ impl FxState {
         let live = self.words.iter().filter(|w| w.active).count();
         let mut slot = self.w_cursor % n;
         if live >= WORD_CAP.min(n) {
-            if let Some((i, _)) = self.words.iter().enumerate().filter(|(_, w)| w.active).max_by(|a, b| a.1.age.total_cmp(&b.1.age)) {
+            // Recycle the oldest word, but never a player's shot word before it was seen (G6:
+            // one lettered word per burst), unless every live word is one.
+            let unseen_shot = |w: &Word| w.shot && !w.seen;
+            let pick = self.words.iter().enumerate().filter(|(_, w)| w.active && !unseen_shot(w)).max_by(|a, b| a.1.age.total_cmp(&b.1.age));
+            let pick = pick.or_else(|| self.words.iter().enumerate().filter(|(_, w)| w.active).max_by(|a, b| a.1.age.total_cmp(&b.1.age)));
+            if let Some((i, _)) = pick {
                 slot = i;
                 self.words_recycled += 1;
             }
@@ -536,6 +620,10 @@ pub struct FxSlot(pub usize);
 pub struct FxTracer(pub usize);
 #[derive(Component)]
 pub struct FxWordSlot(pub usize);
+/// G6: ink outline copy of word slot `.0`, offset by `.1` x the stroke width (every SFX word
+/// is lettered with a real contour, never a bare grey fill).
+#[derive(Component)]
+pub struct FxWordInk(pub usize, pub Vec2);
 
 fn shape_index(s: FxShape) -> usize {
     match s {
@@ -620,6 +708,20 @@ fn setup_fx(
             Visibility::Hidden,
             FxWordSlot(i),
         ));
+    }
+    for i in 0..MAX_WORDS {
+        for d in [Vec2::new(1.0, 1.0), Vec2::new(-1.0, 1.0), Vec2::new(1.0, -1.0), Vec2::new(-1.0, -1.0), Vec2::new(1.4, 0.0), Vec2::new(-1.4, 0.0)] {
+            commands.spawn((
+                Node { position_type: PositionType::Absolute, width: Val::Px(500.0), ..default() },
+                Text::new(""),
+                TextFont { font: font.clone(), font_size: 32.0, ..default() },
+                TextColor(Color::BLACK),
+                TextLayout::new_with_justify(JustifyText::Center),
+                GlobalZIndex(4),
+                Visibility::Hidden,
+                FxWordInk(i, d),
+            ));
+        }
     }
     st.particles = vec![Particle::default(); MAX_PARTICLES];
     st.muzzle_frames = std::env::var("CO_FXHUD_MUZZLE_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -849,6 +951,8 @@ fn fx_events(
                 st.smoke_events += 1;
                 let floor = solids.ground_height(pos.x, pos.z, pos.y + 0.5);
                 smoke_cloud_sized(st, rng, *pos, floor, *radius, *seconds);
+                // FUMP is the smoke / launcher word (never a gunshot).
+                st.say(Word { text: "FUMP!", pos: Vec3::new(pos.x, floor + radius * 0.9, pos.z), life: 0.9, base: 40.0, color: paper, shadow: ink, tilt: -0.12, shooter: u32::MAX, ..default() });
             }
             GameEvent::ShotFired { shooter, origin, dir, caliber, suppressed } => {
                 let props = caliber.props();
@@ -870,7 +974,12 @@ fn fx_events(
                     muzzle_star(st, muzzle, dir, cam_rot, 0.2 + props.loudness * 0.22, FxInk::Flash);
                     smoke_puff(st, rng, muzzle, dir * 1.2, 0.09, 0.9);
                 }
-                if *caliber != Caliber::Bolt {
+                let wname = grips.iter().find(|(a, _)| a.id == *shooter).map(|(_, g)| g.name.as_str()).unwrap_or("");
+                let class = weapon_class(wname, *caliber);
+                if ejects_brass(class) {
+                    if class == WClass::Revolver {
+                        st.revolver_brass += 1;
+                    }
                     // Short flick (~1 m to the side), not a stream across the whole frame.
                     let (port, vel) = casing_launch(muzzle, dir, cam_pos, rng.range(1.0, 1.6), rng.range(1.1, 1.7), rng.range(0.1, 0.4));
                     let floor = solids.ground_height(port.x, port.z, port.y);
@@ -887,7 +996,7 @@ fn fx_events(
                 let own = Some(*shooter) == pid || origin.distance(cam_pos) < 4.0;
                 let at = if own { *origin + Vec3::Y * 0.55 + right * 0.8 } else { *origin + Vec3::Y * 0.35 + right * 0.25 };
                 let shrink = if own { 0.6 } else { 1.0 };
-                let text = word_for_shot(*caliber, *suppressed, burst);
+                let text = word_for_class(class, *suppressed, burst);
                 let slot = match prev {
                     Some(i) if burst && st.words.get(st.last_shot[i].2).is_some_and(|w| w.active && w.shooter == sid) => {
                         let ws = st.last_shot[i].2;
@@ -899,10 +1008,18 @@ fn fx_events(
                         w.life = (w.age + 0.4).max(w.life);
                         ws
                     }
-                    _ => st.say(Word {
-                        text, pos: at, life: 0.55, base: shrink * if *suppressed { 26.0 } else { 34.0 + 30.0 * props.loudness.min(1.4) },
-                        color: if *suppressed { paper } else { yellow }, shadow: ink, tilt: rng.range(-0.2, 0.2), shooter: sid, ..default()
-                    }),
+                    _ => {
+                        // G6: every burst of the player's gets its word (counted until it is seen).
+                        st.bursts += own as u32;
+                        // Other shooters' words are smaller and paper-coloured so they never read
+                        // as the player's hit feedback (yellow = own shot, red = own hit).
+                        let (base, color) = if own {
+                            (shrink * if *suppressed { 26.0 } else { 34.0 + 30.0 * props.loudness.min(1.4) }, if *suppressed { paper } else { yellow })
+                        } else {
+                            (if *suppressed { 20.0 } else { 22.0 + 14.0 * props.loudness.min(1.4) }, paper)
+                        };
+                        st.say(Word { text, pos: at, life: 0.6, base, color, shadow: ink, tilt: rng.range(-0.2, 0.2), shooter: sid, shot: own, ..default() })
+                    }
                 };
                 match prev {
                     Some(i) => st.last_shot[i] = (sid, now, slot),
@@ -928,8 +1045,10 @@ fn fx_events(
                 let floor = solids.ground_height(pos.x, pos.z, pos.y + 0.1);
                 spawn_impact(st, rng, *pos, *normal, kind, impact_count(kind, *energy_j), floor);
                 let text = word_for_material(*material);
+                // Misses: a dust/debris puff + a small paper material word (never the red hit word).
                 if !text.is_empty() && pos.distance(cam_pos) < 70.0 && !st.recent_word_near(text, *pos, 1.5, 0.25) {
-                    st.say(Word { text, pos: *pos + *normal * 0.2, life: 0.6, base: 30.0, color: paper, shadow: ink, tilt: rng.range(-0.3, 0.3), shooter: u32::MAX, ..default() });
+                    st.miss_words += 1;
+                    st.say(Word { text, pos: *pos + *normal * 0.2, life: 0.6, base: 24.0, color: paper, shadow: ink, tilt: rng.range(-0.3, 0.3), shooter: u32::MAX, ..default() });
                 }
             }
             GameEvent::Penetration { entry, exit, material, energy_left_j, .. } => {
@@ -944,7 +1063,7 @@ fn fx_events(
                     st.say(Word { text: "PIOUU", pos: *pos + Vec3::Y * 0.2, life: 0.5, base: 24.0, color: paper, shadow: ink, tilt: 0.25, shooter: u32::MAX, ..default() });
                 }
             }
-            GameEvent::BodyHit { pos, dir, part, .. } => {
+            GameEvent::BodyHit { pos, dir, part, shooter, victim, .. } => {
                 let d = dir.normalize_or(Vec3::NEG_Z);
                 ink_star(st, *pos - d * 0.06, if part.is_headshot() { 0.34 } else { 0.26 }, 0.2, FxInk::Star);
                 for _ in 0..5 {
@@ -954,8 +1073,15 @@ fn fx_events(
                         life: rng.range(0.25, 0.4), size: rng.range(0.04, 0.07), grow: 0.3, roll: rng.range(0.0, 6.3), spin: 8.0, ..default()
                     });
                 }
-                if !part.is_headshot() && !st.recent_word_near("WHAK!", *pos, 1.0, 0.2) {
-                    st.say(Word { text: "WHAK!", pos: *pos + Vec3::Y * 0.3, life: 0.5, base: 28.0, color: paper, shadow: ink, tilt: -0.2, shooter: u32::MAX, ..default() });
+                // G6 hit vs miss: the player's confirmed hits letter a big RED word on the body
+                // (a headshot gets the HUD's HEADSHOT! + strip instead); a hit on the player a
+                // small red "UNH!" beside them (the HUD adds the edge vignette + direction tick).
+                if Some(*shooter) == pid && !part.is_headshot() && !st.recent_word_near("WHAK!", *pos, 1.0, 0.2) {
+                    st.hit_words += 1;
+                    st.say(Word { text: "WHAK!", pos: *pos + Vec3::Y * 0.3, life: 0.6, base: 36.0, color: red, shadow: ink, tilt: -0.2, shooter: u32::MAX, ..default() });
+                } else if Some(*victim) == pid && !st.recent_word_near("UNH!", *pos, 2.0, 0.4) {
+                    let side = Vec3::new(dir.z, 0.0, -dir.x).normalize_or(Vec3::X);
+                    st.say(Word { text: "UNH!", pos: me + Vec3::Y * 1.9 + side * 0.6, life: 0.5, base: 24.0, color: red, shadow: ink, tilt: 0.15, shooter: u32::MAX, ..default() });
                 }
             }
             GameEvent::Noise { pos, loudness, kind, source } => match kind {
@@ -1236,6 +1362,10 @@ fn fx_words(
             continue;
         };
         shown += 1;
+        if w.shot && !w.seen {
+            w.seen = true;
+            st.bursts_worded += 1;
+        }
         if w.dirty {
             w.dirty = false;
             text.0.clear();
@@ -1288,11 +1418,112 @@ fn fx_words(
     tel.set("fx_us", st.cpu_ms as f64 * 1000.0);
     tel.set("fx_crack_words", st.cracks as f64);
     tel.set("fx_step_words", st.steps_words as f64);
+    tel.set("fx_bursts", st.bursts as f64);
+    tel.set("fx_bursts_worded", st.bursts_worded as f64);
+    tel.set("fx_hit_words", st.hit_words as f64);
+    tel.set("fx_miss_words", st.miss_words as f64);
+    tel.set("fx_revolver_brass", st.revolver_brass as f64);
+}
+
+/// Stroke width (px) of a word's ink outline at font size `fs`.
+pub fn outline_px(fs: f32) -> f32 {
+    (fs * 0.06).clamp(1.5, 4.0)
+}
+
+type WordInkQ<'w, 's> = Query<
+    'w,
+    's,
+    (&'static FxWordInk, &'static mut Node, &'static mut Text, &'static mut TextFont, &'static mut TextColor, &'static mut Visibility, &'static mut Transform),
+    (Without<FxWordSlot>, Without<FxSlot>, Without<FxTracer>),
+>;
+
+/// Mirror every visible word into its 6 ink copies (outline in the word's contour colour).
+fn fx_word_ink(
+    st: Res<FxState>,
+    main: Query<(&FxWordSlot, &Node, &Text, &TextFont, &TextColor, &Visibility, &Transform), Without<FxWordInk>>,
+    mut ink: WordInkQ,
+) {
+    let mut by: Vec<Option<(&Node, &Text, &TextFont, &TextColor, &Visibility, &Transform)>> = vec![None; MAX_WORDS];
+    for (slot, n, t, f, c, v, tf) in &main {
+        if slot.0 < by.len() {
+            by[slot.0] = Some((n, t, f, c, v, tf));
+        }
+    }
+    for (wi, mut node, mut text, mut font, mut color, mut vis, mut tf) in &mut ink {
+        let Some(Some((n, t, f, c, v, mtf))) = by.get(wi.0).copied() else { continue };
+        if *v == Visibility::Hidden {
+            if *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+            }
+            continue;
+        }
+        if text.0 != t.0 {
+            text.0.clone_from(&t.0);
+        }
+        if font.font_size != f.font_size {
+            font.font_size = f.font_size;
+        }
+        let o = wi.1 * outline_px(f.font_size);
+        let (Val::Px(l), Val::Px(tp)) = (n.left, n.top) else { continue };
+        node.left = Val::Px(l + o.x);
+        node.top = Val::Px(tp + o.y);
+        let contour = st.words.get(wi.0).map_or(Color::BLACK, |w| w.shadow);
+        let want = contour.with_alpha(c.0.alpha());
+        if color.0 != want {
+            color.0 = want;
+        }
+        *tf = *mtf;
+        if *vis != Visibility::Visible {
+            *vis = Visibility::Visible;
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn words_follow_the_weapon_class() {
+        // G6 (J13): a .357 goes BLAM!, a 5.56 rifle never FUMP, SMG bursts BRRRT, .22 PFFT.
+        let cases = [
+            (".357 six-shot revolver", Caliber::Magnum357, false, false, "BLAM!"),
+            ("5.56 assault rifle", Caliber::Nato556, false, false, "KRAK!"),
+            ("5.56 assault rifle", Caliber::Nato556, false, true, "TAC-TAC-TAC!"),
+            ("9mm compact SMG", Caliber::Para9, false, true, "BRRRT!"),
+            ("9mm compact SMG", Caliber::Para9, false, false, "TAK!"),
+            ("9mm service pistol", Caliber::Para9, false, false, "PAN!"),
+            ("Silenced .22 spy pistol", Caliber::Lr22, true, false, "PFFT"),
+            ("12ga pump shotgun", Caliber::Gauge12, false, false, "BOOM!"),
+            ("7.62 bolt sniper rifle", Caliber::Nato762, false, false, "KA-BLAM!"),
+            ("Pistol-grip crossbow", Caliber::Bolt, false, false, "THWIP"),
+        ];
+        for (name, cal, sup, burst, want) in cases {
+            assert_eq!(word_for_class(weapon_class(name, cal), sup, burst), want, "{name}");
+        }
+        for name in [".357 six-shot revolver", "5.56 assault rifle", "9mm compact SMG", "7.62x39 assault rifle", ".45 service pistol"] {
+            for burst in [false, true] {
+                assert_ne!(word_for_class(weapon_class(name, Caliber::Nato556), false, burst), "FUMP");
+            }
+        }
+        // Revolvers (and crossbows) throw no brass; everything else does.
+        assert!(!ejects_brass(weapon_class(".357 snub revolver", Caliber::Magnum357)));
+        assert!(!ejects_brass(weapon_class("", Caliber::Magnum357)));
+        assert!(ejects_brass(weapon_class("9mm service pistol", Caliber::Para9)));
+        assert!(ejects_brass(weapon_class("5.56 assault rifle", Caliber::Nato556)));
+    }
+
+    #[test]
+    fn unseen_player_shot_words_are_not_recycled() {
+        let mut st = FxState { words: vec![Word::default(); MAX_WORDS], ..default() };
+        let mine = st.say(Word { text: "KRAK!", life: 5.0, shot: true, ..default() });
+        st.words[mine].age = 4.0;
+        for _ in 0..40 {
+            st.say(Word { text: "TCHAK", life: 5.0, ..default() });
+        }
+        assert!(st.words[mine].active && st.words[mine].text == "KRAK!", "the oldest word is the player's unseen shot word: kept");
+        assert!(outline_px(12.0) >= 1.5 && outline_px(80.0) <= 4.0);
+    }
 
     #[test]
     fn shot_words_by_caliber() {
@@ -1309,7 +1540,8 @@ mod tests {
         assert_eq!(word_for_material(MaterialId::Wood), "TOK");
         assert_eq!(word_for_material(MaterialId::SheetMetal), "KLANG");
         assert_eq!(word_for_material(MaterialId::Glass), "KRSSH");
-        assert_eq!(word_for_material(MaterialId::Concrete), "PAF");
+        assert_eq!(word_for_material(MaterialId::Concrete), "TCHAK");
+        assert_ne!(word_for_material(MaterialId::Dirt), "FUMP", "FUMP is the smoke word");
         assert_eq!(impact_kind(MaterialId::Water), ImpactKind::Splash);
         assert_eq!(impact_kind(MaterialId::Brick), ImpactKind::Dust);
     }

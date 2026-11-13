@@ -1,0 +1,162 @@
+{
+ "duration": 14.2,
+ "shot_every": 1000,
+ "shots_at": [
+  3.4,
+  5.2,
+  7.8,
+  9.4,
+  10.8,
+  12.2,
+  13.6
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "briefing",
+   "god": true,
+   "aim_at": "point:12.00,2.90,62.00",
+   "slot": 1
+  },
+  {
+   "t": 2.0,
+   "label": "agent front 3/4",
+   "god": true,
+   "cam": {
+    "pos": [
+     2.4,
+     2.85,
+     63.0
+    ],
+    "look_at": [
+     0.0,
+     2.5,
+     62.0
+    ],
+    "fov": 40
+   },
+   "aim_at": "point:12.00,2.90,62.00",
+   "slot": 1
+  },
+  {
+   "t": 3.8,
+   "label": "agent back",
+   "god": true,
+   "cam": {
+    "pos": [
+     2.3,
+     3.05,
+     63.1
+    ],
+    "look_at": [
+     0.0,
+     2.55,
+     62.0
+    ],
+    "fov": 44
+   },
+   "aim_at": "point:-12.00,2.90,62.00",
+   "slot": 1
+  },
+  {
+   "t": 5.6,
+   "label": "gun slot1 left side",
+   "god": true,
+   "cam": {
+    "pos": [
+     0.25,
+     2.8,
+     63.25
+    ],
+    "look_at": [
+     -0.3,
+     2.7,
+     62.0
+    ],
+    "fov": 34
+   },
+   "aim_at": "point:-12.00,2.90,62.00",
+   "slot": 1
+  },
+  {
+   "t": 8.2,
+   "label": "lineup wide",
+   "god": true,
+   "cam": {
+    "pos": [
+     0.6,
+     3.1,
+     62.0
+    ],
+    "look_at": [
+     4.0,
+     2.5,
+     62.0
+    ],
+    "fov": 62
+   },
+   "aim_at": "point:-12.00,2.90,62.00",
+   "slot": 1
+  },
+  {
+   "t": 9.8,
+   "label": "face guard panel",
+   "god": true,
+   "cam": {
+    "pos": [
+     3.05,
+     3.19,
+     59.12
+    ],
+    "look_at": [
+     4.0,
+     3.16,
+     59.0
+    ],
+    "fov": 20
+   },
+   "aim_at": "point:-12.00,2.90,62.00",
+   "slot": 1
+  },
+  {
+   "t": 11.200000000000001,
+   "label": "face heavy panel",
+   "god": true,
+   "cam": {
+    "pos": [
+     3.05,
+     3.26,
+     60.12
+    ],
+    "look_at": [
+     4.0,
+     3.23,
+     60.0
+    ],
+    "fov": 20
+   },
+   "aim_at": "point:-12.00,2.90,62.00",
+   "slot": 1
+  },
+  {
+   "t": 12.600000000000001,
+   "label": "face officer panel",
+   "god": true,
+   "cam": {
+    "pos": [
+     3.05,
+     3.17,
+     61.12
+    ],
+    "look_at": [
+     4.0,
+     3.14,
+     61.0
+    ],
+    "fov": 20
+   },
+   "aim_at": "point:-12.00,2.90,62.00",
+   "slot": 1
+  }
+ ]
+}

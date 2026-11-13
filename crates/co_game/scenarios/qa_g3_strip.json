@@ -1,0 +1,109 @@
+{
+ "duration": 22.0,
+ "mission": 0,
+ "god": true,
+ "shot_every": 0.25,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "idle at the range"
+  },
+  {
+   "t": 1.0,
+   "slot": 2,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "aim at the nearest bot head"
+  },
+  {
+   "t": 2.5,
+   "slot": 2,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "fire": true,
+   "label": "QA G3 headshot burst"
+  },
+  {
+   "t": 2.9,
+   "slot": 2,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "QA G3 hold (strip up?)"
+  },
+  {
+   "t": 5.5,
+   "slot": 2,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "fire": true,
+   "label": "QA G3 headshot burst"
+  },
+  {
+   "t": 5.9,
+   "slot": 2,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "QA G3 hold (strip up?)"
+  },
+  {
+   "t": 8.5,
+   "slot": 2,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "fire": true,
+   "label": "QA G3 headshot burst"
+  },
+  {
+   "t": 8.9,
+   "slot": 2,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "QA G3 hold (strip up?)"
+  },
+  {
+   "t": 11.5,
+   "slot": 2,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "fire": true,
+   "label": "QA G3 headshot burst"
+  },
+  {
+   "t": 11.9,
+   "slot": 2,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "QA G3 hold (strip up?)"
+  },
+  {
+   "t": 14.5,
+   "slot": 2,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "fire": true,
+   "label": "QA G3 headshot burst"
+  },
+  {
+   "t": 14.9,
+   "slot": 2,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "QA G3 hold (strip up?)"
+  },
+  {
+   "t": 17.5,
+   "slot": 2,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "fire": true,
+   "label": "QA G3 headshot burst"
+  },
+  {
+   "t": 17.9,
+   "slot": 2,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "QA G3 hold (strip up?)"
+  }
+ ]
+}

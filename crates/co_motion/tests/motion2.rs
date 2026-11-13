@@ -319,7 +319,9 @@ fn two_hand_grip_puts_palms_on_grip_and_foregrip() {
         }
         if g.long_gun() {
             assert!((along - (g.foregrip_from_butt - g.grip_from_butt)).abs() < 0.03, "{name}: support hand on the foregrip");
-            assert!(off_line < 0.03, "{name}: support hand on the bore line");
+            // MOTION4: the support palm rides FORE_LIFT (3 cm) above the firing palm's drop line =
+            // GEAR's fore-grip point (3.5 cm under the bore vs 6.5-7 cm for the grip).
+            assert!((off_line - co_motion::locomotion::FORE_LIFT).abs() < 0.015, "{name}: support hand on the handguard line");
         } else {
             assert!((pl - pr).length() < 0.08, "{name}: cup grip, hands together");
         }
@@ -417,7 +419,7 @@ fn gear_specs_put_the_butt_in_the_shoulder_pocket() {
         let off = ((palm_l - palm_r) - d * along).length();
         println!("   support palm {:.3} m along the bore, {:.3} m off it, left arm extension {:.2}", along, off, arm_ext);
         assert!((plate - sh).length() < 0.16, "{id}: butt plate in the shoulder pocket");
-        assert!(off < 0.03, "{id}: support palm on the bore line");
+        assert!((off - co_motion::locomotion::FORE_LIFT).abs() < 0.015, "{id}: support palm on the handguard line (MOTION4 FORE_LIFT)");
         assert!((palm_l - fore).length() < 0.06 || arm_ext > 0.95, "{id}: support palm on the foregrip, or as far as the arm reaches");
     }
 }

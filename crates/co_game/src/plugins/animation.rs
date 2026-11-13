@@ -142,6 +142,29 @@ pub fn load_mults(lo: Option<&LoadoutView>) -> (LoadMults, f32) {
     lo.map_or((LoadMults::default(), 0.0), |l| (LoadMults { speed: l.speed_mult, accel: l.accel_mult, jump: l.jump_mult, stride: l.stride_mult }, l.limp))
 }
 
+/// MOTION4: GEAR's weapon models by catalogue display name AND id (same rule as `plugins/gear.rs`:
+/// family from the id, a can when `suppressed` except the crossbow). Grenades / unknown = None.
+#[derive(Default)]
+pub struct GunModels(std::collections::HashMap<String, co_body::gear::GunSpec>);
+
+impl GunModels {
+    fn get(&mut self, name: &str) -> Option<&co_body::gear::GunSpec> {
+        if self.0.is_empty() {
+            for d in co_combat::catalogue() {
+                let Some(fam) = co_body::gear::GunFamily::from_id(d.id) else { continue };
+                if fam.is_grenade() {
+                    continue;
+                }
+                let can = d.suppressed && fam != co_body::gear::GunFamily::Crossbow;
+                let spec = co_body::gear::gun_spec(fam, d.length_m, can, d.era_from);
+                self.0.insert(d.name.to_string(), spec.clone());
+                self.0.insert(d.id.to_string(), spec);
+            }
+        }
+        self.0.get(name)
+    }
+}
+
 /// Test hook (`CO_MOTION2_GRIP=rifle|pistol|sniper|holster`): a synthetic `WeaponGrip` for
 /// actors that have none, so the grip IK can be screenshot before/without GEAR.
 fn fake_grip() -> Option<GripInput> {
@@ -167,6 +190,9 @@ fn animate(
     mut fake: Local<Option<Option<GripInput>>>,
     mut test_limp: Local<Option<Option<f32>>>,
     mut test_hit: Local<(Option<bool>, f32, u32)>,
+    mut models: Local<GunModels>,
+    mut frame_no: Local<u64>,
+    mut test_bothit: Local<(Option<Option<f32>>, f32, u32)>,
     mut q: Query<(
         &Transform,
         &mut Kinematics,
@@ -182,6 +208,8 @@ fn animate(
     )>,
 ) {
     let t0 = std::time::Instant::now();
+    *frame_no += 1;
+    let n_frame = *frame_no;
     if time.delta_secs() <= 0.0 {
         return; // sim paused (briefing / pause menu): hold every pose
     }
@@ -212,6 +240,32 @@ fn animate(
             th.2 += 1;
         }
     }
+    // QA hook `CO_MOTION4_TEST_BOTHIT=<period s>` (visual test only): from 3 s, every period of sim
+    // time a real 9 mm-class `BodyHit` (chest, 350 J, along the player -> bot line) on the living bot
+    // nearest to the player, so main-view hit-reaction frames are repeatable (pick frames by
+    // `motion3.last_hit_age_ms`; the bot's position is `motion4.test_bot_x/z`).
+    let bh = &mut *test_bothit;
+    if let Some(period) = *bh.0.get_or_insert_with(|| std::env::var("CO_MOTION4_TEST_BOTHIT").ok().and_then(|v| v.parse::<f32>().ok()).filter(|p| *p > 0.1)) {
+        bh.1 += time.delta_secs();
+        if bh.1 >= 3.0 + period * bh.2 as f32 {
+            bh.2 += 1;
+            let me = q.iter().find(|x| x.10).map(|x| x.0.translation);
+            if let Some(me) = me {
+                let target = q
+                    .iter()
+                    .filter(|x| !x.10 && x.6.map_or(true, |h| h.alive) && x.7.is_some())
+                    .min_by(|a, b| a.0.translation.distance(me).total_cmp(&b.0.translation.distance(me)))
+                    .map(|x| (x.7.unwrap().id, x.0.translation));
+                if let Some((id, at)) = target {
+                    let dir = (at - me).with_y(0.0).normalize_or(Vec3::Z);
+                    bus.emit(GameEvent::BodyHit { victim: id, shooter: co_core::EntityId(1), part: co_core::BodyPart::Chest, pos: at + Vec3::Y * 1.35, dir, damage: 0.0, energy_j: 350.0, projectile: None });
+                    tele.set("motion4.test_bot_x", at.x as f64);
+                    tele.set("motion4.test_bot_z", at.z as f64);
+                    tele.add("motion4.test_bothit_n", 1.0);
+                }
+            }
+        }
+    }
     // MOTION3: shots fired this frame -> per-shot body recoil of the shooter (momentum by caliber).
     let mut shots: Vec<(co_core::EntityId, f32)> = Vec::new();
     for e in bus.read_new() {
@@ -226,6 +280,7 @@ fn animate(
     // than 1.5 s), shortest continuous grounded time among ragdolls older than 6 s, bot idle shift.
     let (mut rag_h_max, mut rag_ground_min, mut n_old) = (0.0f32, f32::MAX, 0u32);
     let (mut idle_cm_max, mut n_idle_shift) = (0.0f32, 0u32);
+    let (mut bot_flinch_max, mut n_bot_react) = (0.0f32, 0u32);
     for (tf, mut k, mut mc, mut pc, aim, lo, hp, actor, props, grip, is_player) in &mut q {
         n += 1;
         let mc = &mut *mc;
@@ -370,6 +425,14 @@ fn animate(
                 limp = l; // test hook: visible limp without a leg wound
             }
         }
+        // MOTION4: GEAR's model of the weapon in the hands -> co_motion's capsule clearance.
+        let gun_key = match (is_player, lo, grip) {
+            (true, Some(l), _) if !l.weapon_name.is_empty() => Some(l.weapon_name.as_str()),
+            (_, _, Some(g)) if !g.name.is_empty() => Some(g.name.as_str()),
+            _ => None,
+        };
+        let spec = gun_key.and_then(|k| models.get(k));
+        mc.state.set_gun(spec);
         let grip_in = match grip {
             Some(g) => Some(GripInput { held: g.held, two_handed: g.two_handed, length_m: g.length_m, grip_from_butt: g.grip_from_butt, foregrip_from_butt: g.foregrip_from_butt }),
             None => fake,
@@ -432,6 +495,11 @@ fn animate(
             }
         }
         if !is_player {
+            // MOTION4: bots visibly reacting to a hit this frame (flinch envelope >= 0.25).
+            bot_flinch_max = bot_flinch_max.max(mc.state.react_hold);
+            if mc.state.react_hold >= 0.25 {
+                n_bot_react += 1;
+            }
             let cm = (mc.state.idle_side * 4.5 * mc.state.idle_w).abs();
             idle_cm_max = idle_cm_max.max(cm);
             if cm > 2.0 {
@@ -509,6 +577,23 @@ fn animate(
             tele.set("motion3.recoil", st.recoil.x as f64);
             tele.set("motion3.flinch", st.hits.flinch as f64);
             tele.set("motion3.sprint", st.sprint as f64);
+            // MOTION4 (G2) closure numbers on GEAR's real model as placed in this pose.
+            tele.set("motion4.gun_push_cm", (st.gun_push.length() * 100.0) as f64);
+            // (every 2nd frame: ~25 us on the dense model; the counters hold the last value)
+            if let (Some(sp), Some(g), true) = (st.gun.as_ref(), grip_in, n_frame % 2 == 0) {
+                if g.held && (sp.length - g.length_m).abs() < 0.01 && !pc.ragdoll {
+                    let f = co_motion::fit::gun_fit_pts(&pc.pose, &st.props, sp, &st.gun_pts);
+                    tele.set("motion4.stock_pen_cm", (f.pen * 100.0) as f64);
+                    tele.set("motion4.stock_clip_cm", (f.clip * 100.0) as f64);
+                    tele.set("motion4.clip_part", f.pen_part as u8 as f64);
+                    tele.set("motion4.hg_gap_cm", (f.hg_gap * 100.0) as f64);
+                    tele.set("motion4.fore_gap_cm", (f.fore_gap * 100.0) as f64);
+                    tele.set("motion4.butt_contact_cm", (f.butt_contact * 100.0) as f64);
+                    tele.set("motion4.long_gun", g.long_gun() as u8 as f64);
+                    let mx = tele.counters.get("motion4.stock_clip_max_cm").copied().unwrap_or(0.0);
+                    tele.set("motion4.stock_clip_max_cm", mx.max((f.clip * 100.0) as f64));
+                }
+            }
             tele.set("motion2.top_speed_anim", st.params.top_run as f64);
         }
     }
@@ -524,6 +609,8 @@ fn animate(
         tele.set("motion3.ragdolls_old", n_old as f64);
     }
     tele.set("motion3.bot_idle_shift_cm", idle_cm_max as f64);
+    tele.set("motion4.bot_flinch_max", bot_flinch_max as f64);
+    tele.set("motion4.bots_reacting", n_bot_react as f64);
     tele.set("motion3.bots_idle_shifting", n_idle_shift as f64);
     let el = t0.elapsed().as_secs_f64();
     tele.set("motion.anim_ms", el * 1000.0);

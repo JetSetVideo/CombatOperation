@@ -133,7 +133,7 @@ pub const HAND_RELAXED: u8 = 2;
 pub struct RigAssets {
     pub sphere: Handle<Mesh>,
     /// Unit frustums (height 1, bottom radius 1) indexed by `taper_index`.
-    pub frustum: [Handle<Mesh>; 4],
+    pub frustum: [Handle<Mesh>; 5],
     pub cube: Handle<Mesh>,
     pub head: Handle<Mesh>,
     pub face: Handle<Mesh>,
@@ -151,13 +151,18 @@ pub struct RigAssets {
     pub moustache: Handle<Mesh>,
     pub hair: HashMap<HairStyle, Handle<Mesh>>,
     pub headgear: HashMap<Headgear, Handle<Mesh>>,
+    /// Cloth band of the peaked cap (accent colour), head-local.
+    pub cap_band: Handle<Mesh>,
     pub mats: HashMap<u32, Handle<StandardMaterial>>,
 }
 
-pub const TAPERS: [f32; 4] = [1.0, 0.86, 0.74, 0.62];
+pub const TAPERS: [f32; 5] = [1.0, 0.86, 0.74, 0.62, 0.5];
 
 /// Hem radius / hip radius of the rigid cocktail skirt and robe (kept small: hands hang beside them).
-const SKIRT_FLARE: f32 = 1.08;
+/// Cocktail skirt: hem radius / hip radius of the full bell (CHAR3) and its top / hem radius ratio
+/// (`TAPERS` entry), i.e. waist radius = SKIRT_TOP x SKIRT_FLARE x hip.
+const SKIRT_FLARE: f32 = 1.95;
+const SKIRT_TOP: f32 = 0.5;
 const ROBE_FLARE: f32 = 1.04;
 
 fn taper_index(t: f32) -> usize {
@@ -280,29 +285,37 @@ fn face_mesh(female: bool) -> Mesh {
     let mut v = Vec::new();
     for sx in [-1.0f32, 1.0] {
         let ex = sx * 0.03;
-        // Pupil (ink oval), lid line above it.
-        v.push(ellipsoid(Vec3::new(ex - sx * 0.002, 0.124, face_z(ex, 0.124) - 0.004), Vec3::new(0.0085, 0.012, 0.006)));
-        let lid_t = if female { 0.0075 } else { 0.005 };
-        v.push(on_face(ex, 0.1365, 0.002, Vec3::new(0.038, lid_t, 0.008), sx * 0.08));
+        // Pupil (ink oval), lid line above it. CHAR3 (G3, J14 #5): ~30 % bigger so the eyes read in the XIII
+        // panel close-up (and as two dots at play scale), lid line heavier, a socket shadow under the brow.
+        v.push(ellipsoid(Vec3::new(ex - sx * 0.002, 0.1235, face_z(ex, 0.1235) - 0.005), Vec3::new(0.011, 0.0145, 0.007)));
+        let lid_t = if female { 0.0085 } else { 0.0065 };
+        v.push(on_face(ex, 0.1375, 0.002, Vec3::new(0.042, lid_t, 0.009), sx * 0.08));
+        // Lower lid tick under the outer half of the eye.
+        v.push(on_face(sx * 0.036, 0.1095, 0.0015, Vec3::new(0.018, 0.003, 0.007), -sx * 0.12));
         if female {
             // Lash flick at the outer corner + a thin arched brow (two strokes, peak toward the outside).
             v.push(on_face(sx * 0.051, 0.139, 0.002, Vec3::new(0.013, 0.005, 0.007), sx * 0.6));
             v.push(on_face(sx * 0.024, 0.155, 0.003, Vec3::new(0.022, 0.006, 0.01), sx * 0.18));
             v.push(on_face(sx * 0.043, 0.156, 0.003, Vec3::new(0.02, 0.006, 0.01), -sx * 0.25));
         } else {
-            v.push(on_face(sx * 0.032, 0.153, 0.003, Vec3::new(0.046, 0.013, 0.012), -sx * 0.14));
+            // Heavy scowling brow (enemies read hostile in the panel), thicker toward the nose.
+            v.push(on_face(sx * 0.031, 0.1535, 0.003, Vec3::new(0.05, 0.016, 0.013), -sx * 0.2));
             // Cheek crease under the outer eye corner (men only: on women it read as stubble).
             v.push(on_face(sx * 0.05, 0.095, 0.0015, Vec3::new(0.0045, 0.022, 0.006), sx * 0.35));
             // Mouth corner tick.
             v.push(on_face(sx * 0.022, 0.062, 0.002, Vec3::new(0.004, 0.011, 0.007), sx * 0.5));
         }
     }
-    // Nose: shadow line down the right side + nostril line.
-    v.push(boxm(Vec3::new(0.013, 0.1, -0.103), Vec3::new(0.005, 0.03, 0.008), Quat::from_rotation_z(0.12)));
-    v.push(boxm(Vec3::new(0.0, 0.076, -0.108), Vec3::new(0.022, 0.0045, 0.008), Quat::IDENTITY));
+    // Nose: shadow line down the right side + nostril line (heavier, CHAR3).
+    v.push(boxm(Vec3::new(0.0135, 0.1, -0.103), Vec3::new(0.0065, 0.032, 0.009), Quat::from_rotation_z(0.12)));
+    v.push(boxm(Vec3::new(0.0, 0.076, -0.108), Vec3::new(0.026, 0.006, 0.009), Quat::IDENTITY));
     // Mouth line (a thin closed line between the lips for women).
-    let mt = if female { 0.0035 } else { 0.0065 };
-    v.push(on_face(0.0, 0.061, 0.002, Vec3::new(if female { 0.034 } else { 0.042 }, mt, 0.008), 0.0));
+    let mt = if female { 0.0035 } else { 0.0085 };
+    v.push(on_face(0.0, 0.061, 0.002, Vec3::new(if female { 0.034 } else { 0.048 }, mt, 0.009), 0.0));
+    if !female {
+        // Chin cleft/shadow tick: the jaw reads as a jaw, not a blank oval, in the close-up.
+        v.push(on_face(0.0, 0.032, 0.0015, Vec3::new(0.016, 0.004, 0.007), 0.0));
+    }
     merged(v)
 }
 
@@ -311,7 +324,7 @@ fn eyes_white_mesh() -> Mesh {
     merged(
         [-1.0f32, 1.0]
             .iter()
-            .map(|&sx| ellipsoid(Vec3::new(sx * 0.03, 0.125, face_z(sx * 0.03, 0.125) + 0.001), Vec3::new(0.018, 0.0125, 0.006)))
+            .map(|&sx| ellipsoid(Vec3::new(sx * 0.03, 0.124, face_z(sx * 0.03, 0.124) + 0.0005), Vec3::new(0.021, 0.0145, 0.007)))
             .collect(),
     )
 }
@@ -353,18 +366,21 @@ fn hand_mesh(right: bool, shape: u8) -> Mesh {
         _ => (0.3, 0.4),
     };
     let mut v = vec![boxm(Vec3::new(0.0, 0.047, 0.0), Vec3::new(0.03, 0.09, 0.08), Quat::IDENTITY)];
-    // Finger blocks 13-14 mm wide on a 20 mm pitch: the 6 mm gaps give the ink pass an edge
-    // between every finger; the curl is staggered a little (index straighter, little finger tighter).
-    for (k, (z, len)) in [(-0.03f32, 0.05f32), (-0.01, 0.06), (0.01, 0.064), (0.03, 0.058)].iter().enumerate() {
+    // CHAR3 (J14 #4, "mitten blocks"): finger blocks 12 mm wide on a 23 mm pitch (11 mm gaps = ~4 px at
+    // 1080p play distance, enough for the ink pass to draw a line between every finger) and fanned a little
+    // (+-0.1 rad about the palm normal) so the outline reads as four fingers, not a paddle; the curl is
+    // staggered (index straighter, little finger tighter).
+    for (k, (z, len)) in [(-0.0345f32, 0.05f32), (-0.0115, 0.06), (0.0115, 0.064), (0.0345, 0.058)].iter().enumerate() {
         let (z, len) = (*z, *len);
         let (l1, l2) = (len * 0.55, len * 0.48);
         let stag = 0.08 * (k as f32 - 1.5);
-        let r1 = Quat::from_rotation_z(-pn * (c1 + stag));
-        let base = Vec3::new(0.0, 0.09, z);
-        v.push(boxm(base + r1 * Vec3::new(0.0, l1 * 0.5, 0.0), Vec3::new(0.02, l1 + 0.006, 0.014), r1));
-        let r2 = Quat::from_rotation_z(-pn * (c1 + stag + c2));
+        let fan = Quat::from_rotation_x(-0.065 * (k as f32 - 1.5) * if shape == HAND_RELAXED { 1.6 } else { 1.0 });
+        let r1 = fan * Quat::from_rotation_z(-pn * (c1 + stag));
+        let base = Vec3::new(0.0, 0.088, z);
+        v.push(boxm(base + r1 * Vec3::new(0.0, l1 * 0.5, 0.0), Vec3::new(0.02, l1 + 0.006, 0.012), r1));
+        let r2 = fan * Quat::from_rotation_z(-pn * (c1 + stag + c2));
         let knuckle = base + r1 * Vec3::new(0.0, l1, 0.0);
-        v.push(boxm(knuckle + r2 * Vec3::new(0.0, l2 * 0.5, 0.0), Vec3::new(0.018, l2 + 0.004, 0.013), r2));
+        v.push(boxm(knuckle + r2 * Vec3::new(0.0, l2 * 0.5, 0.0), Vec3::new(0.018, l2 + 0.004, 0.0115), r2));
     }
     // Thumb: rooted at the heel of the palm on the +Z side.
     let (ta, tb) = match shape {
@@ -400,9 +416,12 @@ fn shoe_mesh(heel: bool) -> Mesh {
         boxm(Vec3::new(0.0, -0.075, -0.06), Vec3::new(0.094, 0.016, 0.26), Quat::IDENTITY),
     ];
     if heel {
-        v[2] = boxm(Vec3::new(0.0, -0.072, -0.12), Vec3::new(0.07, 0.012, 0.15), Quat::from_rotation_x(-0.18));
-        v.push(boxm(Vec3::new(0.0, -0.07, 0.035), Vec3::new(0.03, 0.06, 0.03), Quat::IDENTITY));
-        v.push(ellipsoid(Vec3::new(0.0, -0.062, -0.18), Vec3::new(0.035, 0.022, 0.06)));
+        // 1959 court shoe (J19): slim stiletto post, low-cut vamp, pointed toe (was a chunky block heel).
+        v[0] = ellipsoid(Vec3::new(0.0, -0.04, 0.022), Vec3::new(0.036, 0.03, 0.042));
+        v[1] = ellipsoid(Vec3::new(0.0, -0.058, -0.08), Vec3::new(0.038, 0.024, 0.1));
+        v[2] = boxm(Vec3::new(0.0, -0.072, -0.12), Vec3::new(0.062, 0.01, 0.15), Quat::from_rotation_x(-0.18));
+        v.push(boxm(Vec3::new(0.0, -0.075, 0.045), Vec3::new(0.016, 0.065, 0.016), Quat::from_rotation_x(0.12)));
+        v.push(ellipsoid(Vec3::new(0.0, -0.064, -0.19), Vec3::new(0.026, 0.018, 0.065)));
     }
     merged(v)
 }
@@ -450,14 +469,16 @@ fn hair_mesh(style: HairStyle) -> Option<Mesh> {
 fn headgear_mesh(h: Headgear) -> Option<Mesh> {
     Some(match h {
         Headgear::None => return None,
+        // CHAR3 (G3): the rim rides at the brow line, tipped up at the front so the eyes stay visible in the
+        // XIII panel close-up (V2: "faceless grey helmet"); the dome still covers the skull.
         Headgear::Helmet => merged(vec![
-            dome(Vec3::new(0.0, 0.13, 0.008), Vec3::new(0.104, 0.112, 0.117), 0.12),
-            disc(Vec3::new(0.0, 0.132, 0.008), Vec3::new(0.115, 0.012, 0.128), Quat::from_rotation_x(0.12)),
+            dome(Vec3::new(0.0, 0.142, 0.012), Vec3::new(0.104, 0.11, 0.117), 0.22),
+            disc(Vec3::new(0.0, 0.144, 0.012), Vec3::new(0.114, 0.011, 0.126), Quat::from_rotation_x(0.22)),
         ]),
         Headgear::Cap => merged(vec![
             dome(Vec3::new(0.0, 0.18, 0.01), Vec3::new(0.095, 0.06, 0.104), 0.0),
             disc(Vec3::new(0.0, 0.165, 0.01), Vec3::new(0.092, 0.035, 0.1), Quat::IDENTITY),
-            boxm(Vec3::new(0.0, 0.152, -0.115), Vec3::new(0.13, 0.008, 0.06), Quat::from_rotation_x(-0.25)),
+            boxm(Vec3::new(0.0, 0.166, -0.115), Vec3::new(0.13, 0.008, 0.06), Quat::from_rotation_x(-0.18)),
         ]),
         Headgear::Beret => ellipsoid(Vec3::new(-0.018, 0.205, 0.008), Vec3::new(0.1, 0.032, 0.105)),
         Headgear::Fedora => merged(vec![
@@ -479,7 +500,7 @@ fn headgear_mesh(h: Headgear) -> Option<Mesh> {
         ]),
         Headgear::BallCap => merged(vec![
             dome(Vec3::new(0.0, 0.16, 0.01), Vec3::new(0.094, 0.08, 0.102), 0.05),
-            boxm(Vec3::new(0.0, 0.165, -0.125), Vec3::new(0.13, 0.009, 0.085), Quat::from_rotation_x(-0.12)),
+            boxm(Vec3::new(0.0, 0.172, -0.125), Vec3::new(0.13, 0.009, 0.085), Quat::from_rotation_x(-0.08)),
         ]),
         Headgear::HardHat => merged(vec![
             dome(Vec3::new(0.0, 0.16, 0.008), Vec3::new(0.1, 0.1, 0.11), 0.0),
@@ -489,6 +510,12 @@ fn headgear_mesh(h: Headgear) -> Option<Mesh> {
         Headgear::Hood => merged(vec![
             dome(Vec3::new(0.0, 0.11, 0.025), Vec3::new(0.108, 0.13, 0.118), 0.55),
             ellipsoid(Vec3::new(0.0, 0.06, 0.07), Vec3::new(0.1, 0.07, 0.07)),
+        ]),
+        Headgear::PeakedCap => merged(vec![
+            // Flat crown wider than the band, raised at the front; visor sloping down, clear of the brows.
+            Sphere::new(1.0).mesh().uv(18, 12).transformed_by(Transform { translation: Vec3::new(0.0, 0.228, -0.004), rotation: Quat::from_rotation_x(0.12), scale: Vec3::new(0.108, 0.03, 0.12) }),
+            disc(Vec3::new(0.0, 0.2, 0.006), Vec3::new(0.088, 0.05, 0.1), Quat::IDENTITY),
+            boxm(Vec3::new(0.0, 0.18, -0.118), Vec3::new(0.13, 0.008, 0.065), Quat::from_rotation_x(-0.3)),
         ]),
         Headgear::Bandana => merged(vec![
             disc(Vec3::new(0.0, 0.17, 0.006), Vec3::new(0.092, 0.03, 0.103), Quat::from_rotation_x(0.15)),
@@ -517,6 +544,7 @@ fn init_rig_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
         Headgear::HardHat,
         Headgear::Hood,
         Headgear::Bandana,
+        Headgear::PeakedCap,
     ] {
         if let Some(m) = headgear_mesh(h) {
             headgear.insert(h, meshes.add(m));
@@ -541,6 +569,7 @@ fn init_rig_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
         moustache: meshes.add(moustache_mesh()),
         hair,
         headgear,
+        cap_band: meshes.add(disc(Vec3::new(0.0, 0.192, 0.006), Vec3::new(0.091, 0.026, 0.103), Quat::IDENTITY)),
         mats: HashMap::new(),
     });
 }
@@ -689,7 +718,12 @@ fn build_rigs(
         let m_white = assets.mat(&mut mats, [0.95, 0.94, 0.9], false);
         let m_shirt = assets.mat(&mut mats, outfit.shirt_rgb, false);
         let m_vest = assets.mat(&mut mats, shade(outfit.trousers_rgb, 0.8), false);
-        let m_hand = if outfit.gloves { assets.mat(&mut mats, [0.11, 0.10, 0.09], false) } else { m_skin.clone() };
+        // Gloves: black field/leather gloves, or short white evening gloves with a cocktail dress (1959).
+        let m_hand = match (outfit.gloves, outfit.jacket) {
+            (true, Jacket::Dress) => assets.mat(&mut mats, [0.93, 0.91, 0.86], false),
+            (true, _) => assets.mat(&mut mats, [0.11, 0.10, 0.09], false),
+            _ => m_skin.clone(),
+        };
         let m_camo = outfit.camo_rgb.map(|c| assets.mat(&mut mats, c, false));
         let m_lips = assets.mat(&mut mats, [0.60, 0.13, 0.15], false);
         // Stockings under a skirt; the robe hides the legs in its own colour.
@@ -724,9 +758,34 @@ fn build_rigs(
         // Skirts, coat skirts and jacket hems.
         match (outfit.lower, outfit.jacket) {
             (Lower::Skirt, _) => {
-                // Cocktail skirt to mid-thigh, flared only a little so relaxed hands hanging at the
-                // sides stay outside it (SETS-C-R1); cloth panels carry it to the knee.
-                pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, -0.165 * s, 0.01 * s), Quat::IDENTITY, Vec3::new(hip_rx * SKIRT_FLARE, 0.34 * s, 0.15 * s * g.torso)), fr_t(0.74), m_jacket.clone()));
+                // CHAR3 (J19, G-dress): 1959 cocktail dress = fitted bodice + FULL bell skirt from the
+                // waist to just below the knee (New Look line, petticoat volume), one rigid bell with an
+                // even hem instead of the ragged cloth panels that read as a "tunic". Pleat lines give the
+                // ink pass the folds; a black sash with a back bow marks the waist.
+                let knee_y = local_in(Frame::Pelvis, rest.get(Joint::KneeL)).y;
+                let (top_y, hem_y) = (0.0, knee_y - 0.05 * s);
+                let (hem_rx, hem_rz) = (hip_rx * SKIRT_FLARE, 0.15 * s * g.torso * SKIRT_FLARE);
+                pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, (top_y + hem_y) * 0.5, 0.01 * s), Quat::IDENTITY, Vec3::new(hem_rx, top_y - hem_y, hem_rz)), fr_t(SKIRT_TOP), m_jacket.clone()));
+                // Hem band (slightly darker, a little proud) so the hem line is one clean ink edge.
+                let band_h = 0.035 * s;
+                pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, hem_y + band_h * 0.5, 0.01 * s), Quat::IDENTITY, Vec3::new(hem_rx * 1.02, band_h, hem_rz * 1.02)), fr_t(0.97), m_jacket_dk.clone()));
+                // Pleats: thin dark strips down the bell surface (8 around).
+                for k in 0..8 {
+                    let th = (k as f32 + 0.5) / 8.0 * std::f32::consts::TAU;
+                    let (sx, cz) = (th.sin(), th.cos());
+                    let (r0x, r0z) = (hem_rx * SKIRT_TOP * sx, hem_rz * SKIRT_TOP * cz);
+                    let (r1x, r1z) = (hem_rx * sx, hem_rz * cz);
+                    let a = Vec3::new(r0x * 1.03, top_y - 0.06 * s, r0z * 1.03 + 0.01 * s);
+                    let b = Vec3::new(r1x * 1.01, hem_y + band_h, r1z * 1.01 + 0.01 * s);
+                    let d = b - a;
+                    let rot = Quat::from_rotation_arc(Vec3::Y, d.normalize());
+                    pieces.push((framed(Frame::Pelvis, (a + b) * 0.5, rot, Vec3::new(0.007 * s, d.length(), 0.007 * s)), assets.cube.clone(), m_jacket_dk.clone()));
+                }
+                // Waist sash + back bow.
+                pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, 0.01 * s, 0.008 * s), Quat::IDENTITY, Vec3::new(waist_r * 1.03, 0.045 * s, depth * 1.0)), fr_t(1.0), m_ink.clone()));
+                for sx in [-1.0f32, 1.0] {
+                    pieces.push((framed(Frame::Pelvis, Vec3::new(sx * 0.035 * s, 0.015 * s, depth + 0.02 * s), Quat::from_rotation_z(sx * 0.5), Vec3::new(0.045 * s, 0.028 * s, 0.03 * s)), assets.sphere.clone(), m_ink.clone()));
+                }
             }
             (Lower::Robe, _) => {
                 // Djellaba: straight robe body, narrow enough for hands hanging at the sides.
@@ -735,6 +794,13 @@ fn build_rigs(
             (_, Jacket::Trenchcoat) => {
                 // Flared skirt (wide at the bottom) down to mid-thigh; tails continue below.
                 pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, -0.16 * s, 0.01 * s), Quat::IDENTITY, Vec3::new(hip_rx * 1.22, 0.32 * s, 0.15 * s * g.torso)), fr_t(0.86), m_jacket.clone()));
+                // Greatcoat front (CHAR3, M5 VoPo): double-breasted, two rows of 3 bright buttons.
+                for sx in [-1.0f32, 1.0] {
+                    for k in 0..3 {
+                        let y = c_top - (0.07 + 0.075 * k as f32) * s;
+                        pieces.push((framed(Frame::Chest, Vec3::new(sx * 0.055 * s, y, -depth * 0.98 - 0.006 * s), Quat::IDENTITY, Vec3::splat(0.012 * s)), assets.sphere.clone(), m_white.clone()));
+                    }
+                }
             }
             (_, Jacket::Parka) => {
                 pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, -0.1 * s, 0.01 * s), Quat::IDENTITY, Vec3::new(hip_rx * 1.16, 0.2 * s, 0.13 * s * g.torso)), fr_t(0.86), m_jacket.clone()));
@@ -855,6 +921,9 @@ fn build_rigs(
             let m = if matches!(outfit.headgear, Headgear::Beret | Headgear::Bandana) { m_accent.clone() } else { m_hat.clone() };
             pieces.push((framed(Frame::Head, Vec3::ZERO, Quat::IDENTITY, head_sc), h, m));
         }
+        if outfit.headgear == Headgear::PeakedCap {
+            pieces.push((framed(Frame::Head, Vec3::ZERO, Quat::IDENTITY, head_sc), assets.cap_band.clone(), m_accent.clone()));
+        }
 
         // Limb camouflage on one bone (radius at the bone start `r`, taper `tp`).
         let camo_on = |pieces: &mut Vec<(Attach, Handle<Mesh>, Handle<StandardMaterial>)>, a: Joint, b: Joint, r: f32, tp: f32, k0: usize| match outfit.camo {
@@ -888,6 +957,10 @@ fn build_rigs(
             pieces.push((Attach::Ball { j: el, r: 0.051 * s * g.limb }, assets.sphere.clone(), if outfit.sleeves == Sleeves::Long || outfit.sleeves == Sleeves::Rolled { m_jacket.clone() } else { m_skin.clone() }));
             pieces.push((Attach::Seg { a: el, b: wr, r: rf, ext: 0.0 }, fr_t(0.74), m_fore.clone()));
             pieces.push((Attach::Ball { j: wr, r: 0.03 * s }, assets.sphere.clone(), m_hand.clone()));
+            if outfit.gloves && outfit.jacket == Jacket::Dress {
+                // Evening glove cuff over the lower forearm: the glove edge reads against the bare arm.
+                pieces.push((Attach::Band { a: el, b: wr, t0: 0.62, t1: 1.02, r: rf * 1.04 }, fr_t(0.74), m_hand.clone()));
+            }
             match outfit.sleeves {
                 // Rolled cuff above the elbow; short sleeve over the upper arm.
                 Sleeves::Rolled => pieces.push((Attach::Band { a: el, b: wr, t0: -0.04, t1: 0.16, r: rf * 1.18 }, assets.frustum[0].clone(), m_jacket_dk.clone())),
@@ -953,7 +1026,8 @@ fn build_rigs(
         if outfit.scarf {
             chains.push((mk(Frame::Chest, Vec3::new(0.05 * s, c_top - 0.005 * s, depth * 0.75), Vec3::new(0.15, -1.0, 0.45), 6, 0.055 * s, ChainParams::SCARF), 0.012 * s, 0.075 * s, m_accent.clone()));
         }
-        if outfit.coat_tails {
+        // The full cocktail skirt is one rigid bell (no panels: they read as a ragged tunic hem).
+        if outfit.coat_tails && outfit.lower != Lower::Skirt {
             // Panels hang from just inside the skirt hem ring (radius at the hem = scale x).
             // Coat: 4 nodes to the knee; cocktail skirt: 3 short nodes; robe: 7 nodes to the ankle.
             let (hem_y, nodes, seg, kx) = match outfit.lower {

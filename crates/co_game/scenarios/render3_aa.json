@@ -1,0 +1,10 @@
+{
+  "duration": 4.5,
+  "shot_every": 0,
+  "shots_at": [2.5, 3.5],
+  "mission": 10,
+  "keys": [
+    {"t": 0.0, "label": "R3 AA A/B: static street cam (M10 medina, hard ink + shadow edges)",
+     "cam": {"pos": [0, 2.4, 78.5], "look_at": [0, 3, 40], "fov": 62}}
+  ]
+}

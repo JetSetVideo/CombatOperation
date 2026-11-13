@@ -1,0 +1,54 @@
+{
+ "duration": 16.5,
+ "shot_every": 0,
+ "shots_at": [
+  4.1,
+  4.5,
+  6.3,
+  6.7,
+  8.5,
+  8.9,
+  10.7,
+  11.1,
+  12.9,
+  13.3,
+  15.1,
+  15.5
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "QA G1 spawn (briefing)"
+  },
+  {
+   "t": 2.5,
+   "weapon_key": 1,
+   "label": "QA G1 slot key 1 in hands"
+  },
+  {
+   "t": 4.7,
+   "weapon_key": 2,
+   "label": "QA G1 slot key 2 in hands"
+  },
+  {
+   "t": 6.9,
+   "weapon_key": 3,
+   "label": "QA G1 slot key 3 in hands"
+  },
+  {
+   "t": 9.1,
+   "weapon_key": 4,
+   "label": "QA G1 slot key 4 in hands"
+  },
+  {
+   "t": 11.3,
+   "weapon_key": 5,
+   "label": "QA G1 slot key 5 in hands"
+  },
+  {
+   "t": 13.5,
+   "weapon_key": 1,
+   "label": "QA G1 slot key 1 in hands"
+  }
+ ]
+}

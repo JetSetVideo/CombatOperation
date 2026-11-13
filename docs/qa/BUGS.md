@@ -108,3 +108,39 @@ Effect: every timed route on map 0 (tour, campaign mission 0, all qa_play_* prob
 OBSERVED numbers (`tools/qa/trace.py`, metrics.jsonl `player.pos`/`player.speed`); cause INFERRED (root motion / ground
 collision / harness steering `move_axis 0.25` when yaw error > 0.6 rad — no yaw telemetry to tell; @PERF a `player.yaw` field would help).
 - Repro: `python3 tools/qa/matrix.py --tag x --only tour` then compare `player.pos` deltas with `player.speed` between shots 2 and 3.
+
+---
+# Wave 3 (VERIFY)
+
+### BUG-012 · S3 (readability, G7 intro) · CAMERA3 (`plugins/camera.rs` intro caption box) · VERIFIED (fixed CAMERA3-7)
+Intro caption line 2 loses its last word(s) at the 960x540 window (1920x1080 Retina frame): the box has `max_width 60 %` and
+the wrapped remainder of line 2 is clipped. OBSERVED, `qa_g7_intro` run `intro_2` (binary ~13:10):
+- M5 shot 2 `~/.hermes/cache/scratch/verify/intro_2/m5/020_006.0s.png` crop [0,0,1100,330]: "EAST BERLIN. AUTUMN 1972. /
+  SODIUM LAMPS. PATROLS BETWEEN THE" (source text ends "...PATROLS BETWEEN THE WAGONS.").
+- M10 shot 2 `intro_2/m10/019_005.7s.png` same crop: "TANGIER. APRIL 2010. / EVERY ROOF IS A ROAD. THE STAIR IS THE".
+Vision read on the full-res crops (both: "cut off mid-sentence, no terminal punctuation"). Fix: let line 2 wrap inside the box
+(grow the box) or shorten the strings to fit; add a unit test on the caption length budget per font size.
+- RE-TEST (binary 13:40, run `intro_3`, middle frame of each intro shot, M5 + M10, crops [0,100,1250,330]): all 6 captions end
+  with a full stop — "PATROLS BETWEEN THE WAGONS.", "EVERY ROOF IS A ROAD.", "THE STAIR, OR THE ALLEY SQUEEZE." (vision).
+  CAMERA3 test `intro_captions_fit_one_line_of_the_caption_box` (<= 36 chars). VERIFIED.
+
+### BUG-013 · S3 (mission completion, intermittent 1/3) · TACTICS-area (`plugins/bots.rs`, no live owner) per PARENT triage · OPEN
+`mission_1_run` stalled once in 3 runs on this wave's binaries (tools/qa/w3missions.sh, one instance at a time, 960x540):
+| run | binary | result |
+|---|---|---|
+| m_a | 13:40:15 | STALLED — watchdog stuck.json at run_s 442.2 (since 367.2), pos (10.65, 9.2, -63.35), objectives 11+12 done |
+| m_b | 14:10:23 | completed 248.2 s, grade B, alarm true, 0 damage |
+| m_c | 14:10:23 | completed 235.0 s, grade B, alarm true, 0 damage |
+Counters of the stalled run (`~/.hermes/cache/scratch/verify/m_a/m1/metrics.jsonl`, shots every 15 s, + trace.jsonl 0.25 s):
+- Bots within 3 m of (11, 9.2, -62) (the final stall point): NONE in any shot t 225-435 (`ai_bot<N>_x/y/z` all > 3 m away).
+- The stall actually starts on the GROUND floor at t 217.6: the agent reaches (14.32, 6.0, -52.79) and never reaches wp94
+  (14.75, 6.0, -52.75) next to door interactive 1034 (c (15.0, 7.1, -52.15), 1.2 x 2.2 m) in wall (12.175, 7.45, -52.15) 4.35 x 0.3 m;
+  STILL at (13.25-13.46, 6.0, -52.65) t 225-270, then the wait_max timeouts skip wp94/wp95 (the door) and the later keys
+  (wp97-wp100) walk the agent into the stair well and up to floor 9.2, where it ends at (10.65, 9.2, -63.35).
+- Only bot within 12 m during the stall: bot 3 at (11.8-13.6, 13.2-15.6, -53.8..-54.7) (the floor above), state 3->4->3, act 4->6,
+  awareness 0.88 -> 1.0 -> 0.78 (it raised the alarm at t 211.8: `aw` 1.0, `combat` 1, when the agent ran down from the 12.4 floor).
+  In gate 2 the agent passed (14.72, 6.0, -52.30) at t 229.6 with alarm 0.
+- No bot was within 4 m of the door (14.75, 6.0, -52) in the 15-s samples t 210-270 (a bot crossing between samples is not excluded).
+Hypotheses (INFERRED, not proven): (a) the door leaf 1034 was left in a state (opened by a searching bot / swung leaf) that blocks
+the wp94 corner; (b) a bot body-blocked between 15-s samples. Needs a door-state counter (`world_door_<id>_open`) or a 0.25 s bot
+trace near the door to decide. Repro: `tools/qa/w3missions.sh <tag> 1` (1 stall in 3 runs).

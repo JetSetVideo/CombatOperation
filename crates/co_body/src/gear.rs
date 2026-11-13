@@ -100,7 +100,8 @@ impl Furniture {
     pub fn rgb(self) -> [f32; 3] {
         match self {
             Furniture::Wood => [0.52, 0.30, 0.14],
-            Furniture::Polymer => [0.14, 0.14, 0.15],
+            // Near-black so a 1980s M16 / polymer stock never grades to "wood brown" (J14 on M7).
+            Furniture::Polymer => [0.085, 0.085, 0.095],
             Furniture::Olive => [0.30, 0.34, 0.18],
             Furniture::Steel => [0.34, 0.35, 0.38],
         }
@@ -108,6 +109,8 @@ impl Furniture {
 }
 
 pub const METAL_RGB: [f32; 3] = [0.17, 0.18, 0.21];
+/// Diameter of a pistol suppressor (slide is 32 mm tall).
+pub const SUPPRESSOR_PISTOL_D: f32 = 0.045;
 pub const ACCENT_RGB: [f32; 3] = [0.72, 0.72, 0.68];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -295,7 +298,8 @@ pub fn gun_spec(family: GunFamily, length: f32, suppressed: bool, era_from: u16)
     match family {
         Pistol | Revolver => {
             // Slide/frame on the bore; the hand sits under the rear of the slide.
-            let can = if suppressed { (l * 0.42).min(0.14) } else { 0.0 };
+            // CHAR3 (J14 #7): the can must read at play scale: ~45 % of the gun, 1.4x the slide height.
+            let can = if suppressed { (l * 0.45).min(0.15) } else { 0.0 };
             let body = l - can;
             grip = 0.045;
             fore = grip;
@@ -320,7 +324,10 @@ pub fn gun_spec(family: GunFamily, length: f32, suppressed: bool, era_from: u16)
             }
             b.bx(Detail, Accent, grip - 0.035, grip + 0.012, -0.042, 0.006, 0.006); // trigger guard bar
             if can > 0.0 {
-                b.cyl(Suppressor, Metal, body - 0.005, l, 0.0, 0.034);
+                b.cyl(Suppressor, Metal, body - 0.005, l, 0.0, SUPPRESSOR_PISTOL_D);
+                // Bright end caps: two accent rings so the tube reads as a separate can, not a long slide.
+                b.cyl(Detail, Accent, body - 0.004, body + 0.008, 0.0, SUPPRESSOR_PISTOL_D + 0.004);
+                b.cyl(Detail, Accent, l - 0.01, l, 0.0, SUPPRESSOR_PISTOL_D + 0.004);
             }
         }
         TubeSmg | DrumSmg | CompactSmg => {
@@ -383,14 +390,25 @@ pub fn gun_spec(family: GunFamily, length: f32, suppressed: bool, era_from: u16)
             if family == Carbine {
                 b.bx(Stock, Furniture, 0.0, 0.05, -0.02, 0.045, 0.11);
                 b.bx(Stock, Metal, 0.03, stock, 0.0, 0.028, 0.03); // buffer tube
+            } else if family == ModernAssault {
+                // M16 (CHAR3, J14/J19: must not read as an AK): straight-line stock in line with the bore.
+                b.bx(Stock, Furniture, 0.0, stock, -0.012, 0.045, 0.085);
             } else {
                 b.bx(Stock, Furniture, 0.0, stock, -0.028, 0.045, 0.11);
             }
             b.bx(Receiver, Metal, stock, stock + recv, 0.0, 0.052, 0.07);
-            let hg_mat = if family == ModernAssault || family == Carbine { Furniture } else { Furniture };
-            b.bx(Handguard, hg_mat, stock + recv, stock + recv + hg, 0.0, 0.055, 0.062);
+            if family == ModernAssault {
+                // Round ribbed handguard (M16A1), slimmer than the AK / FAL box handguard.
+                b.cyl(Handguard, Furniture, stock + recv, stock + recv + hg, 0.0, 0.058);
+                for k in 1..4 {
+                    let z = stock + recv + hg * k as f32 / 4.0;
+                    b.cyl(Detail, Metal, z - 0.004, z + 0.004, 0.0, 0.061);
+                }
+            } else {
+                b.bx(Handguard, Furniture, stock + recv, stock + recv + hg, 0.0, 0.055, 0.062);
+            }
             b.cyl(Barrel, Metal, stock + recv + hg, l, 0.0, 0.022);
-            b.cyl(Detail, Accent, l - 0.045, l, 0.0, 0.03); // muzzle device
+            b.cyl(Detail, Accent, l - 0.045, l, 0.0, if family == ModernAssault { 0.026 } else { 0.03 }); // muzzle device (M16 birdcage)
             b.handle(Furniture, grip, -0.03, 0.095, 0.034, 0.045, 0.32);
             match family {
                 ClassicAssault => {
@@ -405,9 +423,18 @@ pub fn gun_spec(family: GunFamily, length: f32, suppressed: bool, era_from: u16)
                     b.sight(stock + 0.03, 0.035, 0.03);
                 }
                 ModernAssault => {
-                    b.mag(Metal, stock + recv * 0.7, -0.03, 0.17, 0.028, 0.065, 0.12);
-                    b.bx(Sight, Metal, stock + recv * 0.05, stock + recv * 0.85, 0.06, 0.02, 0.05); // carry handle
-                    b.sight(stock + recv + hg - 0.01, 0.03, 0.06); // tall front sight
+                    // Straight 20-round magazine (M16A1), no banana curve.
+                    b.mag(Metal, stock + recv * 0.7, -0.03, 0.14, 0.028, 0.065, 0.0);
+                    // Carry handle with the open window under it: rear post (rear sight), front post, top bar.
+                    let (h0, h1) = (stock + recv * 0.06, stock + recv * 0.8);
+                    b.bx(Sight, Metal, h0, h0 + 0.03, 0.06, 0.022, 0.05);
+                    b.bx(Sight, Metal, h1 - 0.02, h1, 0.055, 0.022, 0.04);
+                    b.bx(Sight, Metal, h0, h1, 0.082, 0.02, 0.014);
+                    b.sight(h0 + 0.012, 0.089, 0.012); // rear aperture
+                    // A-frame front sight tower over the gas block.
+                    let fz = stock + recv + hg + 0.012;
+                    b.raw(Sight, Metal, Shape::Box, Vec3::new(0.0, 0.035, -fz), Vec3::new(0.012, 0.07, 0.03), Quat::from_rotation_x(0.0));
+                    b.raw(Sight, Metal, Shape::Box, Vec3::new(0.0, 0.03, -(fz + 0.012)), Vec3::new(0.012, 0.06, 0.012), Quat::from_rotation_x(-0.45));
                 }
                 _ => {
                     b.mag(Metal, stock + recv * 0.7, -0.03, 0.15, 0.028, 0.065, 0.14);
@@ -629,6 +656,42 @@ pub fn carry_local(spec: &GunSpec, spot: CarrySpot, s: f32, half_w: f32, depth: 
             let at = Vec3::new(-half_w - 0.025 * s, -0.035 * s, 0.02 * s);
             (at - rot * Vec3::new(0.0, 0.0, -l * 0.5), rot)
         }
+    }
+}
+
+/// What the body may show besides the weapon in the hands (G1, jury V2: "show ONLY the active
+/// loadout's weapons on the body: no default slung rifle on sidearm/covert missions, never two long
+/// guns"). Chosen per mission from the agent's dossier role.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CarryPolicy {
+    /// Uniformed soldier (M0 range recruit, M1 commando, M7 jungle commando): ONE long gun slung on the
+    /// back while a sidearm is in the hands, hip holster and belt grenades shown.
+    Military,
+    /// Plain-clothes agent / cop (M3, M5, M6, M8, M9, M10): no long gun on the body (bag / car /
+    /// stashed); hip holster and belt pouch shown.
+    Covert,
+    /// Evening dress / catsuit (M2 cat burglar, M4 Monaco yacht): nothing but the weapon in the hands
+    /// (the rest is in the clutch / thigh rig, out of sight).
+    Concealed,
+}
+
+/// Carry policy of the mission agent (unknown missions = military, the era kit).
+pub fn carry_policy(mission: u32) -> CarryPolicy {
+    match mission {
+        0 | 1 | 7 => CarryPolicy::Military,
+        2 | 4 => CarryPolicy::Concealed,
+        3 | 5 | 6 | 8 | 9 | 10 => CarryPolicy::Covert,
+        _ => CarryPolicy::Military,
+    }
+}
+
+/// Is a weapon parked at `spot` drawn on the body? `held_long` = the weapon in the hands is a long gun
+/// (then nothing rides on the back: never two long guns on one body).
+pub fn body_shows(policy: CarryPolicy, spot: CarrySpot, held_long: bool) -> bool {
+    match spot {
+        CarrySpot::Stowed => false,
+        CarrySpot::Back | CarrySpot::BackCross => policy == CarryPolicy::Military && !held_long,
+        CarrySpot::HipR | CarrySpot::Belt => policy != CarryPolicy::Concealed,
     }
 }
 
@@ -873,6 +936,21 @@ mod tests {
             assert!(by(id).has(PartTag::Scope) && by(id).has(PartTag::Bolt), "{id}");
         }
         assert!(by("p22s").has(PartTag::Suppressor));
+        // CHAR3: the .22 can reads at play scale: >= 40 % of the gun and >= 1.3x the slide height.
+        let can = by("p22s").parts.iter().find(|p| p.tag == PartTag::Suppressor).copied().unwrap();
+        let slide = by("p22s").parts.iter().find(|p| p.tag == PartTag::Receiver).copied().unwrap();
+        assert!(can.size.z >= 0.4 * 0.30 && can.size.y >= 1.3 * slide.size.y, "can {:?} slide {:?}", can.size, slide.size);
+        // M16 vs AK silhouettes: the AK has wood + a banana magazine + gas tube; the M16 a black straight-line
+        // stock, a carry handle above the receiver, a straight magazine and a round handguard.
+        let (ak, m16) = (by("ar762"), by("ar556"));
+        assert_eq!(ak.furniture, Furniture::Wood);
+        assert_eq!(m16.furniture, Furniture::Polymer);
+        let top = |g: &GunSpec| g.parts.iter().filter(|p| p.tag == PartTag::Sight).map(|p| p.center.y + p.size.y * 0.5).fold(f32::MIN, f32::max);
+        assert!(top(&m16) > 0.085 && top(&ak) < 0.06, "carry handle {} vs AK {}", top(&m16), top(&ak));
+        assert_eq!(m16.parts.iter().filter(|p| p.tag == PartTag::Magazine).count(), 1);
+        assert!(m16.parts.iter().any(|p| p.tag == PartTag::Handguard && p.shape == Shape::Cyl));
+        let stock_y = |g: &GunSpec| g.parts.iter().filter(|p| p.tag == PartTag::Stock).map(|p| p.center.y).fold(f32::MIN, f32::max);
+        assert!(stock_y(&m16) > stock_y(&ak) + 0.01, "M16 stock in line with the bore: {} vs AK {}", stock_y(&m16), stock_y(&ak));
         assert!(!by("p9").has(PartTag::Suppressor));
         assert!(by("xbow").parts.iter().filter(|p| p.tag == PartTag::Limb).count() == 2);
         assert!(by("xbow").has(PartTag::String));
@@ -998,6 +1076,35 @@ mod tests {
         // The clearance stays a nudge, not a gun floating off the back.
         assert!(max_push < 0.12, "push {max_push}");
         println!("sling: worst penetration before {:.1} cm, after {:.2} cm, max push {:.1} cm", worst_before * 100.0, worst_after * 100.0, max_push * 100.0);
+    }
+
+    /// G1 (jury V2): the body shows only the active loadout: no slung long gun on covert / dress
+    /// missions, never two long guns, nothing but the hands' weapon under a cocktail dress or catsuit.
+    #[test]
+    fn carry_policy_shows_only_the_active_loadout() {
+        for m in [2u32, 4] {
+            assert_eq!(carry_policy(m), CarryPolicy::Concealed, "M{m}");
+        }
+        for m in [3u32, 5, 6, 8, 9, 10] {
+            assert_eq!(carry_policy(m), CarryPolicy::Covert, "M{m}");
+        }
+        for m in [0u32, 1, 7] {
+            assert_eq!(carry_policy(m), CarryPolicy::Military, "M{m}");
+        }
+        for m in 0..=10u32 {
+            let p = carry_policy(m);
+            for held_long in [false, true] {
+                // Never two long guns: with a long gun in the hands nothing rides on the back.
+                if held_long {
+                    assert!(!body_shows(p, CarrySpot::Back, true) && !body_shows(p, CarrySpot::BackCross, true), "M{m}");
+                }
+                assert!(!body_shows(p, CarrySpot::Stowed, held_long));
+                // A slung long gun only on uniformed missions.
+                assert_eq!(body_shows(p, CarrySpot::Back, held_long), p == CarryPolicy::Military && !held_long, "M{m}");
+                // Holster / belt pouch hidden only under a dress or catsuit.
+                assert_eq!(body_shows(p, CarrySpot::HipR, held_long), p != CarryPolicy::Concealed, "M{m}");
+            }
+        }
     }
 
     #[test]

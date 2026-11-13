@@ -33,8 +33,10 @@ struct CelParams {
     bmax: vec4<f32>,
     // x = actor (0/1), y = night actor floor (display), z = night rim strength, w = night (0/1)
     p2: vec4<f32>,
-    // rgb = night rim / inner-line colour (display linear)
+    // rgb = night rim / inner-line colour (display linear; enemies: the level's enemy rim), a = INK3 foliage flag
     rim: vec4<f32>,
+    // RENDER3 (G4): x = enemy actor (0/1), y = enemy rim strength outside night, z = pool halftone dot cell (cm), w unused
+    p3: vec4<f32>,
 }
 
 @group(2) @binding(100) var<uniform> cel: CelParams;
@@ -55,18 +57,24 @@ fn hard(t: f32, edge: f32) -> f32 {
 fn cel_tone(t: f32, bands: f32) -> f32 {
     var tone = 0.08 + 0.22 * hard(t, 0.05) + 0.25 * hard(t, 0.30) + 0.45 * hard(t, 0.62);
     if (bands > 3.5) {
-        // Night lamp pools: concentric FLAT rings (BD cut-out light shapes) on a geometric ladder
-        // 1.35 x 1.8^k (k = 0..6), unbounded enough that a lamp/muzzle pool keeps its real punch.
-        // Mirror: render::cel_tone.
+        // Night lamp pools: 3 concentric FLAT rings (BD cut-out light shapes) 1.35 / 2.43 / 4.37 — the core
+        // is capped (G4: pools below paper white; the grade pass soft-caps the display luma too).
+        // Mirror: render::cel_tone (POOL_RINGS).
         var hot = tone;
         var e = 1.35;
-        for (var k = 0; k < 7; k++) {
+        for (var k = 0; k < 3; k++) {
             hot = mix(hot, e, hard(t, e));
             e = e * 1.8;
         }
         tone = hot;
     }
     return tone;
+}
+
+// Lamp-pool halftone edge: coverage of the 2nd ring's dots between ring 1 (1.35) and ring 2 (2.43).
+// Mirror: render::pool_dot_coverage (unit tested).
+fn pool_cov(t: f32) -> f32 {
+    return clamp(log2(max(t, 1e-4) / 1.35) / log2(2.43 / 1.35), 0.0, 1.0);
 }
 
 @fragment
@@ -164,6 +172,26 @@ fn fragment(
         let rec = lit.rgb / max(albedo, vec3<f32>(0.02));
         let hue = clamp(rec / max(lum(rec), 1e-6), vec3<f32>(0.0), vec3<f32>(3.0));
         col = col * mix(vec3<f32>(1.0), hue, hard(t, 1.35));
+        // G4: printed falloff at the pool edge — world-anchored halftone dots of the 2nd ring's colour on the
+        // 1st ring (dot area grows toward the core), instead of a soft gradient or one flat step. Not on figures.
+        if (cel.p3.z > 0.5 && cel.p2.x < 0.5) {
+            let cov = pool_cov(tb) * (1.0 - hard(tb, 2.43)) * hard(tb, 1.35);
+            let an = abs(N);
+            var q = wp.xz;
+            if (an.y < 0.6) {
+                q = select(wp.xy, wp.zy, an.x > an.z);
+            }
+            let uv = vec2<f32>(q.x + q.y, q.y - q.x) * 0.70710678 / (cel.p3.z * 0.01);
+            let f = fract(uv) - vec2<f32>(0.5);
+            let dd = length(f);
+            let rr = sqrt(cov / PI);
+            let aa = max(fwidth(dd), 1e-4);
+            let dotm = 1.0 - smoothstep(rr - aa, rr + aa, dd);
+            // cells under ~4 px fade to their mean tone (no moire in the distance)
+            let cpx = 1.0 / max(length(fwidth(uv)), 1e-4);
+            let m = mix(cov, dotm, smoothstep(3.0, 6.0, cpx));
+            col = mix(col, col * 1.8, m);
+        }
     }
 
     // stamped specular blob (hard-edged, only in lit areas)
@@ -182,6 +210,14 @@ fn fragment(
     // keep emissive (muzzle flashes, lamps) on top of the bands
     col += pbr_input.material.emissive.rgb * view.exposure;
 
+    // G4: enemies outside night levels (dusk/dawn/rain, shade) carry a coloured rim on their SHADOWED side, so a
+    // dark guard never reads as black-on-black (J12/J16/J17). Hue = the level's enemy rim (render.rs NightScript).
+    if (cel.p3.x > 0.5 && cel.p2.w < 0.5 && cel.p3.y > 0.0) {
+        let rime = 1.0 - clamp(dot(N, V), 0.0, 1.0);
+        let e_ln = hard(rime, 0.58) * cel.p3.y * (1.0 - hard(tb, 0.62));
+        col = mix(col, cel.rim.rgb, clamp(e_ln, 0.0, 1.0) * 0.9);
+    }
+
     // ---- night characters (F1): Sin-City silhouette + light inner ink line ----
     // Moonlit/unlit parts of a figure become a designed dark mass in the costume's hue (the sets
     // are lifted by the grade pass, so the figure separates by value); a level-coloured inner
@@ -192,9 +228,16 @@ fn fragment(
         let a_l = max(lum(albedo), 0.03);
         let hue = clamp(mix(vec3<f32>(a_l), albedo, 0.7) / a_l, vec3<f32>(0.0), vec3<f32>(2.5));
         sil = 1.0 - smoothstep(1.25, 1.6, t);
-        col = mix(col, hue * cel.p2.y, sil * 0.9);
+        // G4 lifted interior: a TWO-tone costume mass (moonlit side x2.2) so folds/belts/INK3's interior lines
+        // read inside the figure instead of a crushed black cut-out
+        // two tones follow the KEY direction (N.L to the moon), not the shadowed light, so the figure keeps its
+        // form indoors / in cast shadow too
+        let nl_key = dot(N, sun);
+        col = mix(col, hue * cel.p2.y * mix(1.0, 2.6, hard(nl_key, 0.15)), sil * 0.9);
         let rimv = 1.0 - clamp(dot(N, V), 0.0, 1.0);
-        rim_ln = clamp(hard(rimv, 0.62) * cel.p2.z * mix(0.5, 1.0, sil), 0.0, 1.0);
+        // enemies: a thicker rim in the level's enemy hue (distinct from the player's)
+        let rthr = select(0.62, 0.52, cel.p3.x > 0.5);
+        rim_ln = clamp(hard(rimv, rthr) * cel.p2.z * mix(0.5, 1.0, sil), 0.0, 1.0);
         col = mix(col, cel.rim.rgb * 1.2, rim_ln * 0.9);
     }
 
@@ -206,7 +249,13 @@ fn fragment(
         a = 0.25 + 0.75 * clamp(tone, 0.0, 1.0);
         // night silhouette marker for the grade pass (no lift) — the inner line stays "lit"
         if (sil > 0.5) {
-            a = select(0.2, 1.0, rim_ln > 0.5);
+            // enemies' silhouette marker 0.17 (player 0.2): both read as "silhouette" (0.15..0.24) by the grade and
+            // the ink pass; INK3 may tint its night contour with InkPostSettings.h (enemy rim) where a < 0.185
+            a = select(select(0.2, 0.17, cel.p3.x > 0.5), 1.0, rim_ln > 0.5);
+        }
+        // INK3 R1: foliage flag for the ink pass (band alpha + 2; readers decode a > 1.5 => a - 2)
+        if (cel.rim.a > 0.5) {
+            a = a + 2.0;
         }
     }
     out.color = vec4<f32>(col, a);

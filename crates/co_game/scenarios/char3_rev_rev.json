@@ -1,0 +1,80 @@
+{
+ "duration": 7.4,
+ "shot_every": 1000,
+ "shots_at": [
+  3.4,
+  5.2,
+  7.2
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "slot": 1,
+   "god": true,
+   "aim_at": "point:-32.00,1.00,75.00",
+   "label": "briefing"
+  },
+  {
+   "t": 2.0,
+   "slot": 1,
+   "god": true,
+   "aim_at": "point:-32.00,1.00,75.00",
+   "cam": {
+    "pos": [
+     -21.5,
+     1.35,
+     75.9
+    ],
+    "look_at": [
+     -20.2,
+     1.0,
+     75.0
+    ],
+    "fov": 36
+   },
+   "label": "revolver low ready stand, front-left"
+  },
+  {
+   "t": 3.6,
+   "slot": 1,
+   "god": true,
+   "crouch": true,
+   "aim_at": "point:-32.00,1.00,75.00",
+   "cam": {
+    "pos": [
+     -21.5,
+     0.95,
+     75.9
+    ],
+    "look_at": [
+     -20.2,
+     0.7,
+     75.0
+    ],
+    "fov": 36
+   },
+   "label": "revolver low ready crouch, front-left"
+  },
+  {
+   "t": 5.4,
+   "slot": 1,
+   "god": true,
+   "aim": true,
+   "aim_at": "point:-32.00,1.00,75.00",
+   "cam": {
+    "pos": [
+     -21.5,
+     1.35,
+     75.9
+    ],
+    "look_at": [
+     -20.2,
+     1.0,
+     75.0
+    ],
+    "fov": 36
+   },
+   "label": "revolver ADS stand, front-left"
+  }
+ ]
+}

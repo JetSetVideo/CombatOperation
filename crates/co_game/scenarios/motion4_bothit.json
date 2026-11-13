@@ -1,0 +1,33 @@
+{
+ "duration": 12.0,
+ "mission": 0,
+ "shot_every": 0.1,
+ "keys": [
+  {
+   "t": 0.0,
+   "slot": 1,
+   "aim_at": "nearest_bot_chest",
+   "label": "face the nearest guard"
+  },
+  {
+   "t": 1.0,
+   "slot": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "cam": {
+    "pos": [
+     3.0,
+     4.0,
+     -4.0
+    ],
+    "look_at": [
+     -0.3,
+     1.1,
+     -12.5
+    ],
+    "fov": 30
+   },
+   "label": "world cam on the guard; CO_MOTION4_TEST_BOTHIT=2 hits him every 2 s from 3 s"
+  }
+ ]
+}

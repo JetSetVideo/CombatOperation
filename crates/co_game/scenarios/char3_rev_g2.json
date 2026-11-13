@@ -1,0 +1,89 @@
+{
+ "duration": 10.8,
+ "shot_every": 1000,
+ "shots_at": [
+  2.4,
+  2.8,
+  3.2,
+  3.6,
+  4.0,
+  4.4,
+  4.8,
+  5.2,
+  5.6,
+  6.0,
+  6.4,
+  6.8,
+  7.2,
+  7.6,
+  8.0,
+  8.4,
+  8.8,
+  9.2,
+  9.6,
+  10.0,
+  10.4
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "slot": 1,
+   "god": true,
+   "label": "briefing"
+  },
+  {
+   "t": 2.0,
+   "slot": 1,
+   "god": true,
+   "move": [
+    0,
+    1
+   ],
+   "label": "walk low ready"
+  },
+  {
+   "t": 3.6,
+   "slot": 1,
+   "god": true,
+   "move": [
+    0,
+    1
+   ],
+   "crouch": true,
+   "sneak": true,
+   "label": "sneak crouch"
+  },
+  {
+   "t": 5.2,
+   "slot": 1,
+   "god": true,
+   "crouch": true,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "crouch fire"
+  },
+  {
+   "t": 6.8,
+   "slot": 1,
+   "god": true,
+   "aim": true,
+   "fire": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "stand fire"
+  },
+  {
+   "t": 8.4,
+   "slot": 1,
+   "god": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "after fire hold"
+  },
+  {
+   "t": 10.0,
+   "slot": 1,
+   "god": true,
+   "label": "end"
+  }
+ ]
+}

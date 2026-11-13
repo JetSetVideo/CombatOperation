@@ -1,0 +1,14 @@
+[package]
+name = "qa_worldprobe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# VERIFY (wave 3): standalone, NOT a workspace member. Build with its own target dir:
+#   CARGO_TARGET_DIR=../../../target-verify cargo run --release -q
+[workspace]
+
+[dependencies]
+co_world = { path = "../../../crates/co_world" }
+serde_json = "1"
+glam = "0.29"

@@ -1,0 +1,63 @@
+{
+ "duration": 10.8,
+ "shot_every": 100,
+ "shots_at": [
+  3.1,
+  6.6,
+  10.1
+ ],
+ "mission": 9,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "street eye spawn",
+   "cam": {
+    "pos": [
+     0,
+     1.9,
+     61.5
+    ],
+    "look_at": [
+     0,
+     3.5,
+     30
+    ],
+    "fov": 62
+   }
+  },
+  {
+   "t": 3.5,
+   "label": "kerb plate",
+   "cam": {
+    "pos": [
+     -2.5,
+     1.7,
+     48
+    ],
+    "look_at": [
+     -4.5,
+     2.3,
+     41.4
+    ],
+    "fov": 55
+   }
+  },
+  {
+   "t": 7.0,
+   "label": "entrance + fascias",
+   "cam": {
+    "pos": [
+     0,
+     1.7,
+     44
+    ],
+    "look_at": [
+     0,
+     3.3,
+     30
+    ],
+    "fov": 70
+   }
+  }
+ ]
+}

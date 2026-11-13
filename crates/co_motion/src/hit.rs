@@ -44,7 +44,9 @@ pub struct HitReactions {
     pub since_hit: f32,
 }
 
-pub const FLINCH_OMEGA: f32 = 14.0;
+/// MOTION4: 14 -> 9 rad/s (peak 111 ms, ~60 % left at 0.3 s): the reaction lasts long enough to be
+/// seen in the main view (J18), still >= 0.3 within 100 ms (amp >= 0.4).
+pub const FLINCH_OMEGA: f32 = 9.0;
 pub const SNAP_OMEGA: f32 = 20.0;
 /// Hit impulse speed (m/s) above which the body takes a catch step back.
 pub const CATCH_STEP_V: f32 = 0.6;
@@ -139,7 +141,7 @@ impl HitReactions {
             co_core::BodyRegion::Leg => 0.8,
             _ => 1.0,
         };
-        let amp = (v / 1.0).clamp(0.35, 1.3) * region_w;
+        let amp = (v / 1.0).clamp(0.42, 1.3) * region_w;
         self.flinch_v += crate::react::crit_kick(amp, FLINCH_OMEGA);
         self.flinch_dir = dh;
         // Head snap: headshots throw the head along the shot; body hits only nod it.

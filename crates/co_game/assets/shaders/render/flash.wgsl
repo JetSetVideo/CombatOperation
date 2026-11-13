@@ -31,6 +31,10 @@ struct Grade {
     ink: vec4<f32>,
     lamps: array<vec4<f32>, 8>,
     lamp_cols: array<vec4<f32>, 8>,
+    // RENDER3 (G4) — layout mirror of grade.wgsl (unused here)
+    look: vec4<f32>,
+    muzzles: array<vec4<f32>, 4>,
+    muzzle_col: vec4<f32>,
 }
 @group(0) @binding(3) var<uniform> g: Grade;
 @group(0) @binding(4) var<uniform> view: View;
@@ -54,6 +58,15 @@ fn band(x: f32, edge: f32, aa: f32) -> f32 {
 }
 
 const TAU: f32 = 6.2831853;
+
+// Mirror of grade.wgsl / render::soft_cap.
+fn soft_cap(l: f32, cap: f32) -> f32 {
+    let k0 = 0.75 * cap;
+    if (l <= k0) {
+        return l;
+    }
+    return k0 + (cap - k0) * (1.0 - exp(-(l - k0) / (cap - k0)));
+}
 
 fn hash11(x: f32) -> f32 {
     return fract(sin(x * 127.1 + 311.7) * 43758.5453);
@@ -104,6 +117,14 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             if (ld < c.w - 0.6) { gl *= 0.25; }
         }
         col += g.lamp_cols[i].rgb * g.lamp_cols[i].a * gl;
+    }
+    // G4: halos never push a pixel past the night cap (only pixels the halos brightened are touched)
+    if (g.look.w > 0.0) {
+        let Lh = dot(col, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let L0 = dot(col0.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+        if (Lh > L0 + 1e-4 && Lh > 0.0) {
+            col = col * (max(soft_cap(Lh, g.look.w), min(L0, Lh)) / Lh);
+        }
     }
 
     // ---------------- falling snow (3 parallax layers, depth-tested) ----------------

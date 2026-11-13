@@ -201,6 +201,15 @@ fn facade(k: &mut Kit, roof: f32) {
     for (x, txt, col) in [(-36.0, "大三元", N_RED), (-19.0, "茶", N_GREEN), (19.0, "中日", N_PINK), (36.0, "金山", N_GOLD)] {
         neon(k, txt, v(x, 8.0, zf + 0.15), 0.0, 1.5, col, 3.0, true, Some(BOARD));
     }
+    // wave 3 (G8, J19 #5): bilingual signs at EYE LEVEL on the walk from the spawn (z 58) to the doors:
+    // a lit 入口 ENTRANCE box hung under the canopy (bottom 3.07 m), shop fascias over the street shopfronts
+    // (bottom ~3.0 m): 中日 CAMERA (west) and 金行 GOLD (goldsmith, east)
+    neon(k, "入口 ENTRANCE", v(0.0, 3.35, 33.0), 0.0, 0.3, [0.95, 0.98, 1.0], 2.2, false, Some([0.05, 0.30, 0.18]));
+    for x in [-1.3f32, 1.3] {
+        k.prop(Box, v(x, 3.9, 32.94), v(0.03, 0.55, 0.03), Vec3::ZERO, [0.2, 0.2, 0.22], Steel, "sign rod");
+    }
+    neon(k, "中日 CAMERA", v(-28.0, 3.3, zf + 0.12), 0.0, 0.36, N_PINK, 2.6, false, Some(BOARD));
+    neon(k, "金行 GOLD", v(28.0, 3.3, zf + 0.12), 0.0, 0.36, N_GOLD, 2.6, false, Some([0.45, 0.04, 0.06]));
     // rooftop billboard: 1997 (handover year), steel legs
     neon(k, "1997", v(0.0, roof + 4.0, 26.0), 0.0, 3.6, N_RED, 3.5, false, Some([0.92, 0.88, 0.80]));
     for x in [-5.0f32, 5.0] {
@@ -239,13 +248,13 @@ fn street(k: &mut Kit) {
         k.prop(Box, v(0.0, 0.03, z), v(120.0, 0.04, 0.12), Vec3::ZERO, [0.55, 0.55, 0.6], Steel, "tram rail");
     }
     // puddles reflecting the neon above them (rain)
-    for (x, z, w, col) in [(-36.0f32, 34.0f32, 3.0f32, N_RED), (-19.0, 35.0, 2.2, N_GREEN), (19.0, 36.0, 2.6, N_PINK), (36.0, 34.5, 3.0, N_GOLD), (0.0, 38.0, 5.0, N_CYAN), (6.0, 47.0, 3.4, N_PINK), (-12.0, 54.0, 4.0, N_GOLD)] {
-        k.prop(Sphere, v(x, 0.02, z), v(w, 0.02, w * 0.6), Vec3::ZERO, [0.10, 0.12, 0.16], Water, "puddle");
+    for (x, z, w, col) in [(-36.0f32, 34.0f32, 3.0f32, N_RED), (36.0, 34.5, 3.0, N_GOLD), (-8.0, 38.5, 4.0, N_CYAN), (6.0, 47.0, 3.4, N_PINK), (-12.0, 54.0, 4.0, N_GOLD)] {
+        k.prop(Sphere, v(x, 0.02, z), v(w, 0.02, w * 0.6), Vec3::ZERO, [0.20, 0.23, 0.30], Water, "puddle");
         k.glow(Box, v(x, 0.035, z), v(0.35, 0.01, w * 0.5), Vec3::ZERO, col, 0.8, "neon reflection");
     }
     // taxis: red body, cream roof, roof sign; the dark saloon
     for c in [v(-20.0, 0.0, 45.0), v(15.0, 0.0, 50.0)] {
-        k.prop(Box, c + v(0.0, 1.46, 0.0), v(2.2, 0.04, 1.6), Vec3::ZERO, [0.92, 0.88, 0.78], SheetMetal, "taxi roof");
+        k.prop(Box, c + v(0.0, 1.46, 0.0), v(2.2, 0.04, 1.6), Vec3::ZERO, [0.92, 0.88, 0.78], SheetMetal, "taxi vehicle roof");
         k.glow(Box, c + v(0.0, 1.62, 0.0), v(0.7, 0.26, 0.3), Vec3::ZERO, [1.0, 0.92, 0.6], 2.5, "taxi sign");
         for (dx, dz) in [(-1.4f32, -0.92f32), (1.4, -0.92), (-1.4, 0.92), (1.4, 0.92)] {
             k.prop(Cylinder, c + v(dx, 0.33, dz), v(0.64, 0.22, 0.64), v(0.0, FRAC_PI_2, 0.0), [0.05, 0.05, 0.05], Rubber, "wheel");
@@ -254,7 +263,7 @@ fn street(k: &mut Kit) {
     }
     // tram dressing: cream band, lit upper deck, roof, trolley pole, advert
     let t = v(-28.5, 0.0, 65.8);
-    k.prop(Box, t + v(0.0, 2.15, 0.0), v(11.1, 0.35, 2.5), Vec3::ZERO, [0.92, 0.88, 0.75], SheetMetal, "tram band");
+    k.prop(Box, t + v(0.0, 2.15, 0.0), v(11.1, 0.35, 2.5), Vec3::ZERO, [0.92, 0.88, 0.75], SheetMetal, "tram vehicle band");
     k.glow(Box, t + v(0.0, 3.25, -1.22), v(10.4, 0.8, 0.04), Vec3::ZERO, [1.0, 0.88, 0.6], 1.4, "tram windows");
     k.glow(Box, t + v(0.0, 1.45, -1.22), v(10.4, 0.8, 0.04), Vec3::ZERO, [1.0, 0.88, 0.6], 1.2, "tram windows");
     k.prop(Box, t + v(0.0, 4.3, 0.0), v(11.0, 0.2, 2.3), Vec3::ZERO, [0.2, 0.22, 0.2], SheetMetal, "tram roof");
@@ -265,6 +274,13 @@ fn street(k: &mut Kit) {
         k.prop(Cylinder, v(x, 1.0, z), v(0.04, 2.0, 0.04), Vec3::ZERO, [0.2, 0.2, 0.2], Steel, "umbrella");
         k.prop(Cone, v(x, 2.1, z), v(1.2, 0.4, 1.2), Vec3::ZERO, col, Fabric, "umbrella");
     }
+    // wave 3 (G8): Hong Kong street-name plate on a kerb post facing the spawn, Chinese over English, black on
+    // white (lit by the street: unlit white plate), bottom edge 1.98 m
+    let sp = v(-4.5, 0.0, 41.4);
+    k.prop(Cylinder, sp + Vec3::Y * 1.3, v(0.08, 2.6, 0.08), Vec3::ZERO, [0.45, 0.45, 0.48], Steel, "sign post");
+    k.glow(Box, sp + v(0.0, 2.36, 0.06), v(1.56, 0.76, 0.04), Vec3::ZERO, [0.86, 0.86, 0.82], 0.9, "street plate");
+    neon(k, "金山道", sp + v(0.0, 2.52, 0.09), 0.0, 0.26, [0.04, 0.04, 0.05], 0.0, false, None);
+    neon(k, "KAM SHAN RD", sp + v(0.0, 2.13, 0.09), 0.0, 0.15, [0.04, 0.04, 0.05], 0.0, false, None);
     k.prop(Box, v(-52.0, 1.15, 38.0), v(1.0, 2.3, 1.0), Vec3::ZERO, [0.85, 0.15, 0.12], SheetMetal, "phone box");
     k.glow(Box, v(-52.0, 2.15, 38.52), v(0.8, 0.2, 0.02), Vec3::ZERO, [1.0, 0.95, 0.85], 2.0, "phone sign");
     k.prop(Box, v(48.0, 0.8, 36.0), v(2.4, 1.6, 1.2), Vec3::ZERO, [0.30, 0.45, 0.30], Wood, "news stand");
@@ -277,11 +293,14 @@ fn street(k: &mut Kit) {
         for f in 0..4 {
             let y = 5.0 + f as f32 * 6.0;
             k.glow(Box, v(x + (hash(i as u32 * 9 + f) - 0.5) * 8.0, y, 70.95), v(10.0, 1.2, 0.05), Vec3::ZERO, [1.0, 0.85, 0.55], 1.1, "lit window");
-            if f % 2 == 0 {
+            if f == 0 && i % 2 == 0 {
                 k.prop(Box, v(x - 9.0 + f as f32 * 5.0, y - 1.2, 70.7), v(0.8, 0.6, 0.5), Vec3::ZERO, [0.75, 0.75, 0.72], SheetMetal, "ac unit");
             }
         }
-        let (txt, ncol) = [("王", N_RED), ("BAR", N_PINK), ("上", N_CYAN), ("大", N_GOLD)][i];
+        let (txt, ncol) = [("王", N_RED), ("BAR", N_PINK), ("", N_CYAN), ("", N_GOLD)][i];
+        if txt.is_empty() {
+            continue; // behind the spawn: two blades are enough (prop budget for the eye-level signs, wave 3)
+        }
         neon(k, txt, v(x + 6.0, 9.0, 70.7), PI, 1.3, ncol, 3.0, txt.chars().count() > 1 && txt.is_ascii() && txt.len() < 4, Some(BOARD));
     }
 }
@@ -290,8 +309,8 @@ fn street(k: &mut Kit) {
 /// shopfronts facing the void, fountain glow, hanging lanterns, kiosk pagers.
 fn atrium(k: &mut Kit, l1: f32, l2: f32, roof: f32, vd: [f32; 4]) {
     let [vx0, vz0, vx1, vz1] = vd;
-    for i in 0..=6 {
-        let x = vx0 + i as f32 * (vx1 - vx0) / 6.0;
+    for i in 0..=4 {
+        let x = vx0 + i as f32 * (vx1 - vx0) / 4.0;
         k.prop(Box, v(x, roof - 0.1, (vz0 + vz1) * 0.5), v(0.18, 0.25, vz1 - vz0), Vec3::ZERO, [0.82, 0.84, 0.86], Steel, "skylight rib");
     }
     for z in [vz0 + 7.5, vz0 + 15.0, vz0 + 22.5] {
@@ -301,8 +320,8 @@ fn atrium(k: &mut Kit, l1: f32, l2: f32, roof: f32, vd: [f32; 4]) {
     // fountain glow
     k.glow(Box, v(0.0, 0.44, -10.0), v(7.2, 0.03, 7.2), Vec3::ZERO, [0.3, 0.8, 0.95], 1.0, "fountain glow");
     // electronics shop (L0 east): CRT wall seen through the shopfront at z -21
-    for r in 0..3 {
-        for c in 0..4 {
+    for r in 0..2 {
+        for c in 0..3 {
             let p = v(23.0, 0.9 + r as f32 * 0.75, -23.0 + c as f32 * 0.9);
             k.prop(Box, p, v(0.6, 0.62, 0.8), Vec3::ZERO, [0.18, 0.18, 0.2], Rubber, "tv");
             let col = [[0.4, 0.8, 1.0], [1.0, 0.6, 0.3], [0.5, 1.0, 0.5]][(r + c) % 3];
@@ -323,15 +342,15 @@ fn atrium(k: &mut Kit, l1: f32, l2: f32, roof: f32, vd: [f32; 4]) {
         neon(k, txt, v(x + frame(yaw).0.x * 0.1, y, z), yaw, 0.7, col, 3.0, false, Some(BOARD));
     }
     // red lanterns hanging in the void
-    for (x, z, y) in [(-6.0f32, -2.0f32, l2 + 2.5), (6.0, -2.0, l2 + 2.0), (-6.0, -20.0, l2 + 2.0), (6.0, -20.0, l2 + 2.6), (0.0, -11.0, l2 + 3.2)] {
+    for (x, z, y) in [(-6.0f32, -2.0f32, l2 + 2.5), (6.0, -20.0, l2 + 2.6), (0.0, -11.0, l2 + 3.2)] {
         k.prop(Box, v(x, (y + roof) * 0.5, z), v(0.02, roof - y, 0.02), Vec3::ZERO, [0.2, 0.2, 0.2], Steel, "lantern cord");
         lantern(k, v(x, y, z), 0.9);
     }
     // pager / phone kiosk counters (1997: pagers, Nokia-era phones)
     for (x, col) in [(-6.5f32, N_CYAN), (6.5, N_GOLD)] {
         k.glow(Box, v(x, 1.12, -21.0), v(2.8, 0.04, 1.8), Vec3::ZERO, col, 0.8, "kiosk glass");
-        for i in 0..4 {
-            k.prop(Box, v(x - 1.0 + i as f32 * 0.65, 1.18, -21.0), v(0.14, 0.06, 0.24), Vec3::ZERO, [0.15, 0.15, 0.18], Rubber, "pager");
+        for i in 0..2 {
+            k.prop(Box, v(x - 0.6 + i as f32 * 1.2, 1.18, -21.0), v(0.14, 0.06, 0.24), Vec3::ZERO, [0.15, 0.15, 0.18], Rubber, "pager");
         }
     }
     // gallery edge light strips

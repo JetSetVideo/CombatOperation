@@ -1,0 +1,196 @@
+{
+ "duration": 9.0,
+ "shot_every": 0.1,
+ "keys": [
+  {
+   "t": 0.0,
+   "slot": 2,
+   "aim_at": "point:4.0,7.45,-46.0",
+   "label": "draw rifle, face the static tower sniper"
+  },
+  {
+   "t": 2.0,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "point:4.0,7.0,-46.0",
+   "cam": {
+    "pos": [
+     0.3,
+     1.62,
+     23.2
+    ],
+    "look_at": [
+     4.0,
+     7.45,
+     -46.0
+    ],
+    "fov": 9
+   },
+   "label": "ADS on the tower sniper (telephoto from the shooter's eye)"
+  },
+  {
+   "t": 2.8,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "point:4.0,7.0,-46.0",
+   "cam": {
+    "pos": [
+     0.3,
+     1.62,
+     23.2
+    ],
+    "look_at": [
+     4.0,
+     7.45,
+     -46.0
+    ],
+    "fov": 9
+   },
+   "label": "tap 0: one round into the sniper's chest"
+  },
+  {
+   "t": 2.86,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "point:4.0,7.0,-46.0",
+   "cam": {
+    "pos": [
+     0.3,
+     1.62,
+     23.2
+    ],
+    "look_at": [
+     4.0,
+     7.45,
+     -46.0
+    ],
+    "fov": 9
+   },
+   "label": "after tap 0: hit reaction"
+  },
+  {
+   "t": 4.0,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "point:4.0,7.0,-46.0",
+   "cam": {
+    "pos": [
+     0.3,
+     1.62,
+     23.2
+    ],
+    "look_at": [
+     4.0,
+     7.45,
+     -46.0
+    ],
+    "fov": 9
+   },
+   "label": "tap 1: one round into the sniper's chest"
+  },
+  {
+   "t": 4.06,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "point:4.0,7.0,-46.0",
+   "cam": {
+    "pos": [
+     0.3,
+     1.62,
+     23.2
+    ],
+    "look_at": [
+     4.0,
+     7.45,
+     -46.0
+    ],
+    "fov": 9
+   },
+   "label": "after tap 1: hit reaction"
+  },
+  {
+   "t": 5.2,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "point:4.0,7.0,-46.0",
+   "cam": {
+    "pos": [
+     0.3,
+     1.62,
+     23.2
+    ],
+    "look_at": [
+     4.0,
+     7.45,
+     -46.0
+    ],
+    "fov": 9
+   },
+   "label": "tap 2: one round into the sniper's chest"
+  },
+  {
+   "t": 5.26,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "point:4.0,7.0,-46.0",
+   "cam": {
+    "pos": [
+     0.3,
+     1.62,
+     23.2
+    ],
+    "look_at": [
+     4.0,
+     7.45,
+     -46.0
+    ],
+    "fov": 9
+   },
+   "label": "after tap 2: hit reaction"
+  },
+  {
+   "t": 6.4,
+   "slot": 2,
+   "aim": true,
+   "fire": true,
+   "aim_at": "point:4.0,7.0,-46.0",
+   "cam": {
+    "pos": [
+     0.3,
+     1.62,
+     23.2
+    ],
+    "look_at": [
+     4.0,
+     7.45,
+     -46.0
+    ],
+    "fov": 9
+   },
+   "label": "tap 3: one round into the sniper's chest"
+  },
+  {
+   "t": 6.46,
+   "slot": 2,
+   "aim": true,
+   "aim_at": "point:4.0,7.0,-46.0",
+   "cam": {
+    "pos": [
+     0.3,
+     1.62,
+     23.2
+    ],
+    "look_at": [
+     4.0,
+     7.45,
+     -46.0
+    ],
+    "fov": 9
+   },
+   "label": "after tap 3: hit reaction"
+  }
+ ]
+}

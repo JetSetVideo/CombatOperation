@@ -70,6 +70,9 @@ pub enum Headgear {
     Hood,
     /// Knotted head band.
     Bandana,
+    /// Schirmmuetze: flat wide crown raised at the front, cloth band (accent colour), black visor
+    /// (CHAR3: 1972 Volkspolizei / Transportpolizei).
+    PeakedCap,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

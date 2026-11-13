@@ -1,0 +1,66 @@
+{
+ "duration": 14.0,
+ "mission": 0,
+ "god": true,
+ "shot_every": 0.25,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "idle at the range"
+  },
+  {
+   "t": 1.0,
+   "slot": 2,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "aim at the nearest guard's head"
+  },
+  {
+   "t": 2.5,
+   "slot": 2,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "fire": true,
+   "label": "fire at the head: XIII strip on the headshot"
+  },
+  {
+   "t": 4.2,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "XIII strip: head close-up, impact, fall"
+  },
+  {
+   "t": 4.6,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "fire": true,
+   "label": "next head: every headshot re-arms the strip"
+  },
+  {
+   "t": 6.3,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "XIII strip held"
+  },
+  {
+   "t": 6.5,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "reload": true,
+   "label": "reload"
+  },
+  {
+   "t": 8.0,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "fire": true,
+   "label": "next head: every headshot re-arms the strip"
+  },
+  {
+   "t": 9.7,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "XIII strip held"
+  }
+ ]
+}

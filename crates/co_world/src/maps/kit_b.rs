@@ -48,6 +48,13 @@ pub fn tag_landmark(k: &mut Kit, from: usize) {
     }
 }
 
+/// Append `suffix` to the tags of every prop added since index `from` (VERIFY's G8 probe: " vehicle").
+pub fn tag_suffix(k: &mut Kit, from: usize, suffix: &str) {
+    for p in k.l.props.iter_mut().skip(from) {
+        p.tag.push_str(suffix);
+    }
+}
+
 /// Axis-aligned box prop.
 pub fn pb(k: &mut Kit, c: Vec3, s: Vec3, col: [f32; 3], m: MaterialId, tag: &str) -> usize {
     k.prop(BX, c, s, R0, col, m, tag)
@@ -171,6 +178,7 @@ pub fn tank_wagon(k: &mut Kit, x: f32, z0: f32, z1: f32) {
 
 /// DR class V 100 diesel (centre cab), along Z from z0 (14 m): 2 solids (frame + hood) + props.
 pub fn v100(k: &mut Kit, x: f32, z0: f32) {
+    let n0 = k.l.props.len();
     let z1 = z0 + 14.0;
     let zc = (z0 + z1) * 0.5;
     let red = [0.58, 0.10, 0.10];
@@ -220,6 +228,7 @@ pub fn v100(k: &mut Kit, x: f32, z0: f32) {
     }
     rod(k, Vec3::new(x + 0.4, 4.55, cz), Vec3::new(x + 0.4, 4.75, cz - 0.4), 0.05, [0.6, 0.6, 0.6], Steel, "horn");
     pb(k, Vec3::new(x, 2.9, z0 + 2.2), Vec3::new(2.37, 0.3, 0.8), ivory, Steel, "DR roundel");
+    tag_suffix(k, n0, " vehicle");
 }
 
 /// Hl light signal on a post (DR): head with one lit lamp + one dark.
@@ -374,6 +383,7 @@ pub fn cover_crate(k: &mut Kit, x: f32, y: f32, z: f32, w: f32, d: f32, h: f32, 
 /// Adds cabin + roof, pillars, 4 wheels, chrome bumpers, lamps. If `solid`, also adds the body solid.
 #[allow(clippy::too_many_arguments)]
 pub fn saloon(k: &mut Kit, x: f32, z: f32, along_x: bool, len: f32, wid: f32, body_h: f32, cab_h: f32, col: [f32; 3], solid: bool, tag: &str) {
+    let n0 = k.l.props.len();
     let ax = |a: f32, b: f32| if along_x { Vec3::new(x + a, 0.0, z + b) } else { Vec3::new(x + b, 0.0, z + a) };
     let sz = |l: f32, h: f32, w: f32| if along_x { Vec3::new(l, h, w) } else { Vec3::new(w, h, l) };
     if solid {
@@ -381,7 +391,8 @@ pub fn saloon(k: &mut Kit, x: f32, z: f32, along_x: bool, len: f32, wid: f32, bo
         k.cbx(a, b, SheetMetal, col, tag);
     }
     let cab_len = len * 0.48;
-    k.prop(BX, ax(-len * 0.04, 0.0) + Vec3::Y * (body_h + cab_h * 0.45), sz(cab_len, cab_h * 0.9, wid * 0.9), R0, GLASS_C, Glass, "car glass");
+    // near-black glass (wave 3): at night the old GLASS_C cabin merged with the body ("a box with no windows")
+    k.prop(BX, ax(-len * 0.04, 0.0) + Vec3::Y * (body_h + cab_h * 0.45), sz(cab_len, cab_h * 0.9, wid * 0.9), R0, [0.05, 0.06, 0.08], Glass, "car glass");
     k.prop(BX, ax(-len * 0.04, 0.0) + Vec3::Y * (body_h + cab_h * 0.95), sz(cab_len * 0.92, 0.08, wid * 0.86), R0, col, SheetMetal, "car roof");
     for s in [-1.0f32, 1.0] {
         k.prop(BX, ax(-len * 0.04 + s * cab_len * 0.47, 0.0) + Vec3::Y * (body_h + cab_h * 0.45), sz(0.08, cab_h * 0.9, wid * 0.92), R0, col, SheetMetal, "car pillar");
@@ -395,10 +406,12 @@ pub fn saloon(k: &mut Kit, x: f32, z: f32, along_x: bool, len: f32, wid: f32, bo
         k.prop(BX, ax(-len * 0.5 - 0.01, t * wid * 0.36) + Vec3::Y * (body_h - 0.18), sz(0.04, 0.14, 0.26), R0, [0.70, 0.08, 0.06], Glass, "tail lamp");
     }
     k.prop(BX, ax(0.0, 0.0) + Vec3::Y * (body_h - 0.05), sz(len * 0.98, 0.04, wid + 0.03), R0, CHROME, Steel, "chrome line");
+    tag_suffix(k, n0, " vehicle");
 }
 
 /// Renault Estafette van (1959-80): one solid (cover) + props. Long axis X if `along_x`, nose at +.
 pub fn estafette(k: &mut Kit, x: f32, z: f32, along_x: bool, col: [f32; 3], col2: [f32; 3]) {
+    let n0 = k.l.props.len();
     let (len, wid, h) = (4.3, 1.9, 1.95);
     let ax = |a: f32, b: f32| if along_x { Vec3::new(x + a, 0.0, z + b) } else { Vec3::new(x + b, 0.0, z + a) };
     let sz = |l: f32, hh: f32, w: f32| if along_x { Vec3::new(l, hh, w) } else { Vec3::new(w, hh, l) };
@@ -420,6 +433,7 @@ pub fn estafette(k: &mut Kit, x: f32, z: f32, along_x: bool, col: [f32; 3], col2
     for t in [-1.0f32, 1.0] {
         k.prop(SPH, ax(len * 0.5 - 0.05, t * 0.6) + Vec3::Y * 0.75, Vec3::splat(0.2), R0, [0.95, 0.92, 0.75], Glass, "headlamp");
     }
+    tag_suffix(k, n0, " vehicle");
 }
 
 // ------------------------------------------------------------------ docks (M6)
@@ -629,6 +643,7 @@ pub fn mud(k: &mut Kit, x: f32, z: f32, rx: f32, rz: f32, seed: u32) {
 
 /// Bell UH-1 "Huey" (props) on its skids at (x, y, z); nose toward local +Z turned by `yaw`.
 pub fn huey(k: &mut Kit, x: f32, y: f32, z: f32, yaw: f32) {
+    let n0 = k.l.props.len();
     let od = [0.27, 0.30, 0.20];
     let (s, c) = yaw.sin_cos();
     let at = |lx: f32, ly: f32, lz: f32| Vec3::new(x + lx * c + lz * s, y + ly, z - lx * s + lz * c);
@@ -654,6 +669,7 @@ pub fn huey(k: &mut Kit, x: f32, y: f32, z: f32, yaw: f32) {
         }
     }
     k.prop(BX, at(1.23, 1.7, 1.0), Vec3::new(0.03, 0.5, 0.5), r, [0.92, 0.92, 0.88], SheetMetal, "star insignia");
+    tag_suffix(k, n0, " vehicle");
 }
 
 /// Helipad dressing on a pad top at `y`: H, circle, edge lights.
@@ -675,16 +691,242 @@ pub fn windsock(k: &mut Kit, x: f32, z: f32) {
     k.prop(CONE, Vec3::new(x + 0.9, 4.8, z), Vec3::new(0.45, 1.8, 0.45), Vec3::new(Q, Q + 0.25, 0.0), [0.95, 0.45, 0.12], Fabric, "windsock");
 }
 
+// ------------------------------------------------------------------ painted lettering (wave 3, G8)
+// Sign-painter capitals built from box strokes (props). A sign with yaw `t` faces n = (sin t, 0, cos t)
+// and reads along r = (cos t, 0, -sin t) (same convention as kit_c). All strokes of one colour share
+// one mesh + material in world.rs, so a few hundred strokes cost one batched draw.
+
+type Seg = (f32, f32, f32, f32);
+
+/// Unit-cell strokes (x right, y up, 0..1) for A-Z, 0-9 and a little punctuation.
+fn glyph(c: char) -> &'static [Seg] {
+    match c {
+        'A' => &[(0.0, 0.0, 0.5, 1.0), (0.5, 1.0, 1.0, 0.0), (0.22, 0.4, 0.78, 0.4)],
+        'B' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 0.8, 1.0), (0.8, 1.0, 0.8, 0.5), (0.0, 0.5, 1.0, 0.5), (1.0, 0.5, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0)],
+        'C' => &[(1.0, 1.0, 0.0, 1.0), (0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0)],
+        'D' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 0.7, 1.0), (0.7, 1.0, 1.0, 0.7), (1.0, 0.7, 1.0, 0.3), (1.0, 0.3, 0.7, 0.0), (0.7, 0.0, 0.0, 0.0)],
+        'E' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (0.0, 0.5, 0.8, 0.5), (0.0, 0.0, 1.0, 0.0)],
+        'F' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (0.0, 0.5, 0.8, 0.5)],
+        'G' => &[(1.0, 1.0, 0.0, 1.0), (0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (1.0, 0.0, 1.0, 0.45), (1.0, 0.45, 0.5, 0.45)],
+        'H' => &[(0.0, 0.0, 0.0, 1.0), (1.0, 0.0, 1.0, 1.0), (0.0, 0.5, 1.0, 0.5)],
+        'I' => &[(0.5, 0.0, 0.5, 1.0)],
+        'J' => &[(1.0, 1.0, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.35)],
+        'K' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 0.5, 1.0, 1.0), (0.0, 0.5, 1.0, 0.0)],
+        'L' => &[(0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0)],
+        'M' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 0.5, 0.45), (0.5, 0.45, 1.0, 1.0), (1.0, 1.0, 1.0, 0.0)],
+        'N' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 0.0), (1.0, 0.0, 1.0, 1.0)],
+        'O' | '0' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0)],
+        'P' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.5), (1.0, 0.5, 0.0, 0.5)],
+        'Q' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0), (0.55, 0.3, 1.05, -0.12)],
+        'R' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.5), (1.0, 0.5, 0.0, 0.5), (0.4, 0.5, 1.0, 0.0)],
+        'S' | '5' => &[(1.0, 1.0, 0.0, 1.0), (0.0, 1.0, 0.0, 0.5), (0.0, 0.5, 1.0, 0.5), (1.0, 0.5, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0)],
+        'T' => &[(0.0, 1.0, 1.0, 1.0), (0.5, 1.0, 0.5, 0.0)],
+        'U' => &[(0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (1.0, 0.0, 1.0, 1.0)],
+        'V' => &[(0.0, 1.0, 0.5, 0.0), (0.5, 0.0, 1.0, 1.0)],
+        'W' => &[(0.0, 1.0, 0.25, 0.0), (0.25, 0.0, 0.5, 0.6), (0.5, 0.6, 0.75, 0.0), (0.75, 0.0, 1.0, 1.0)],
+        'X' => &[(0.0, 0.0, 1.0, 1.0), (0.0, 1.0, 1.0, 0.0)],
+        'Y' => &[(0.0, 1.0, 0.5, 0.5), (1.0, 1.0, 0.5, 0.5), (0.5, 0.5, 0.5, 0.0)],
+        'Z' => &[(0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0)],
+        '1' => &[(0.55, 0.0, 0.55, 1.0), (0.55, 1.0, 0.2, 0.75)],
+        '2' => &[(0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.5), (1.0, 0.5, 0.0, 0.5), (0.0, 0.5, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0)],
+        '3' => &[(0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0), (0.2, 0.5, 1.0, 0.5)],
+        '4' => &[(0.0, 1.0, 0.0, 0.45), (0.0, 0.45, 1.0, 0.45), (0.75, 1.0, 0.75, 0.0)],
+        '6' => &[(1.0, 1.0, 0.0, 1.0), (0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (1.0, 0.0, 1.0, 0.5), (1.0, 0.5, 0.0, 0.5)],
+        '7' => &[(0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 0.4, 0.0)],
+        '8' => &[(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0), (0.0, 0.5, 1.0, 0.5)],
+        '9' => &[(1.0, 0.5, 0.0, 0.5), (0.0, 0.5, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 0.0), (1.0, 0.0, 0.0, 0.0)],
+        '-' => &[(0.15, 0.5, 0.85, 0.5)],
+        '!' => &[(0.5, 1.0, 0.5, 0.3), (0.45, 0.04, 0.55, 0.04)],
+        '.' => &[(0.4, 0.04, 0.6, 0.04)],
+        ':' => &[(0.4, 0.04, 0.6, 0.04), (0.4, 0.6, 0.6, 0.6)],
+        '/' => &[(0.0, 0.0, 1.0, 1.0)],
+        '\'' => &[(0.55, 1.0, 0.45, 0.72)],
+        _ => &[],
+    }
+}
+
+/// Base letter + accent strokes for the few accented capitals the sets need (German / French / Spanish).
+fn accent(c: char) -> (char, &'static [Seg]) {
+    const DOTS: &[Seg] = &[(0.2, 1.22, 0.32, 1.22), (0.68, 1.22, 0.8, 1.22)];
+    match c {
+        'Ä' => ('A', DOTS),
+        'Ö' => ('O', DOTS),
+        'Ü' => ('U', DOTS),
+        'É' => ('E', &[(0.35, 1.14, 0.7, 1.34)]),
+        'È' => ('E', &[(0.3, 1.34, 0.65, 1.14)]),
+        'Ñ' => ('N', &[(0.1, 1.18, 0.9, 1.3)]),
+        'Ó' => ('O', &[(0.35, 1.14, 0.7, 1.34)]),
+        'Í' => ('I', &[(0.35, 1.14, 0.7, 1.34)]),
+        'Á' => ('A', &[(0.35, 1.14, 0.7, 1.34)]),
+        _ => (c, &[]),
+    }
+}
+
+fn glyph_w(c: char, h: f32) -> f32 {
+    match accent(c).0 {
+        ' ' => h * 0.45,
+        'I' | '1' | '!' | '.' | ':' | '\'' => h * 0.3,
+        'M' | 'W' => h * 0.75,
+        _ => h * 0.62,
+    }
+}
+
+/// Width of a painted text line of glyph height `h`.
+pub fn text_w(text: &str, h: f32) -> f32 {
+    let n = text.chars().count() as f32;
+    text.chars().map(|c| glyph_w(c, h)).sum::<f32>() + (n - 1.0).max(0.0) * h * 0.25
+}
+
+/// One stroke from `a` to `b` in the sign plane of yaw `yaw` (box, local X along the stroke).
+#[allow(clippy::too_many_arguments)]
+fn stroke(k: &mut Kit, a: Vec3, b: Vec3, yaw: f32, th: f32, depth: f32, col: [f32; 3], lit: f32, tag: &str) -> usize {
+    let r = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+    let d = b - a;
+    let (dx, dy) = (d.dot(r), d.y);
+    let len = (dx * dx + dy * dy).sqrt();
+    let rot = Vec3::new(yaw, 0.0, dy.atan2(dx));
+    let size = Vec3::new(len + th, th, depth);
+    if lit > 0.0 {
+        k.glow(BX, (a + b) * 0.5, size, rot, col, lit, tag)
+    } else {
+        k.prop(BX, (a + b) * 0.5, size, rot, col, SheetMetal, tag)
+    }
+}
+
+/// Painted capitals centred on `c` (glyph height `h`, stroke = 0.14 h) on the plane facing yaw `yaw`.
+/// `lit` > 0 draws them unlit at that emissive level (legible paint at night). Returns props added.
+#[allow(clippy::too_many_arguments)]
+pub fn letters(k: &mut Kit, text: &str, c: Vec3, yaw: f32, h: f32, col: [f32; 3], lit: f32, tag: &str) -> usize {
+    let n0 = k.l.props.len();
+    let text = text.to_uppercase();
+    let stag = format!("sign:{text} {tag}");
+    let n = Vec3::new(yaw.sin(), 0.0, yaw.cos());
+    let r = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+    let th = h * 0.14;
+    let mut x = -text_w(&text, h) * 0.5;
+    for ch in text.chars() {
+        let w = glyph_w(ch, h);
+        let (base, acc) = accent(ch);
+        let o = c + n * 0.012 + r * x - Vec3::Y * (h * 0.5);
+        for &(x0, y0, x1, y1) in glyph(base).iter().chain(acc.iter()) {
+            let a = o + r * (x0 * w) + Vec3::Y * (y0 * h);
+            let b = o + r * (x1 * w) + Vec3::Y * (y1 * h);
+            stroke(k, a, b, yaw, th, 0.024, col, lit, &stag);
+        }
+        x += w + h * 0.25;
+    }
+    k.l.props.len() - n0
+}
+
+/// A painted sign board: `lines` = (text, glyph height), stacked downward, centred on `c` (board face).
+/// Board colour `bg`, letters + a thin border in `fg`. Returns the board's (width, height).
+#[allow(clippy::too_many_arguments)]
+pub fn sign(k: &mut Kit, lines: &[(&str, f32)], c: Vec3, yaw: f32, fg: [f32; 3], bg: [f32; 3], lit: f32, tag: &str) -> (f32, f32) {
+    let n = Vec3::new(yaw.sin(), 0.0, yaw.cos());
+    let r = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+    let hmax = lines.iter().map(|l| l.1).fold(0.0, f32::max);
+    let m = hmax * 0.55;
+    let tw = lines.iter().map(|(t, h)| text_w(&t.to_uppercase(), *h)).fold(0.0, f32::max);
+    let th: f32 = lines.iter().map(|l| l.1).sum::<f32>() + lines.iter().skip(1).map(|l| l.1 * 0.55).sum::<f32>();
+    let (bw, bh) = (tw + 2.0 * m, th + 2.0 * m);
+    let rot = Vec3::new(yaw, 0.0, 0.0);
+    let bsize = Vec3::new(bw, bh, 0.05);
+    let btag = format!("sign:{} {tag} board", lines.first().map(|l| l.0.to_uppercase()).unwrap_or_default());
+    if lit > 0.0 {
+        k.glow(BX, c - n * 0.025, bsize, rot, bg, lit, &btag);
+    } else {
+        k.prop(BX, c - n * 0.025, bsize, rot, bg, SheetMetal, &btag);
+    }
+    // border (4 strokes inset from the edge)
+    let (hw, hh, bt) = (bw * 0.5 - m * 0.3, bh * 0.5 - m * 0.3, hmax * 0.07);
+    let o = c + n * 0.006;
+    for (x0, y0, x1, y1) in [(-hw, -hh, hw, -hh), (hw, -hh, hw, hh), (hw, hh, -hw, hh), (-hw, hh, -hw, -hh)] {
+        stroke(k, o + r * x0 + Vec3::Y * y0, o + r * x1 + Vec3::Y * y1, yaw, bt, 0.012, fg, lit, &btag);
+    }
+    let mut y = th * 0.5;
+    for (i, &(t, h)) in lines.iter().enumerate() {
+        if i > 0 {
+            y -= h * 0.55;
+        }
+        letters(k, t, c + Vec3::Y * (y - h * 0.5), yaw, h, fg, lit, tag);
+        y -= h;
+    }
+    (bw, bh)
+}
+
+/// Two posts under a free-standing sign whose board (width `bw`, height `bh`) is centred on `c`.
+pub fn sign_posts(k: &mut Kit, c: Vec3, yaw: f32, bw: f32, bh: f32, col: [f32; 3]) {
+    let r = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+    let n = Vec3::new(yaw.sin(), 0.0, yaw.cos());
+    for s in [-0.38f32, 0.38] {
+        let p = c + r * (bw * s) - n * 0.09;
+        beam(k, Vec3::new(p.x, 0.0, p.z), Vec3::new(p.x, c.y + bh * 0.5 - 0.05, p.z), 0.12, col, Wood, "sign post");
+    }
+}
+
+/// Toyota Land Cruiser FJ40 (1960-84), the Central American workhorse: 1 solid (cover, 1.3 m) + props.
+/// Long axis Z, nose toward +Z when `nose_pz`, else -Z.
+pub fn land_cruiser(k: &mut Kit, x: f32, z: f32, nose_pz: bool, col: [f32; 3]) {
+    let n0 = k.l.props.len();
+    let (len, wid) = (3.84f32, 1.66f32);
+    let s = if nose_pz { 1.0f32 } else { -1.0 };
+    let at = |lz: f32, y: f32, lx: f32| Vec3::new(x + lx, y, z + s * lz);
+    let dark = [col[0] * 0.6, col[1] * 0.6, col[2] * 0.6];
+    let white = [0.86, 0.84, 0.78];
+    k.cbx(Vec3::new(x - wid * 0.5, 0.0, z - len * 0.5), Vec3::new(x + wid * 0.5, 1.3, z + len * 0.5), SheetMetal, col, "land cruiser");
+    // tub sides, hood, fenders + flares, windscreen frame, white hardtop with dark side windows
+    pb(k, at(0.0, 0.4, 0.0), Vec3::new(wid + 0.04, 0.12, len - 0.2), INKY, Steel, "chassis");
+    pb(k, at(len * 0.5 - 0.62, 1.28, 0.0), Vec3::new(wid * 0.84, 0.06, 1.2), dark, SheetMetal, "hood seam");
+    for lx in [-1.0f32, 1.0] {
+        k.prop(BX, at(len * 0.5 - 0.6, 1.08, lx * (wid * 0.5 + 0.04)), Vec3::new(0.16, 0.12, 1.3), R0, dark, SheetMetal, "fender flare");
+        k.prop(BX, at(-len * 0.5 + 0.6, 1.0, lx * (wid * 0.5 + 0.04)), Vec3::new(0.16, 0.12, 1.1), R0, dark, SheetMetal, "fender flare");
+    }
+    let ws = len * 0.5 - 1.3;
+    for lx in [-1.0f32, 1.0] {
+        beam(k, at(ws, 1.3, lx * (wid * 0.5 - 0.05)), at(ws - 0.1, 2.0, lx * (wid * 0.5 - 0.05)), 0.07, col, Steel, "windscreen frame");
+    }
+    pbb(k, at(ws - 0.02, 1.33, -wid * 0.45), at(ws - 0.08, 1.95, wid * 0.45), GLASS_C, Glass, "windscreen");
+    pbb(k, at(ws - 0.12, 1.94, -wid * 0.5), at(-len * 0.5 + 0.02, 2.04, wid * 0.5), white, SheetMetal, "hardtop roof");
+    pbb(k, at(ws - 0.15, 1.3, -wid * 0.5 + 0.02), at(-len * 0.5 + 0.04, 1.94, wid * 0.5 - 0.02), white, SheetMetal, "hardtop");
+    for lx in [-1.0f32, 1.0] {
+        pbb(k, at(ws - 0.5, 1.45, lx * (wid * 0.5 + 0.0)), at(-len * 0.5 + 0.3, 1.85, lx * (wid * 0.5 - 0.06)), GLASS_C, Glass, "side window");
+    }
+    // grille face: dark mesh, round headlamps, bumper, TOYOTA on the grille panel
+    let fz = len * 0.5 + 0.02;
+    pbb(k, at(fz - 0.03, 0.62, -0.62), at(fz, 1.22, 0.62), [0.80, 0.78, 0.72], Steel, "grille panel");
+    pbb(k, at(fz, 0.7, -0.38), at(fz + 0.02, 1.0, 0.38), INKY, Steel, "grille mesh");
+    for lx in [-0.5f32, 0.5] {
+        k.prop(CYL, at(fz + 0.01, 0.95, lx), Vec3::new(0.24, 0.06, 0.24), orient(Vec3::Z * s), [0.95, 0.93, 0.80], Glass, "headlamp");
+    }
+    pbb(k, at(fz + 0.05, 0.38, -wid * 0.52), at(fz + 0.17, 0.52, wid * 0.52), STEEL_D, Steel, "bumper");
+    let yaw = if nose_pz { 0.0 } else { PI };
+    letters(k, "TOYOTA", at(fz + 0.02, 1.11, 0.0), yaw, 0.09, INKY, 0.0, "toyota badge");
+    // wheels (off-road tyres) + spare on the rear door
+    for lz in [len * 0.5 - 0.72, -len * 0.5 + 0.7] {
+        disc(k, at(lz, 0.38, 0.0), 0.38, wid + 0.12, true, INKY, "car wheel");
+        disc(k, at(lz, 0.38, 0.0), 0.17, wid + 0.14, true, [0.55, 0.55, 0.52], "hubcap");
+    }
+    k.prop(CYL, at(-len * 0.5 - 0.12, 1.05, 0.25), Vec3::new(0.74, 0.22, 0.74), orient(Vec3::Z), INKY, Rubber, "spare tyre");
+    pb(k, at(len * 0.5 - 0.3, 1.32, wid * 0.35), Vec3::new(0.06, 0.4, 0.06), STEEL_D, Steel, "aerial base");
+    tag_suffix(k, n0, " vehicle");
+}
+
 #[cfg(test)]
 mod sets_b_tests {
     use crate::maps::level;
     use co_core::Vec3;
 
     /// Solids SETS-B added in wave 2 as cover / set pieces (must never sit on a mission route).
-    const NEW: [&str; 23] = [
+    const NEW: [&str; 24] = [
         "buffer stop", "sleeper stack", "loco frame", "loco hood", "trabant", "wartburg", "tank wagon", "peugeot 504",
         "estafette", "fallen log", "boulder", "sandbags", "drum stack", "ammo crates", "firewood", "drying table", "huey",
-        "trunk", "hut", "car", "truck", "post crate", "wagon",
+        "trunk", "hut", "car", "truck", "post crate", "wagon", "land cruiser",
+    ];
+
+    /// Tags of the wave-3 painted signs / lettering (G8).
+    const LETTER_TAGS: [&str; 12] = [
+        "DR lettering", "street sign", "signal box sign", "border sign", "port sign", "street plate", "customs sign", "warning sign",
+        "hangar lettering", "finca sign", "hut sign", "toyota badge",
     ];
 
     fn route(id: u32) -> Vec<Vec3> {
@@ -710,9 +952,20 @@ mod sets_b_tests {
     fn sets_b_budgets() {
         for id in [5u32, 6, 7] {
             let l = level(id).unwrap();
-            println!("M{id}: solids {} props {} (glow {}) lights {}", l.solids.len(), l.props.len(), l.props.iter().filter(|p| p.emissive > 0.0).count(), l.lights.len());
+            println!(
+                "M{id}: solids {} props {} (glow {}, lettering {}) lights {}",
+                l.solids.len(),
+                l.props.len(),
+                l.props.iter().filter(|p| p.emissive > 0.0).count(),
+                l.props.iter().filter(|p| LETTER_TAGS.iter().any(|t| p.tag.contains(t))).count(),
+                l.lights.len()
+            );
             assert!(l.solids.len() <= 400, "M{id} solids {}", l.solids.len());
-            assert!((150..=600).contains(&l.props.len()), "M{id} props {}", l.props.len());
+            // wave 3: painted lettering adds ~3.5 box strokes per glyph; strokes share ONE unit-box mesh and one
+            // material per colour (world.rs + render.rs caches), so they batch; dressing stays <= 600 + 320 lettering.
+            assert!((150..=950).contains(&l.props.len()), "M{id} props {}", l.props.len());
+            let lettering = l.props.iter().filter(|p| LETTER_TAGS.iter().any(|t| p.tag.contains(t))).count();
+            assert!(lettering <= 320, "M{id} lettering props {lettering}");
             assert!(l.lights.iter().filter(|x| x.shadows).count() <= 3);
             assert!(l.props.iter().any(|p| p.tag.contains("landmark")), "M{id} has no landmark-tagged prop");
         }

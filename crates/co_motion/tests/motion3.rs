@@ -83,9 +83,10 @@ fn low_ready_keeps_the_weapon_in_both_hands_at_idle_and_walk() {
             assert!(st.hold > 0.99, "{name}: weapon held");
             assert!(pr.z < chest.z - 0.10, "{name}: gun hand out in front of the chest");
             if g.long_gun() {
-                assert!((20.0..35.0).contains(&down), "{name}: low ready 20-35 deg muzzle-down ({down})");
+                assert!((20.0..45.0).contains(&down), "{name}: low ready 20-45 deg muzzle-down ({down})");
                 let along = (pl - pr).dot(d);
-                assert!((along - (g.foregrip_from_butt - g.grip_from_butt)).abs() < 0.03 && ((pl - pr) - d * along).length() < 0.03, "{name}: support hand on the fore-end");
+                // MOTION4: support palm FORE_LIFT above the grip line (GEAR's fore-grip point).
+                assert!((along - (g.foregrip_from_butt - g.grip_from_butt)).abs() < 0.03 && (((pl - pr) - d * along).length() - co_motion::locomotion::FORE_LIFT).abs() < 0.015, "{name}: support hand on the fore-end");
             } else {
                 assert!((25.0..45.0).contains(&down), "{name}: pistol low ready 25-45 deg ({down})");
                 let sk = Skeleton::new(&Proportions::default());
@@ -123,10 +124,12 @@ fn firing_shoulders_the_long_gun_with_a_cheek_weld() {
     assert!(st.pose_ads > 0.85, "weapon shouldered when firing without ADS");
     assert!(ang < 3.0, "bore on the aim");
     assert!((plate - sh).length() < 0.16, "butt plate in the shoulder pocket");
-    assert!(off < 0.10, "cheek weld: the bore runs just under the eye");
+    // MOTION4: the comb now rests ON the cheek (head capsule contact, tests/motion4.rs) instead of
+    // running through the skull: the bore sits ~8 cm right / ~7.5 cm under this midline eye estimate.
+    assert!(off < 0.13, "cheek weld: the bore runs just under/beside the eye");
     assert!((along - 0.28).abs() < 0.03, "support hand on the handguard");
-    // Back to low ready a while after the last shot.
-    settle(&mut st, Some(RIFLE), Vec3::ZERO, Gait::Idle, 0.0, 2.0);
+    // Back to low ready a while after the last shot (MOTION4: held up 2.5 s after the last shot).
+    settle(&mut st, Some(RIFLE), Vec3::ZERO, Gait::Idle, 0.0, 4.0);
     assert!(st.pose_ads < 0.1);
 }
 

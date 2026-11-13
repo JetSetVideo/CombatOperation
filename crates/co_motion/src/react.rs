@@ -17,7 +17,9 @@ pub const BACK: f32 = 0.035;
 pub const RISE_HANDGUN: f32 = 0.09;
 pub const RISE_LONG: f32 = 0.05;
 /// Seconds after the last shot during which the weapon stays shouldered / at the eye line.
-pub const SHOULDER_HOLD: f32 = 0.8;
+/// MOTION4 (G2, J20 "low ready only when not engaging"): 0.8 -> 2.5 s so a frame BETWEEN two aimed
+/// shots (harness `engage` fires every ~0.5-1.5 s) shows the shouldered rifle / isosceles pistol.
+pub const SHOULDER_HOLD: f32 = 2.5;
 
 /// Recoil momentum of one shot, N s.
 pub fn shot_momentum(c: Caliber) -> f32 {

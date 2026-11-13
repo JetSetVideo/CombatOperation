@@ -1,0 +1,7 @@
+{
+  "duration": 11.0,
+  "shot_every": 0.3,
+  "keys": [
+    {"t": 0, "label": "QA G7 intro (CO_CAMERA_INTRO=1): briefing closes ~2 s, then 3 shots; frames grouped by camera_intro"}
+  ]
+}

@@ -20,16 +20,16 @@ FEATURES = [
     ("flash_night", "render_flash", ["--night"], {"CO_RENDER_TEST_FLASH": "1"}, 3),
     ("night", "render_night", ["--night"], {}, 2),
     # FXHUD3 R1: panels from a REAL headshot (the strip is gated on a Head BodyHit), bots passive.
-    ("headshot_panels", "fxhud3_panels", [], {"CO_AI_PASSIVE": "1"}, 3),
+    ("headshot_panels", "fxhud4_strip", [], {"CO_AI_PASSIVE": "1"}, 3),
     ("hands_weapons", "gear_weapons", [], {}, 4),
     ("grip_front", "motion2_grip", [], {}, 3),
     ("body_lineup", "body_lineup", ["--no-hud"], {"CO_AI_NO_POSTS": "1"}, 2),
     ("settings_screen", "input_settings", [], {"CO_INPUT_TEST": "open_settings,azerty"}, 3),
-    ("mission_intro_m1", "camera_intro", ["--mission", "1"], {"CO_CAMERA_INTRO": "1"}, 3),
-    ("mission_intro_m6", "camera_intro", ["--mission", "6"], {"CO_CAMERA_INTRO": "1"}, 3),
+    ("mission_intro_m1", "camera3_intro", ["--mission", "1"], {"CO_CAMERA_INTRO": "1"}, 3),
+    ("mission_intro_m6", "camera3_intro", ["--mission", "6"], {"CO_CAMERA_INTRO": "1"}, 3),
     # One establishing frame per remaining level, so the jury sees each set's landmark (V2: M8 office,
     # M10 rooftops, M4 yacht never appeared in the over-the-shoulder J-frames).
-    *[(f"landmark_m{m}", "camera_intro", ["--mission", str(m)], {"CO_CAMERA_INTRO": "1"}, 1) for m in (0, 2, 3, 4, 5, 7, 8, 9, 10)],
+    *[(f"landmark_m{m}", "camera3_intro", ["--mission", str(m)], {"CO_CAMERA_INTRO": "1"}, 1) for m in (0, 2, 3, 4, 5, 7, 8, 9, 10)],
     ("smoke", "fxhud2_smoke", [], {}, 2),
 ]
 
@@ -125,16 +125,35 @@ def main():
         index.append("\n## Features\n")
         for name, scen, extra, env, keep in FEATURES:
             out = os.path.join(SHOTS, f"jury{a.round}", f"f_{name}")
-            lines, _ = run(scen, out, extra, env)
-            # Skip frames taken while the briefing is still up (it auto-closes ~2 s in): jury V1 got
-            # identical "thermal_1" / "night_1" dossier frames because of it.
-            have = [l for l in lines if os.path.exists(os.path.join(out, l.get("png", ""))) and l.get("t", 0) >= 2.5
-                    and not ((l.get("player") or {}).get("switching") or 0) > 0]  # V2: hands_weapons_3 caught "DRAWING..."
+            tries = 4 if name == "headshot_panels" else 1
+            for attempt in range(tries):
+                lines, _ = run(scen, out, extra, env)
+                # Skip frames taken while the briefing is still up (it auto-closes ~2 s in): jury V1 got
+                # identical "thermal_1" / "night_1" dossier frames because of it.
+                have = [l for l in lines if os.path.exists(os.path.join(out, l.get("png", ""))) and l.get("t", 0) >= 2.5
+                        and not ((l.get("player") or {}).get("switching") or 0) > 0]  # V2: hands_weapons_3 caught "DRAWING..."
+                if name == "headshot_panels":  # FXHUD4 R1 (G3): only frames with the full XIII strip on screen
+                    strip = [l for l in have if ((l.get("counters") or {}).get("hud_strip_cells") or 0) >= 3
+                             and ((l.get("counters") or {}).get("hud_strip_shown") or 0) >= 1]
+                    if strip:
+                        have = strip
+                        break
+                    print(f"[reel] {name}: no headshot strip in attempt {attempt + 1}", flush=True)
             if not have:
                 index.append(f"- {name}: NO FRAMES\n")
                 continue
-            step = max(1, len(have) // keep)
-            for i, l in enumerate(have[::step][:keep], start=1):
+            if name.startswith("mission_intro") or name.startswith("landmark_m"):
+                # CAMERA3 R1 (G7): one frame per intro shot (middle frame of each camera_intro value 1/2/3).
+                by = {}
+                for l in have:
+                    k = int((l.get("counters") or {}).get("camera_intro", 0) or 0)
+                    if k > 0:
+                        by.setdefault(k, []).append(l)
+                picked = [v[len(v) // 2] for _, v in sorted(by.items())][:keep] or have[:keep]
+            else:
+                step = max(1, len(have) // keep)
+                picked = have[::step][:keep]
+            for i, l in enumerate(picked, start=1):
                 dst = os.path.join(base, "features", f"{name}_{i}.png")
                 shutil.copy(os.path.join(out, l["png"]), dst)
                 index.append(f"- features/{name}_{i}.png — {l.get('label')} — {fmt(l)}\n")

@@ -120,6 +120,25 @@ pub fn build() -> Kit {
     }
     k.cbx(v(-13.9, fy[3], -17.1), v(-13.3, fy[3] + 1.3, -15.9), SheetMetal, [0.62, 0.62, 0.60], "filing cabinet");
     k.cbx(v(-3.0, fy[4], -13.3), v(-1.8, fy[4] + 1.1, -12.7), SheetMetal, [0.80, 0.78, 0.72], "copier");
+    // wave 3 (G8, J20 #3): waist-high cubicles along the mission route on floors 2-4 = desk (0.76 m solid)
+    // + 1.2 m fabric divider on the side AWAY from the route (CRT screens face the route, the agent crouches
+    // behind desk + divider). Kept >= 1.2 m off every mission_8_run leg and off the bot patrol lines.
+    // (centre at floor level, long axis along X?, divider side sign along the short axis, screen colour, xmas deco)
+    let cubes: [(usize, f32, f32, bool, f32, u32); 7] = [
+        (2, -10.5, -10.6, true, -1.0, 1),
+        (3, -10.5, -10.6, true, -1.0, 2),
+        (3, -6.0, -10.6, true, -1.0, 0),
+        (3, 2.4, -14.5, false, 1.0, 1),
+        (3, -0.5, -34.6, true, -1.0, 3),
+        (3, 16.9, -38.5, false, 1.0, 0),
+        (4, -15.0, -23.0, false, 1.0, 2),
+    ];
+    for (i, &(f, x, z, along_x, s, deco)) in cubes.iter().enumerate() {
+        cubicle(&mut k, v(x, fy[f], z), along_x, s, i, deco);
+    }
+    // a 1.7 m office Christmas tree standing at the first cubicle of floors 3 and 4 (props, >= 2 m off the route)
+    mini_tree(&mut k, v(-13.2, fy[3], -10.6), 1.7);
+    mini_tree(&mut k, v(-15.0, fy[4], -20.6), 1.7);
 
     // --- lights: neon on the plaza, lobby circuit on the roof generator, searchlight
     let n1 = k.lamp(v(-12.0, 4.5, -4.0), NEON_PINK, 120_000.0, 16.0, None, false, false);
@@ -166,6 +185,61 @@ pub fn build() -> Kit {
     k
 }
 
+const DESK: [f32; 3] = [0.62, 0.52, 0.40];
+const DIVIDER: [f32; 3] = [0.42, 0.45, 0.50];
+const GOLD: [f32; 3] = [1.0, 0.80, 0.25];
+
+/// Waist-high office cubicle (wave 3, G8). SOLIDS: a 3.0 x 0.8 m desk 0.76 m high + a 1.2 m fabric divider
+/// on side `s` (along the short axis). Props: a beige CRT terminal + keyboard facing the open side, a swivel
+/// chair, gold tinsel + coloured bulbs on the divider top, and a Christmas extra by `deco` (1 Santa hat on
+/// the CRT, 2 desk tree, 3 wreath on the divider).
+fn cubicle(k: &mut Kit, c: Vec3, along_x: bool, s: f32, i: usize, deco: u32) {
+    let (hl, hd) = (1.5f32, 0.4f32);
+    let e = if along_x { v(hl, 0.0, hd) } else { v(hd, 0.0, hl) };
+    k.cbx(c - e, c + e + Vec3::Y * 0.76, Wood, DESK, "desk");
+    let side = if along_x { v(0.0, 0.0, s) } else { v(s, 0.0, 0.0) };
+    let r = if along_x { v(1.0, 0.0, 0.0) } else { v(0.0, 0.0, 1.0) };
+    let dc = c + side * (hd + 0.05);
+    let de = if along_x { v(hl, 0.0, 0.05) } else { v(0.05, 0.0, hl) };
+    k.cbx(dc - de, dc + de + Vec3::Y * 1.2, Fabric, DIVIDER, "cubicle divider");
+    let n = -side; // screens face the open (route) side
+    let screens = [[0.35, 1.0, 0.45], [1.0, 0.75, 0.3], [0.5, 0.75, 1.0]];
+    let top = c + Vec3::Y * 0.76;
+    crt_kb(k, top + side * 0.12 - r * 0.6, yaw_of(n), screens[i % 3], false);
+    chair(k, c + n * 0.85 - r * 0.6, yaw_of(side), [0.25, 0.25, 0.35]);
+    let rope = if along_x { v(3.0, 0.09, 0.15) } else { v(0.15, 0.09, 3.0) };
+    // glowing (the night grade crushes unlit gold to the floor's indigo: V3 check at full res)
+    k.glow(Box, dc + Vec3::Y * 1.23, rope, Vec3::ZERO, GOLD, 1.6, "tinsel");
+    string_lights(k, dc + Vec3::Y * 1.33 - r * 1.3, dc + Vec3::Y * 1.33 + r * 1.3, 3, 0.0, &XMAS, 0.17);
+    match deco {
+        1 => santa_hat(k, top + side * 0.12 - r * 0.6 + Vec3::Y * 0.39),
+        2 => mini_tree(k, top + r * 0.9 + side * 0.1, 0.75),
+        3 => {
+            let rot = if along_x { v(0.0, FRAC_PI_2, 0.0) } else { v(0.0, 0.0, FRAC_PI_2) };
+            k.prop(Torus, dc + n * 0.07 + Vec3::Y * 0.85 + r * 0.6, v(0.6, 0.6, 0.6), rot, [0.10, 0.40, 0.20], Wood, "wreath");
+            k.glow(Sphere, dc + n * 0.1 + Vec3::Y * 0.62 + r * 0.6, v(0.12, 0.12, 0.12), Vec3::ZERO, [1.0, 0.15, 0.15], 2.5, "wreath bow");
+        }
+        _ => {}
+    }
+}
+
+/// Santa hat sitting on a CRT (`at` = monitor top): white brim, red cone tipped over, white pompom.
+fn santa_hat(k: &mut Kit, at: Vec3) {
+    k.prop(Cylinder, at + Vec3::Y * 0.03, v(0.3, 0.06, 0.3), Vec3::ZERO, [0.97, 0.97, 0.95], Fabric, "santa hat");
+    k.prop(Cone, at + v(0.03, 0.2, 0.0), v(0.26, 0.34, 0.26), v(0.0, 0.0, -0.35), [0.85, 0.08, 0.10], Fabric, "santa hat");
+    k.prop(Sphere, at + v(0.13, 0.36, 0.0), v(0.09, 0.09, 0.09), Vec3::ZERO, [0.97, 0.97, 0.95], Fabric, "santa hat");
+}
+
+/// Desk-top Christmas tree (two cones, gold star, two baubles).
+fn mini_tree(k: &mut Kit, base: Vec3, h: f32) {
+    k.prop(Cone, base + Vec3::Y * (h * 0.3), v(h * 0.55, h * 0.6, h * 0.55), Vec3::ZERO, [0.10, 0.42, 0.22], Wood, "xmas tree");
+    k.prop(Cone, base + Vec3::Y * (h * 0.65), v(h * 0.38, h * 0.5, h * 0.38), Vec3::ZERO, [0.10, 0.42, 0.22], Wood, "xmas tree");
+    k.glow(Sphere, base + Vec3::Y * (h * 0.95), Vec3::splat(h * 0.12), Vec3::ZERO, GOLD, 4.0, "xmas star");
+    for (j, a) in [0.6f32, 3.4].into_iter().enumerate() {
+        k.glow(Sphere, base + v(a.sin() * h * 0.2, h * 0.3, a.cos() * h * 0.2), Vec3::splat(h * 0.09), Vec3::ZERO, XMAS[j * 2], 2.8, "bauble");
+    }
+}
+
 /// Outside of the concrete box: lit / dark office bays (merged runs per floor), bronze
 /// mullions, floor lines, the cyan crown and the HALCYON roof sign.
 fn curtain_wall(k: &mut Kit, fy: &[f32; 8]) {
@@ -180,7 +254,9 @@ fn curtain_wall(k: &mut Kit, fy: &[f32; 8]) {
     for (a, r, n, sid) in sides {
         let yaw = yaw_of(n);
         let face = a + n * 0.05;
-        for f in 0..5u32 {
+        // the north face (sid 1) is only seen from outside the bounds: crown neon only (prop budget, wave 3)
+        let bays = if sid == 1 { 0..0u32 } else { 0..5u32 };
+        for f in bays {
             let y0 = fy[f as usize];
             // bay states: 0 = real window / door (leave open), 1 = dark glass, 2 = lit warm, 3 = lit cool
             let mut st = [1u8; 10];
@@ -226,7 +302,7 @@ fn curtain_wall(k: &mut Kit, fy: &[f32; 8]) {
                 k.prop(Box, face + r * 20.0 + Vec3::Y * (y0 + 0.7), v(40.2, 0.14, 0.12), v(yaw, 0.0, 0.0), BRONZE, Steel, "spandrel line");
             }
         }
-        for m in 0..=5 {
+        for m in 0..=(if sid == 1 { -1 } else { 5 }) {
             let c = face + n * 0.04 + r * (m as f32 * 8.0) + Vec3::Y * ((roof + 0.9) * 0.5);
             k.prop(Box, c, v(0.2, roof + 0.9, 0.14), v(yaw, 0.0, 0.0), BRONZE, Steel, "mullion");
         }
@@ -250,17 +326,34 @@ fn offices(k: &mut Kit, fy: &[f32; 8]) {
         for (x, z) in [(-10.0, -12.0), (-6.0, -38.0)] {
             k.glow(Box, v(x, y + 3.27, z), v(2.4, 0.04, 0.6), Vec3::ZERO, [0.92, 0.96, 1.0], 2.0, "ceiling panel");
         }
-        let pods: &[(f32, f32)] = if f == 4 { &[(-12.0, -18.0)] } else { &[(-12.0, -20.0), (-10.0, -38.0)] };
+        let pods: &[(f32, f32)] = match f {
+            4 => &[(-12.0, -18.0)],
+            3 => &[(-12.0, -20.0), (-10.0, -38.0)],
+            _ => &[(-10.0, -38.0)],
+        };
         for (pi, &(x, z)) in pods.iter().enumerate() {
             k.prop(Box, v(x, y + 0.75, z), v(3.0, 0.06, 1.6), Vec3::ZERO, [0.62, 0.52, 0.40], Wood, "desk");
             k.prop(Box, v(x, y + 1.0, z), v(3.0, 0.5, 0.06), Vec3::ZERO, [0.42, 0.45, 0.50], Fabric, "divider");
             crt(k, v(x - 0.7, y + 0.78, z - 0.45), 0.0, screens[(f + pi) % 3]);
-            chair(k, v(x - 0.7, y, z + 0.9), PI, [0.25, 0.25, 0.35]);
         }
         k.prop(Box, v(-16.0, y + 0.65, -44.4), v(3.0, 1.3, 0.6), Vec3::ZERO, [0.62, 0.62, 0.60], SheetMetal, "filing cabinet");
         k.prop(Cylinder, v(3.6, y + 0.5, -21.0), v(0.35, 1.0, 0.35), Vec3::ZERO, [0.85, 0.85, 0.85], Rubber, "water cooler");
         k.prop(Cylinder, v(3.6, y + 1.15, -21.0), v(0.3, 0.4, 0.3), Vec3::ZERO, [0.45, 0.65, 0.95], Glass, "water cooler");
         pot_plant(k, v(18.8, y, -26.0), 1.5, [0.75, 0.70, 0.62], [0.15, 0.42, 0.20]);
+    }
+    // wave 3 (G8, J19 #4): beige CRT terminals on the solid desks of the lobby + route floors, Christmas
+    // wreaths on the elevator core facing the floor-2/3 corridors
+    for f in [0usize, 2, 3, 4] {
+        let y = fy[f];
+        let dx = if f % 2 == 0 { -10.0 } else { -6.0 };
+        crt_kb(k, v(dx + 0.9, y + 0.8, -15.6), 0.0, screens[f % 3], false);
+        if f != 0 {
+            crt_kb(k, v(13.0, y + 0.8, -17.6), 0.0, screens[(f + 1) % 3], false);
+        }
+    }
+    for f in [2usize, 3] {
+        k.prop(Torus, v(0.0, fy[f] + 2.0, -21.9), v(0.9, 0.9, 0.9), v(0.0, FRAC_PI_2, 0.0), [0.10, 0.40, 0.20], Wood, "wreath");
+        k.glow(Sphere, v(0.0, fy[f] + 1.65, -21.84), v(0.18, 0.18, 0.18), Vec3::ZERO, [1.0, 0.15, 0.15], 2.5, "wreath bow");
     }
     let y = fy[0];
     k.prop(Box, v(0.0, y + 0.55, -20.4), v(5.0, 1.1, 0.8), Vec3::ZERO, [0.22, 0.20, 0.22], Concrete, "reception");
@@ -294,7 +387,7 @@ fn party_floor(k: &mut Kit, y: f32) {
         k.prop(Cylinder, v(x, y + 0.74, z), v(1.8, 0.06, 1.8), Vec3::ZERO, [0.95, 0.94, 0.90], Fabric, "party table");
         k.prop(Cylinder, v(x, y + 0.37, z), v(0.12, 0.74, 0.12), Vec3::ZERO, [0.3, 0.3, 0.3], Steel, "party table");
         k.prop(Cylinder, v(x + 0.3, y + 0.9, z), v(0.12, 0.26, 0.12), Vec3::ZERO, [0.25, 0.45, 0.25], Glass, "champagne");
-        for b in 0..2 {
+        for b in 0..(1 + i % 2) {
             let a = b as f32 * 2.1 + i as f32;
             let p = v(x + a.sin() * 0.6, y + 2.5 + 0.2 * b as f32, z + a.cos() * 0.6);
             k.prop(Sphere, p, v(0.35, 0.42, 0.35), Vec3::ZERO, XMAS[(i + b) % 4], Rubber, "balloon");
@@ -319,7 +412,7 @@ fn rooftop(k: &mut Kit, roof: f32) {
         let d = p1 - p0;
         k.prop(Box, (p0 + p1) * 0.5, v(d.length() + 0.05, 0.02, 0.35), v((-d.z).atan2(d.x), 0.0, 0.0), yel, Concrete, "helipad ring");
     }
-    for (x, z) in [(-5.8, -41.8), (0.0, -41.8), (5.8, -41.8), (-5.8, -30.2), (5.8, -30.2), (-5.8, -36.0), (5.8, -36.0), (0.0, -30.2)] {
+    for (x, z) in [(-5.8, -41.8), (5.8, -41.8), (-5.8, -30.2), (5.8, -30.2)] {
         k.glow(Box, v(x, roof + 0.2, z), v(0.25, 0.18, 0.25), Vec3::ZERO, [0.4, 1.0, 0.5], 3.5, "pad light");
     }
     k.prop(Cylinder, v(-9.0, roof + 2.0, -43.0), v(0.08, 4.0, 0.08), Vec3::ZERO, [0.8, 0.8, 0.8], Steel, "windsock pole");
@@ -349,8 +442,23 @@ fn plaza_street(k: &mut Kit) {
         k.prop(Cone, v(x, 5.05, z), v(0.8, 0.3, 0.8), Vec3::ZERO, [0.12, 0.12, 0.14], Steel, "lamp cap");
     }
     k.glow(Box, v(0.0, 0.46, 19.0), v(11.0, 0.03, 9.0), Vec3::ZERO, [0.25, 0.75, 0.95], 1.2, "fountain glow");
-    for (x, h) in [(0.0f32, 2.4f32), (-3.0, 1.4), (3.0, 1.4)] {
+    for (x, h) in [(-3.6f32, 1.4f32), (3.6, 1.4)] {
         k.glow(Cylinder, v(x, 0.5 + h * 0.5, 19.0), v(0.25, h, 0.25), Vec3::ZERO, [0.7, 0.92, 1.0], 1.8, "fountain jet");
+    }
+    // wave 3 (G8): Christmas Eve 1988 read from the plaza (the jury frames start here): a 6 m tree on a
+    // plinth in the fountain, bulb garlands along every lit office floor of the south face, a garland on
+    // the entrance canopy, wreaths on the lobby doors
+    k.prop(Cylinder, v(0.0, 0.6, 19.0), v(2.4, 0.3, 2.4), Vec3::ZERO, [0.75, 0.75, 0.78], Concrete, "tree plinth");
+    xmas_tree(k, v(0.0, 0.75, 19.0), 8.0);
+    for f in 1..4 {
+        let y = 3.6 * f as f32 + 3.25;
+        string_lights(k, v(-19.6, y, -4.88), v(19.6, y, -4.88), 8, 0.6, &XMAS, 0.5);
+    }
+    k.prop(Box, v(0.0, 2.84, -1.76), v(21.6, 0.12, 0.12), Vec3::ZERO, [0.10, 0.40, 0.20], Wood, "canopy garland");
+    string_lights(k, v(-10.5, 2.74, -1.7), v(10.5, 2.74, -1.7), 9, 0.3, &XMAS, 0.34);
+    for x in [-8.0f32, 8.0] {
+        k.prop(Torus, v(x, 2.0, -4.98), v(0.9, 0.9, 0.9), v(0.0, FRAC_PI_2, 0.0), [0.10, 0.40, 0.20], Wood, "wreath");
+        k.glow(Sphere, v(x, 1.65, -4.92), v(0.18, 0.18, 0.18), Vec3::ZERO, [1.0, 0.15, 0.15], 2.5, "wreath bow");
     }
     k.prop(Box, v(0.0, 0.08, 44.0), v(100.0, 0.16, 0.3), Vec3::ZERO, [0.62, 0.62, 0.60], Concrete, "curb");
     k.prop(Box, v(0.0, 0.01, 52.0), v(100.0, 0.02, 15.5), Vec3::ZERO, [0.18, 0.18, 0.20], Concrete, "asphalt");
@@ -360,7 +468,7 @@ fn plaza_street(k: &mut Kit) {
     for i in 0..7 {
         k.prop(Box, v(-3.0 + i as f32 * 1.0, 0.03, 52.0), v(0.5, 0.02, 14.0), Vec3::ZERO, [0.92, 0.92, 0.90], Concrete, "crosswalk");
     }
-    k.prop(Box, v(20.0, 0.55, 52.0), v(1.6, 0.6, 1.84), Vec3::ZERO, [0.05, 0.05, 0.07], SheetMetal, "police doors");
+    k.prop(Box, v(20.0, 0.55, 52.0), v(1.6, 0.6, 1.84), Vec3::ZERO, [0.05, 0.05, 0.07], SheetMetal, "police car vehicle doors");
     k.glow(Box, v(19.75, 1.52, 52.0), v(0.25, 0.14, 1.3), Vec3::ZERO, [1.0, 0.1, 0.1], 4.0, "light bar");
     k.glow(Box, v(20.25, 1.52, 52.0), v(0.25, 0.14, 1.3), Vec3::ZERO, [0.2, 0.4, 1.0], 4.0, "light bar");
     for car in [v(-20.0, 0.0, 48.0), v(20.0, 0.0, 52.0)] {
@@ -390,7 +498,7 @@ fn plaza_street(k: &mut Kit) {
 fn skyline(k: &mut Kit) {
     let body = [0.10, 0.11, 0.15];
     let mut seed = 1;
-    for (x, z, w, h) in [(-70.0, -95.0, 16.0, 70.0), (-40.0, -110.0, 18.0, 105.0), (-12.0, -100.0, 14.0, 60.0), (18.0, -118.0, 20.0, 120.0), (48.0, -96.0, 15.0, 82.0), (80.0, -110.0, 18.0, 64.0), (-100.0, -70.0, 16.0, 55.0)] {
+    for (x, z, w, h) in [(-70.0, -95.0, 16.0, 70.0), (-40.0, -110.0, 18.0, 105.0), (-12.0, -100.0, 14.0, 60.0), (18.0, -118.0, 20.0, 120.0), (48.0, -96.0, 15.0, 82.0), (80.0, -110.0, 18.0, 64.0)] {
         skyscraper(k, x, z, w, h, v(0.0, 0.0, 1.0), body, if seed % 2 == 0 { LIT_WARM } else { LIT_COOL }, seed);
         seed += 1;
     }

@@ -1,0 +1,16 @@
+{
+ "duration": 10.0,
+ "mission": 6,
+ "god": true,
+ "shot_every": 0.5,
+ "keys": [
+  {"t": 0.0, "label": "idle"},
+  {"t": 1.0, "slot": 1, "aim_at": "nearest_bot_chest", "aim": true, "label": ".357 revolver: aim"},
+  {"t": 2.0, "slot": 1, "aim_at": "nearest_bot_chest", "aim": true, "fire": true, "label": ".357 revolver: BLAM!, no brass ejected"},
+  {"t": 2.2, "slot": 1, "aim_at": "nearest_bot_chest", "aim": true, "label": ".357 revolver: BLAM!, no brass ejected"},
+  {"t": 3.0, "slot": 1, "aim_at": "nearest_bot_chest", "aim": true, "fire": true, "label": ".357 revolver: BLAM!, no brass ejected"},
+  {"t": 3.2, "slot": 1, "aim_at": "nearest_bot_chest", "aim": true, "label": ".357 revolver: BLAM!, no brass ejected"},
+  {"t": 4.0, "slot": 1, "aim_at": "nearest_bot_chest", "aim": true, "fire": true, "label": ".357 revolver: BLAM!, no brass ejected"},
+  {"t": 4.2, "slot": 1, "aim_at": "nearest_bot_chest", "aim": true, "label": "hold"}
+ ]
+}

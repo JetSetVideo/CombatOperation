@@ -147,6 +147,7 @@ pub fn build() -> Kit {
 /// garden-party string lights and lanterns, umbrella pines, palms, DS19, the sea and the Cap Ferrat headlands;
 /// F12 mid-cover (`set cover ...` urns/planters/benches every 10-15 m along the scripted route).
 fn dress(k: &mut Kit, a: f32, b: f32, villa: &House, pool: &House) {
+    let lm0 = k.l.props.len(); // villa props are tagged `landmark` (CAMERA3)
     use co_core::Vec3;
     use std::f32::consts::{FRAC_PI_2, PI};
     let roof = villa.y0 + villa.floors as f32 * villa.floor_h;
@@ -175,6 +176,7 @@ fn dress(k: &mut Kit, a: f32, b: f32, villa: &House, pool: &House) {
     for (x, z, s) in [(-19.0f32, villa.z1 + 0.4, 2.2f32), (19.0, villa.z1 + 0.4, 2.0), (-14.0, villa.z1 + 0.3, 1.4), (20.5, -40.0, 2.4), (-20.5, -36.0, 2.0)] {
         k.prop(PropShape::Sphere, v(x, b + 2.0, z), v(s, 3.2, s * 0.6), Vec3::ZERO, [0.82, 0.22, 0.52], Fabric, "bougainvillea");
     }
+    retag(k, lm0, "landmark");
     // roof terrace pergola (east end, clear of the sniper walk) with a vine
     for (x, z) in [(12.5f32, -48.5f32), (18.5, -48.5), (12.5, -42.5), (18.5, -42.5)] {
         k.prop(PropShape::Cylinder, v(x, roof + 1.25, z), v(0.3, 2.5, 0.3), Vec3::ZERO, [0.95, 0.93, 0.88], Plaster, "pergola column");
@@ -234,6 +236,28 @@ fn dress(k: &mut Kit, a: f32, b: f32, villa: &House, pool: &House) {
         k.prop(PropShape::Sphere, v(x, 3.1, 58.5), v(0.6, 0.6, 0.6), Vec3::ZERO, [0.85, 0.80, 0.68], Concrete, "urn");
     }
     k.glow(PropShape::Box, v(0.0, 2.8, 58.0), v(0.4, 0.5, 0.4), Vec3::ZERO, LANTERN, 3.0, "lantern");
+    // wave 3 (J19 signage): wrought-iron name arch over the gate (black capitals against the dusk sky)
+    let iron = [0.07, 0.07, 0.08];
+    for x in [-2.0f32, 2.0] {
+        k.rod(v(x, 3.35, 58.5), v(x, 4.65, 58.5), 0.08, iron, Steel, "sign arch");
+    }
+    k.prop(PropShape::Box, v(0.0, 4.62, 58.5), v(4.1, 0.07, 0.06), Vec3::ZERO, iron, Steel, "sign arch");
+    k.prop(PropShape::Box, v(0.0, 3.42, 58.5), v(4.1, 0.07, 0.06), Vec3::ZERO, iron, Steel, "sign arch");
+    k.letters("VILLA\nLES MOUETTES", v(0.0, 4.02, 58.47), 0.0, 0.3, iron, 0.0, "sign arch");
+    // French town-entry sign (white, red border) by the road, turned to the start zone
+    {
+        let (sx, sz) = (6.5f32, 63.5f32);
+        let yaw = (-sx).atan2(77.5 - sz);
+        let r = v(yaw.cos(), 0.0, -yaw.sin());
+        for o in [-1.2f32, 1.2] {
+            k.rod(v(sx, 0.0, sz) + r * o, v(sx, 2.2, sz) + r * o, 0.08, [0.55, 0.55, 0.57], Steel, "sign post");
+        }
+        k.sign("SAINT-JEAN\nCAP-FERRAT", v(sx, 1.65, sz) + v(yaw.sin(), 0.0, yaw.cos()) * 0.06, yaw, 0.3, [0.06, 0.06, 0.07], [0.97, 0.97, 0.95], Some([0.82, 0.10, 0.12]), "sign town");
+    }
+    // blue enamel street plate on the garden wall, left of the gate
+    k.sign("AVENUE\nDES MOUETTES", v(-5.6, 1.75, 58.74), 0.0, 0.2, [0.97, 0.97, 0.95], [0.10, 0.22, 0.55], Some([0.97, 0.97, 0.95]), "sign street");
+    // a guest's Vespa parked against the wall right of the gate
+    k.vespa(4.2, 0.0, 60.2, -1.25, [0.62, 0.80, 0.74]);
     // paper lanterns over the gate (garden party) + gate lodge with a terracotta roof
     let paper = [[1.0, 0.55, 0.30], [1.0, 0.85, 0.40], [0.95, 0.40, 0.45]];
     k.string_lights(v(-2.0, 3.3, 58.5), v(-24.0, 3.0, 58.5), 7, 0.5, &paper, 3.2);

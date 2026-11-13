@@ -165,17 +165,18 @@ fn dress(k: &mut Kit, t1: f32, t2: f32, hy: f32) {
     for (i, (x, z)) in fr.into_iter().enumerate() {
         kb::fronds(k, x, z, 0.8 + 0.6 * kb::h01(i as u32 + 300), i as u32 + 7);
     }
-    for (i, (x, z)) in [(-7.0f32, 69.0f32), (6.5, 61.0), (-38.0, -24.0), (65.0, -2.0)].into_iter().enumerate() {
+    for (i, (x, z)) in [(-8.6f32, 71.8f32), (6.5, 61.0), (-38.0, -24.0), (65.0, -2.0)].into_iter().enumerate() {
         kb::banana(k, x, z, 2.6 + 1.2 * kb::h01(i as u32 + 400), i as u32);
     }
     // undergrowth mounds: the jungle floor south of the river (trail x≈0 kept clear) + compound edges
+    // (wave 3: no mound on the Land Cruiser or the moved decor hut by the trail)
     let mut n = 0u32;
     for gz in 0..5 {
         for gx in 0..12 {
             let i = gz * 12 + gx;
             let x = -88.0 + gx as f32 * 16.0 + (kb::h01(i + 700) - 0.5) * 9.0;
             let z = 46.0 + gz as f32 * 10.0 + (kb::h01(i + 800) - 0.5) * 6.0;
-            if x.abs() < 6.0 {
+            if x.abs() < 6.0 || CLEAR.iter().any(|&(cx, cz)| (x - cx).hypot(z - cz) < 6.5) {
                 continue;
             }
             kb::undergrowth(k, x, z, 5.0 + 4.0 * kb::h01(i + 900), 1.3 + 1.4 * kb::h01(i + 950), i);
@@ -298,7 +299,8 @@ fn dress(k: &mut Kit, t1: f32, t2: f32, hy: f32) {
         kb::cover_crate(k, x, y, z, 1.2, 1.2, 1.0, olive, false);
     }
     // a stilt hut in the spawn sightline + emergent canopy over the north ridge (layers read from J2/J3)
-    kb::stilt_hut(k, -15.0, 70.0, 5.0, 4.0, 2.2, 3);
+    // (wave 3: moved from (-15, 70) to (-11.5, 66) so its painted sign sits inside the start frame)
+    kb::stilt_hut(k, HUT.0, HUT.1, 5.0, 4.0, 2.2, 3);
     for (i, (x, z, h)) in [(-24.0f32, 8.0f32, 19.0f32), (-46.0, 7.0, 18.0), (46.0, 8.0, 20.0)].into_iter().enumerate() {
         kb::canopy_tree(k, x, z, h, i as u32 + 1100);
     }
@@ -318,6 +320,32 @@ fn dress(k: &mut Kit, t1: f32, t2: f32, hy: f32) {
     kb::gable(k, -10.5, -50.5, 10.5, -37.5, 9.6, 1.5, false, [0.50, 0.42, 0.34], SheetMetal, "tin roof");
     kb::rod(k, v(8.0, 9.6, -48.0), v(8.0, 15.0, -48.0), 0.04, [0.6, 0.6, 0.6], Steel, "radio antenna");
     kb::gable(k, -60.5, -70.5, -39.5, -57.5, 3.4, 1.4, false, [0.50, 0.42, 0.34], SheetMetal, "tin roof");
+    letter(k);
+}
+
+/// Decor stilt hut by the trail and the parked Land Cruiser (both kept free of undergrowth mounds).
+const HUT: (f32, f32) = (-11.5, 66.0);
+const CRUISER: (f32, f32) = (7.0, 71.0);
+const CLEAR: [(f32, f32); 2] = [HUT, CRUISER];
+
+/// SETS-B2 wave 3 (G8, J19): hand-painted Spanish signs (plantation gate, hut, command post) and a period
+/// vehicle — a 1970s Toyota Land Cruiser FJ40, the workhorse of Central American fincas and armies in 1985.
+fn letter(k: &mut Kit) {
+    let (cream, green, red) = ([0.84, 0.78, 0.60], [0.10, 0.26, 0.12], [0.62, 0.10, 0.07]);
+    let post = [0.40, 0.30, 0.20];
+    // plantation sign right of the trail, turned toward the start
+    let (c, yaw) = (v(3.9, 1.75, 70.8), -0.35);
+    let (bw, bh) = kb::sign(k, &[("FINCA SANTA ROSA", 0.24), ("CAFÉ DE ALTURA", 0.17)], c, yaw, green, cream, 0.0, "finca sign");
+    kb::sign_posts(k, c, yaw, bw, bh, post);
+    // decor stilt hut by the trail: a no-trespassing board on a stake at its path (left of the start frame;
+    // on the hut wall it sat under the HUD objective panel)
+    let (c, yaw) = (v(-5.0, 1.35, 71.0), 0.35);
+    let (bw, bh) = kb::sign(k, &[("PROHIBIDO", 0.26), ("EL PASO", 0.26)], c, yaw, red, cream, 0.0, "hut sign");
+    kb::sign_posts(k, c, yaw, bw, bh, post);
+    // command hut: COMANDANCIA over the door (south face z -38)
+    kb::sign(k, &[("COMANDANCIA", 0.3)], v(0.0, 2.78, -37.98), 0.0, cream, [0.30, 0.20, 0.12], 0.0, "hut sign");
+    // the Land Cruiser parked by the finca sign, nose to the start (cover solid, off the trail)
+    kb::land_cruiser(k, CRUISER.0, CRUISER.1, true, [0.55, 0.50, 0.34]);
 }
 
 fn r_top() -> f32 {

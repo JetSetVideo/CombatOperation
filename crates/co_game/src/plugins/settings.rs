@@ -90,7 +90,7 @@ fn same_view(a: &SettingsView, b: &SettingsView) -> bool {
 
 /// Writer of `SettingsView` (wave 2): only when a value changed (readers can use
 /// `is_changed()`); telemetry `settings_view_writes`.
-fn publish_settings_view(cfg: Res<InputConfig>, rt: Res<InputRuntime>, mut view: ResMut<SettingsView>, mut tel: ResMut<Telemetry>, mut writes: Local<u32>) {
+fn publish_settings_view(cfg: Res<InputConfig>, rt: Res<InputRuntime>, ui: Res<SettingsUi>, mut view: ResMut<SettingsView>, mut tel: ResMut<Telemetry>, mut writes: Local<u32>) {
     let want = settings_view(&cfg.settings, rt.builder.last_device == co_input::Device::Gamepad);
     if !same_view(&view, &want) {
         *view = want;
@@ -98,6 +98,15 @@ fn publish_settings_view(cfg: Res<InputConfig>, rt: Res<InputRuntime>, mut view:
     }
     tel.set("settings_view_writes", *writes as f64);
     tel.set("settings_fov", view.fov_deg as f64);
+    // G9 closure numbers.
+    tel.set("settings_open", ui.open as u8 as f64);
+    tel.set("settings_tab", Tab::ALL.iter().position(|t| *t == ui.tab).unwrap_or(0) as f64);
+    tel.set("settings_tab_steps", ui.tab_steps as f64);
+    tel.set("settings_modal", (ui.open && ui.capture.is_some()) as u8 as f64);
+    tel.set("settings_swap_prompt", (ui.open && ui.swap.is_some()) as u8 as f64);
+    tel.set("settings_swaps", ui.swaps as f64);
+    tel.set("settings_rebind_unbound", ui.unbound as f64);
+    tel.set("settings_mouse_ads", cfg.settings.mouse.ads_multiplier as f64);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,7 +125,7 @@ impl Tab {
             Tab::Video => "VIDEO",
         }
     }
-    fn step(self, d: i32) -> Tab {
+    pub fn step(self, d: i32) -> Tab {
         let i = Tab::ALL.iter().position(|t| *t == self).unwrap_or(0) as i32;
         Tab::ALL[(i + d).rem_euclid(3) as usize]
     }
@@ -327,6 +336,21 @@ pub struct SettingsUi {
     paused_time: bool,
     pending: Vec<Cmd>,
     stick_repeat: f32,
+    /// G9: a captured control that is already used elsewhere waits for SWAP / CANCEL.
+    swap: Option<SwapAsk>,
+    pub tab_steps: u32,
+    pub swaps: u32,
+    /// Slots a rebind left without any binding (must stay 0: swaps, never silent unbinds).
+    pub unbound: u32,
+}
+
+/// G9 swap prompt: `binding` was pressed for (action, slot) but `others` already use it.
+#[derive(Clone, Debug)]
+struct SwapAsk {
+    action: Action,
+    slot: Slot,
+    binding: Binding,
+    others: Vec<(Action, Slot)>,
 }
 
 impl Default for SettingsUi {
@@ -344,6 +368,10 @@ impl Default for SettingsUi {
             paused_time: false,
             pending: Vec::new(),
             stick_repeat: 0.0,
+            swap: None,
+            tab_steps: 0,
+            swaps: 0,
+            unbound: 0,
         }
     }
 }
@@ -524,6 +552,73 @@ fn save(ui: &mut SettingsUi, cfg: &InputConfig) {
     }
 }
 
+/// Other (action, slot)s whose binding collides with `b` (the capture target excluded).
+fn users_of(bindings: &co_input::Bindings, action: Action, slot: Slot, b: &Binding) -> Vec<(Action, Slot)> {
+    bindings.iter().filter(|(a, s, x)| !(*a == action && *s == slot) && x.collides(b)).map(|(a, s, _)| (a, s)).collect()
+}
+
+/// The swap prompt's text: "F IS USED BY INTERACT" + what a swap does.
+pub fn swap_lines(key: &str, action: &str, others: &[&str], old: Option<&str>) -> (String, String) {
+    let who = others.join(", ");
+    let head = format!("{key} IS USED BY {who}");
+    let what = match old {
+        Some(o) => format!("SWAP?  {key} -> {action},  {o} -> {who}"),
+        None => format!("SWAP?  {key} -> {action},  {who} KEEPS ITS OTHER KEYS"),
+    };
+    (head, what)
+}
+
+/// A captured control: rebind at once when free, else open the swap prompt (G9: never
+/// silently unbind another action).
+fn captured(ui: &mut SettingsUi, cfg: &mut InputConfig, cap: Capture, b: Binding) {
+    let others = users_of(&cfg.settings.bindings, cap.action, cap.slot, &b);
+    if others.is_empty() {
+        finish_capture(ui, cfg, cap, b);
+        return;
+    }
+    let (layout, style) = (cfg.settings.layout, cfg.pad_style);
+    let names: Vec<&str> = others.iter().map(|(a, _)| a.label()).collect();
+    let old = cfg.settings.bindings.slot(cap.action, cap.slot).map(|o| o.label(layout, style));
+    let (head, what) = swap_lines(&b.label(layout, style), cap.action.label(), &names, old.as_deref());
+    ui.message = format!("{head}  -  {what}");
+    ui.swap = Some(SwapAsk { action: cap.action, slot: cap.slot, binding: b, others });
+    ui.capture = None;
+    ui.rebuild = true;
+}
+
+/// Confirm the swap prompt: the pressed control goes to the captured action, the action's
+/// previous control goes to every action that lost it.
+fn do_swap(ui: &mut SettingsUi, cfg: &mut InputConfig, sw: SwapAsk) {
+    let (layout, style) = (cfg.settings.layout, cfg.pad_style);
+    let old = cfg.settings.bindings.slot(sw.action, sw.slot);
+    match cfg.settings.bindings.rebind(sw.action, sw.slot, sw.binding) {
+        Ok(moved) => {
+            let mut m = format!("SWAPPED: {} -> {}", sw.binding.label(layout, style), sw.action.label());
+            for (a, s) in moved {
+                match old {
+                    Some(o) if cfg.settings.bindings.rebind(a, s, o).is_ok() => m.push_str(&format!(",  {} -> {}", o.label(layout, style), a.label())),
+                    _ => {
+                        // Nothing to hand back (the slot was empty): the other action keeps its
+                        // remaining keys; say so plainly.
+                        if cfg.settings.bindings.get(a).is_none_or(|ab| ab.kbm.iter().chain(ab.pad.iter()).all(|x| x.is_none())) {
+                            ui.unbound += 1;
+                        }
+                        m.push_str(&format!(",  {} USES ITS OTHER KEYS", a.label()));
+                    }
+                }
+            }
+            ui.swaps += 1;
+            ui.message = m;
+            ui.dirty = true;
+        }
+        Err(e) => {
+            info!("[settings] rebind refused: {e}");
+            ui.message = "THAT CONTROL CAN'T GO THERE".into();
+        }
+    }
+    ui.rebuild = true;
+}
+
 /// Finish a capture with `b` (rebind with conflict move).
 fn finish_capture(ui: &mut SettingsUi, cfg: &mut InputConfig, cap: Capture, b: Binding) {
     let (layout, style) = (cfg.settings.layout, cfg.pad_style);
@@ -572,6 +667,7 @@ fn settings_input(
         rt.ui_open = true;
         ui.rebuild = true;
         ui.capture = None;
+        ui.swap = None;
         ui.message = load_message(&cfg.load_note);
         ui.items.clear();
         // Solo only: pausing virtual time on a host would freeze the server for everyone.
@@ -595,6 +691,28 @@ fn settings_input(
                 close |= activate(id, ui, cfg);
             }
         }
+    }
+
+    // ---- swap prompt (G9): A / Enter / Space = swap, B / Esc / Start = cancel.
+    if let Some(sw) = ui.swap.clone() {
+        let pad_yes = pads.iter().any(|p| p.just_pressed(GamepadButton::South));
+        let pad_no = pads.iter().any(|p| p.just_pressed(GamepadButton::East) || p.just_pressed(GamepadButton::Start));
+        if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) || keys.just_pressed(KeyCode::Space) || pad_yes {
+            ui.swap = None;
+            do_swap(ui, cfg, sw);
+        } else if keys.just_pressed(KeyCode::Escape) || pad_no {
+            ui.swap = None;
+            ui.message = "NOTHING CHANGED".into();
+            ui.rebuild = true;
+        }
+        if ui.swap.is_none() {
+            keys.clear();
+            mouse.clear();
+            for mut p in pads.iter_mut() {
+                p.digital_mut().clear();
+            }
+        }
+        return;
     }
 
     // ---- capture mode: the next control pressed becomes the binding
@@ -651,7 +769,7 @@ fn settings_input(
             }
             match got {
                 Some(b) => {
-                    finish_capture(ui, cfg, cap, b);
+                    captured(ui, cfg, cap, b);
                     keys.clear();
                     mouse.clear();
                 }
@@ -685,7 +803,7 @@ fn settings_input(
                 ui.rebuild = true;
             }
             if let Some(b) = got {
-                finish_capture(ui, cfg, cap, b);
+                captured(ui, cfg, cap, b);
                 for mut p in pads.iter_mut() {
                     p.digital_mut().clear();
                 }
@@ -723,7 +841,7 @@ fn settings_input(
     let mut act = false;
     let mut back = false;
     let mut clear = false;
-    let mut tab_step = 0;
+    let mut tab_step: i32 = 0;
     let jp = |k: KeyCode| keys.just_pressed(k);
     if jp(KeyCode::ArrowUp) {
         dir = (0, -1);
@@ -784,7 +902,9 @@ fn settings_input(
         ui.stick_repeat = 0.0;
     }
     if tab_step != 0 {
-        let t = ui.tab.step(tab_step);
+        // G9: one press = exactly one tab (one step per frame whatever the device count).
+        ui.tab_steps += 1;
+        let t = ui.tab.step(tab_step.signum());
         close |= activate(ItemId::Tab(t), ui, cfg);
         ui.rebuild = true;
     }
@@ -816,6 +936,7 @@ fn settings_input(
         ui.open = false;
         rt.ui_open = false;
         ui.capture = None;
+        ui.swap = None;
         ui.rebuild = true;
         if ui.dirty {
             save(ui, cfg);
@@ -942,7 +1063,9 @@ fn rebuild_screen(
     let mut items: Vec<ItemDef> = Vec::new();
     let tab = ui.tab;
     let capture = ui.capture;
+    let swap = ui.swap.clone();
     let message = ui.message.clone();
+    let (layout, style) = (s.layout, cfg.pad_style);
     commands
         .spawn((
             ScreenRoot,
@@ -1070,6 +1193,47 @@ fn rebuild_screen(
                     });
                 });
             });
+            // G9: "PRESS A KEY" capture modal / swap prompt over the dimmed screen.
+            let modal: Option<(String, String, String)> = if let Some(c) = capture {
+                let (big, how) = match c.slot {
+                    Slot::Kbm(_) => ("PRESS A KEY", "KEY, MOUSE BUTTON OR WHEEL  \u{2022}  ESC CANCELS  \u{2022}  DEL CLEARS"),
+                    Slot::Pad(_) => ("PRESS A BUTTON", "PAD BUTTON, TRIGGER OR STICK  \u{2022}  START CANCELS"),
+                };
+                Some((big.to_string(), format!("FOR {}", c.action.label()), how.to_string()))
+            } else {
+                swap.as_ref().map(|sw| {
+                    let names: Vec<&str> = sw.others.iter().map(|(a, _)| a.label()).collect();
+                    let old = s.bindings.slot(sw.action, sw.slot).map(|o| o.label(layout, style));
+                    let (head, what) = swap_lines(&sw.binding.label(layout, style), sw.action.label(), &names, old.as_deref());
+                    (head, what, "A / ENTER = SWAP  \u{2022}  B / ESC = CANCEL".to_string())
+                })
+            };
+            if let Some((big, mid, small)) = modal {
+                root.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(22.0),
+                        top: Val::Percent(34.0),
+                        width: Val::Percent(56.0),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(10.0),
+                        padding: UiRect::all(Val::Px(22.0)),
+                        border: UiRect::all(Val::Px(6.0)),
+                        ..default()
+                    },
+                    BackgroundColor(YELLOW),
+                    BorderColor(INK),
+                    BoxShadow::new(INK, Val::Px(12.0), Val::Px(12.0), Val::Px(0.0), Val::Px(0.0)),
+                    Transform::from_rotation(Quat::from_rotation_z(-0.015)),
+                    GlobalZIndex(70),
+                ))
+                .with_children(|m| {
+                    m.spawn((Text::new(big), Node { width: Val::Percent(100.0), ..default() }, TextFont { font: f.title.clone(), font_size: 54.0, ..default() }, TextColor(RED), TextShadow { offset: Vec2::new(3.0, 3.0), color: INK }, TextLayout::new_with_justify(JustifyText::Center)));
+                    m.spawn((Text::new(mid), Node { width: Val::Percent(100.0), ..default() }, TextFont { font: f.title.clone(), font_size: 28.0, ..default() }, TextColor(INK), TextLayout::new_with_justify(JustifyText::Center)));
+                    m.spawn((Text::new(small), Node { width: Val::Percent(100.0), ..default() }, TextFont { font: f.bold.clone(), font_size: 18.0, ..default() }, TextColor(INK), TextLayout::new_with_justify(JustifyText::Center)));
+                });
+            }
         });
     ui.items = items;
     let want = keep_focus.filter(|id| ui.items.iter().any(|d| d.id == *id)).unwrap_or(default_focus(tab));
@@ -1121,22 +1285,27 @@ enum Step {
 /// input after Bevy's `InputSystem` (keyboard `ButtonInput`, a virtual `Gamepad` entity
 /// announced by a `GamepadConnectionEvent`), so the capture / pad-navigation / binding
 /// paths run exactly as with hardware.
+///
+/// G9 timing (wave 3): the jury reel keeps the `input_settings` shots at 3.0 / 7.3 / 11.2 s, so
+/// those land on (1) the PRESS A KEY modal, (2) the swap prompt, (3) MOUSE & PAD after ONE RB
+/// with MOUSE AIM MULTIPLIER 0.70 -> 0.80. `fxhud4_settings.json` shoots every state.
 const TOUR: &[(f32, Step)] = &[
-    (2.0, Step::Ui(Cmd::Activate(ItemId::Layout(Layout::Azerty)))),
-    (3.4, Step::VirtualPad),
-    (4.0, Step::Pad(GamepadButton::DPadDown)),
-    (4.4, Step::Pad(GamepadButton::DPadDown)),
-    (5.0, Step::Ui(Cmd::Focus(ItemId::Bind(Action::Reload, Slot::Kbm(0))))),
-    (5.3, Step::Pad(GamepadButton::South)),
-    (6.5, Step::Key(KeyCode::KeyF)),
-    (7.8, Step::Pad(GamepadButton::RightTrigger)),
-    (8.6, Step::Pad(GamepadButton::DPadDown)),
-    (9.0, Step::Pad(GamepadButton::DPadRight)),
-    (9.4, Step::Pad(GamepadButton::DPadRight)),
-    (10.4, Step::Pad(GamepadButton::RightTrigger)),
-    (11.6, Step::Ui(Cmd::Activate(ItemId::Reset))),
-    (11.9, Step::Ui(Cmd::Activate(ItemId::Save))),
-    (12.4, Step::Ui(Cmd::Activate(ItemId::Tab(Tab::Controls)))),
+    (1.0, Step::Ui(Cmd::Activate(ItemId::Layout(Layout::Azerty)))),
+    (1.6, Step::VirtualPad),
+    (2.0, Step::Pad(GamepadButton::DPadDown)),
+    (2.2, Step::Pad(GamepadButton::DPadDown)),
+    (2.4, Step::Ui(Cmd::Focus(ItemId::Bind(Action::Reload, Slot::Kbm(0))))),
+    (2.6, Step::Pad(GamepadButton::South)),
+    (4.6, Step::Key(KeyCode::KeyF)),
+    (8.0, Step::Pad(GamepadButton::South)),
+    (8.8, Step::Pad(GamepadButton::RightTrigger)),
+    (9.3, Step::Pad(GamepadButton::DPadDown)),
+    (9.7, Step::Pad(GamepadButton::DPadRight)),
+    (10.1, Step::Pad(GamepadButton::DPadRight)),
+    (11.9, Step::Pad(GamepadButton::RightTrigger)),
+    (12.4, Step::Ui(Cmd::Activate(ItemId::Reset))),
+    (12.6, Step::Ui(Cmd::Activate(ItemId::Save))),
+    (13.1, Step::Ui(Cmd::Activate(ItemId::Tab(Tab::Controls)))),
     (13.4, Step::Pad(GamepadButton::East)),
     (13.6, Step::Help),
 ];
@@ -1268,6 +1437,37 @@ mod tests {
             assert_eq!(dev_string(t), None, "{t:?}");
         }
         assert!(!texts.iter().any(|t| t.contains("deg/count")));
+    }
+
+    #[test]
+    fn one_tab_per_press_and_swaps_never_unbind() {
+        // G9: RB / LB move exactly one tab and wrap.
+        assert_eq!(Tab::Controls.step(1), Tab::MousePad);
+        assert_eq!(Tab::MousePad.step(1), Tab::Video);
+        assert_eq!(Tab::Video.step(1), Tab::Controls);
+        assert_eq!(Tab::Controls.step(-1), Tab::Video);
+        // A key used elsewhere is detected before the rebind (-> swap prompt)...
+        let mut cfg = InputConfig { settings: Settings::default(), path: None, load_note: String::new(), detected: None, pad_style: co_input::PadStyle::default() };
+        let b = &mut cfg.settings.bindings;
+        let f = Binding::key(co_input::Key::KeyF);
+        let users = users_of(b, Action::Reload, Slot::Kbm(0), &f);
+        assert!(!users.is_empty(), "F is a default binding of some action");
+        let (other, oslot) = users[0];
+        let old = b.slot(Action::Reload, Slot::Kbm(0));
+        assert!(old.is_some());
+        // ...and the confirmed swap hands RELOAD's old key to the other action.
+        let mut ui = SettingsUi::default();
+        do_swap(&mut ui, &mut cfg, SwapAsk { action: Action::Reload, slot: Slot::Kbm(0), binding: f, others: users.clone() });
+        let b = &cfg.settings.bindings;
+        assert_eq!(b.slot(Action::Reload, Slot::Kbm(0)), Some(f));
+        assert_eq!(b.slot(other, oslot), old, "the other action got RELOAD's old key");
+        assert!(b.conflicts().is_empty());
+        assert_eq!((ui.swaps, ui.unbound), (1, 0));
+        let (h, w) = swap_lines("F", "RELOAD", &["INTERACT"], Some("R"));
+        assert_eq!(h, "F IS USED BY INTERACT");
+        assert!(w.contains("R -> INTERACT"));
+        assert_eq!(dev_string(&h), None);
+        assert_eq!(dev_string(&w), None);
     }
 
     #[test]

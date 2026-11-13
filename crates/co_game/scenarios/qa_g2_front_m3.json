@@ -1,0 +1,130 @@
+{
+ "duration": 13.7,
+ "mission": 3,
+ "shot_every": 0,
+ "shots_at": [
+  3.7,
+  5.5,
+  7.3,
+  9.1,
+  10.9,
+  12.7
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "QA G2 spawn"
+  },
+  {
+   "t": 2.4,
+   "aim_at": "point:0.0,1.4,53.0",
+   "cam": {
+    "pos": [
+     -1.1,
+     1.45,
+     75.7
+    ],
+    "look_at": [
+     0.0,
+     1.15,
+     78.0
+    ],
+    "fov": 40
+   },
+   "label": "QA G2 low ready cam front34"
+  },
+  {
+   "t": 4.2,
+   "aim_at": "point:0.0,1.4,53.0",
+   "cam": {
+    "pos": [
+     -2.5,
+     1.3,
+     77.8
+    ],
+    "look_at": [
+     0.0,
+     1.1,
+     78.0
+    ],
+    "fov": 40
+   },
+   "label": "QA G2 low ready cam side"
+  },
+  {
+   "t": 6.0,
+   "aim_at": "point:0.0,1.4,53.0",
+   "cam": {
+    "pos": [
+     0.4,
+     2.3,
+     80.1
+    ],
+    "look_at": [
+     0.0,
+     1.2,
+     78.0
+    ],
+    "fov": 40
+   },
+   "label": "QA G2 low ready cam backhigh"
+  },
+  {
+   "t": 7.8,
+   "aim_at": "point:0.0,1.4,53.0",
+   "cam": {
+    "pos": [
+     -1.1,
+     1.45,
+     75.7
+    ],
+    "look_at": [
+     0.0,
+     1.15,
+     78.0
+    ],
+    "fov": 40
+   },
+   "label": "QA G2 ADS cam front34",
+   "aim": true
+  },
+  {
+   "t": 9.6,
+   "aim_at": "point:0.0,1.4,53.0",
+   "cam": {
+    "pos": [
+     -2.5,
+     1.3,
+     77.8
+    ],
+    "look_at": [
+     0.0,
+     1.1,
+     78.0
+    ],
+    "fov": 40
+   },
+   "label": "QA G2 ADS cam side",
+   "aim": true
+  },
+  {
+   "t": 11.4,
+   "aim_at": "point:0.0,1.4,53.0",
+   "cam": {
+    "pos": [
+     0.4,
+     2.3,
+     80.1
+    ],
+    "look_at": [
+     0.0,
+     1.2,
+     78.0
+    ],
+    "fov": 40
+   },
+   "label": "QA G2 ADS cam backhigh",
+   "aim": true
+  }
+ ]
+}
