@@ -370,6 +370,7 @@ fn fire(
     mut drive: ResMut<PlayerFxDrive>,
     mut throws: ResMut<Throws>,
     mut tel: ResMut<Telemetry>,
+    others: Query<(&HitboxSet, &Health), Without<Player>>,
 ) {
     let _span = Span::start();
     let Ok((actor, tf, mut w, mut aim, hp, k, body)) = q.single_mut() else { return };
@@ -381,7 +382,24 @@ fn fire(
     let pivot = tf.translation + Vec3::Y * 1.65 + Vec3::new(cy, 0.0, -sy) * 0.35 * aim.shoulder;
     let cam_pos = if cam_override.0.is_some() { pivot } else { cam.single().map(|g| g.translation()).unwrap_or(pivot) };
     let ray = Ray::new(cam_pos, aim_dir);
-    aim.target_point = solids.raycast(&ray, 400.0).map(|(_, h)| ray.at(h.t_enter)).unwrap_or(cam_pos + aim_dir * 400.0);
+    let mut t_hit = solids.raycast(&ray, 400.0).map(|(_, h)| h.t_enter).unwrap_or(400.0);
+    // Gate 3: the reticle ray must also stop on BODIES. With solids only, a reticle on an enemy
+    // put the target point on the wall/ground behind him, and the round fired from the shoulder
+    // converged there and passed beside him (third-person parallax): 0 hits on 13-35 pistol shots
+    // on M3/M6/M9 in jury V2+V3, most rounds landing in dirt.
+    for (hb, ohp) in &others {
+        if !ohp.alive {
+            continue;
+        }
+        for (_, cap) in &hb.parts {
+            if let Some(h) = cap.ray(&ray, t_hit) {
+                if h.t_enter > 0.5 && h.t_enter < t_hit {
+                    t_hit = h.t_enter;
+                }
+            }
+        }
+    }
+    aim.target_point = ray.at(t_hit);
     if !hp.alive || w.pending.is_some() || w.reload_left > 0.0 || w.cooldown > 0.0 {
         return;
     }
