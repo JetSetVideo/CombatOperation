@@ -61,7 +61,9 @@ pub fn build() -> Kit {
         let y = fy[f];
         // partitions: an east office block and a north meeting room, each with a door
         k.wall(4.0, -25.0, 19.7, -25.0, y, 3.3, 0.12, Drywall, dry, &[door(4.0)]);
-        k.wall(8.0, -44.7, 8.0, -25.1, y, 3.3, 0.12, Drywall, dry, &[door(12.0)]);
+        // 2.0 m office door (was 1.3 m): with the 0.35 m player radius a 1.3 m door left 0.6 m of
+        // clearance and the scripted agent clipped the frame turning out of it (gate 2, m8 stuck 130 s).
+        k.wall(8.0, -44.7, 8.0, -25.1, y, 3.3, 0.12, Drywall, dry, &[wide_door(12.0, 2.0)]);
         let dx = if f % 2 == 0 { -10.0 } else { -6.0 };
         k.cbx(v(dx, y, -16.0), v(dx + 3.0, y + 0.8, -15.0), Wood, [0.45, 0.30, 0.20], "desk");
         if f != 1 {

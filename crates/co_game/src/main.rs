@@ -168,7 +168,13 @@ fn main() {
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "Combat Operation".into(),
-                        resolution: WindowResolution::new(args.width as f32, args.height as f32),
+                        // Render scale: `CO_RENDER_SCALE=1` renders at the logical size (1600x900) and lets
+                        // macOS upscale — 4x fewer pixels for every full-screen pass (ink, grade, FXAA) on
+                        // Retina. Default: the display's native factor.
+                        resolution: match std::env::var("CO_RENDER_SCALE").ok().and_then(|v| v.parse::<f32>().ok()) {
+                            Some(s) if s > 0.0 => WindowResolution::new(args.width as f32, args.height as f32).with_scale_factor_override(s),
+                            _ => WindowResolution::new(args.width as f32, args.height as f32),
+                        },
                         present_mode: if args.vsync { PresentMode::AutoVsync } else { PresentMode::AutoNoVsync },
                         desired_maximum_frame_latency: frame_latency,
                         ..default()
