@@ -5,6 +5,10 @@
 use crate::def::LevelDef;
 
 pub mod kit;
+/// SETS-B helpers (wave 2): composite props for M5-M7.
+pub mod kit_b;
+/// SETS-C helpers (wave 2): composite props for M8-M10.
+pub mod kit_c;
 pub mod palette;
 
 mod l00_proving;
