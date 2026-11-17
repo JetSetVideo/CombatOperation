@@ -67,3 +67,36 @@ above the chest with 0.35x spread and is forced off the body (>= 0.6 m); aimed f
 holding the target >= 3 s aims at the head.
 
 Gunshot (loudness 1.0): open 70 m, through concrete 28.0 m. Suppressed 9 mm (0.7 x 0.15): open 3.7 m.
+
+## Smoke (`GameEvent::SmokeDeployed`, co_ai::smoke)
+
+Guard staring at a target WALKING in full daylight; a cloud of radius 3 m / 8 s deployed halfway at t = 0
+(bloom 0.8 s, thins over the last 1.5 s; transmission exp(-3 x metres of full smoke), < 0.05 = opaque). Seconds to
+full detection counted from t = 0; `never` = not within the 30 s cap. Sound is not blocked.
+
+| distance | no smoke | cloud between | target 1.5 m inside the cloud |
+|---|---|---|---|
+| 10 m | 1.6 | 9.5 | 9.5 |
+| 20 m | 3.7 | 11.7 | 11.6 |
+
+With the cloud, detection only starts once it has faded (~7.3-8 s), i.e. 0 detections through the cloud.
+
+## Engagement distance by weapon class (co_ai::tactics::band)
+
+Cover is chosen to fight from `ideal` (score 0.4 x |d - ideal|, +30 under `min`, +20 over `max`); a bot never
+fires beyond `max` (it advances or leaves its cover after 3 s instead).
+
+| class | min m | ideal m | max m |
+|---|---|---|---|
+| pistol | 3 | 9 | 25 |
+| shotgun | 2 | 7 | 18 |
+| smg | 4 | 13 | 40 |
+| rifle | 8 | 22 | 70 |
+| mg | 10 | 25 | 80 |
+| sniper | 20 | 40 | 150 |
+
+Pistol levels (the player's loadout has nothing longer than an SMG: M2, M4): every bot's band is capped to
+ideal <= 12 m, max <= 30 m (`tactics::band_on_level`).
+
+Cover posts: idle bots stand within 1.5 m of a solid >= 0.8 m high (spawn post searched within 10 m, patrol stops
+within 6 m), facing the player's entry; they hold covered stops 5 s and only pause 0.5 s at stops with no cover.
