@@ -20,6 +20,16 @@ pub mod render;
 pub mod rig;
 pub mod settings;
 pub mod world;
+// wave 5 (CORE): registered up front so no 5b lane edits this file.
+pub mod codex; // FRONT (menu mode)
+pub mod entrances; // TACTICS4
+pub mod heat; // ARMS
+pub mod launcher; // ARMS
+pub mod menu; // FRONT (CORE skeleton, menu mode)
+pub mod progress; // CORE -> FRONT
+pub mod props; // PROPS
+pub mod range; // SETS5
+pub mod robot; // CHAR5
 
 pub struct GamePlugins;
 
@@ -43,5 +53,23 @@ impl PluginGroup for GamePlugins {
             .add(hud::HudPlugin)
             .add(mission::MissionPlugin)
             .add(net::NetPlugin)
+            // wave 5
+            .add(progress::ProgressPlugin)
+            .add(props::PropsPlugin)
+            .add(launcher::LauncherPlugin)
+            .add(heat::HeatPlugin)
+            .add(entrances::EntrancesPlugin)
+            .add(robot::RobotPlugin)
+            .add(range::RangePlugin)
+    }
+}
+
+/// MENU mode (wave 5): the front end only — no level, no player, no harness. `main` adds this group INSTEAD of
+/// `GamePlugins` when `AppMode::Menu`; launching a mission re-executes the binary (`flow::relaunch`).
+pub struct MenuPlugins;
+
+impl PluginGroup for MenuPlugins {
+    fn build(self) -> PluginGroupBuilder {
+        PluginGroupBuilder::start::<Self>().add(progress::ProgressStorePlugin).add(menu::MenuPlugin).add(codex::CodexPlugin)
     }
 }

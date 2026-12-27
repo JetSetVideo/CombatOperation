@@ -13,6 +13,8 @@ pub mod events;
 pub mod geom;
 pub mod material;
 pub mod rng;
+/// Wave 5 (CORE, additive): robot boss part ids.
+pub mod robot;
 
 pub use body::{BodyPart, BodyRegion, Side};
 pub use caliber::{Caliber, CaliberProps};
@@ -21,6 +23,7 @@ pub use geom::{Aabb, Capsule, Ray, RayHit, Sphere};
 pub use glam::{Mat3, Quat, Vec2, Vec3};
 pub use material::{MaterialId, MaterialProps};
 pub use rng::Rng;
+pub use robot::RobotPart;
 
 /// Fixed simulation tick (server authoritative, multiplayer-ready).
 pub const SIM_HZ: u32 = 60;

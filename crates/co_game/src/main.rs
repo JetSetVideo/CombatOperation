@@ -10,7 +10,12 @@
 //! main update of N+1: one frame less between input sample and present), `CO_FRAME_LATENCY=N` sets the surface's
 //! desired maximum frame latency (Metal drawable count N+1; wgpu default 2).
 //! Swarm hygiene: `CO_FPS_CAP=N` caps the loop at N fps (screenshot runs of non-perf lanes share one GPU).
+//! Wave 5 (CORE): launch modes — bare launch / `--menu` = MENU (`plugins::MenuPlugins`), `--mission N` / `--range`
+//! = mission (`plugins::GamePlugins`), `--scenario` = harness run exactly as before. Menu <-> mission switches
+//! re-execute the binary (`flow::relaunch`), see docs/wave5/CONTRACT.md.
 mod cli;
+mod codex_data;
+mod flow;
 mod harness;
 mod plugins;
 mod state;
@@ -152,6 +157,7 @@ fn main() {
         pipelined: env_is("CO_PIPELINED", "1"),
         frame_latency: std::env::var("CO_FRAME_LATENCY").ok().and_then(|v| v.parse().ok()).filter(|&n: &u32| n >= 1),
     };
+    let mode = args.mode();
     let frame_latency = pacing.frame_latency.and_then(std::num::NonZero::new);
     let pipelined = pacing.pipelined;
     let mut app = App::new();
@@ -160,6 +166,7 @@ fn main() {
         defaults = defaults.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
     }
     app.insert_resource(args.clone())
+        .insert_resource(mode)
         .insert_resource(pacing)
         .insert_resource(winit)
         .insert_resource(ClearColor(Color::srgb(0.93, 0.90, 0.82)))
@@ -183,9 +190,12 @@ fn main() {
                 })
                 .set(AssetPlugin { file_path: format!("{}/assets", env!("CARGO_MANIFEST_DIR")), ..default() }),
         )
-        .add_plugins(state::StatePlugin)
-        .add_plugins(plugins::GamePlugins)
-        .add_plugins(harness::HarnessPlugin);
+        .add_plugins(state::StatePlugin);
+    if mode == state::AppMode::Menu {
+        app.add_plugins(plugins::MenuPlugins);
+    } else {
+        app.add_plugins(plugins::GamePlugins).add_plugins(harness::HarnessPlugin);
+    }
     if let Some(cap) = std::env::var("CO_FPS_CAP").ok().and_then(|v| v.parse::<u32>().ok()).filter(|&c| c > 0) {
         app.insert_resource(FpsCap(cap)).add_systems(Last, fps_cap);
     }

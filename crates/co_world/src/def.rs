@@ -199,6 +199,125 @@ pub struct LevelDef {
     pub paper: [f32; 3],
     pub ink: [f32; 3],
     pub accents: [[f32; 3]; 3],
+    // ------------------------------------------------------------ wave 5 (CORE contracts, all serde-default)
+    /// Ambient air temperature in deg C: the target of Newton barrel cooling (B4) and the cue for breath/heat-haze
+    /// effects. Writer: SETS5 (per-level build; `Kit::new` seeds it from `maps::climate`). Readers: ARMS (heat.rs),
+    /// FX6 (breath in the cold, haze in the heat).
+    #[serde(default = "default_ambient_c")]
+    pub ambient_c: f32,
+    /// Target vertical relief of the map in metres (D1 altitude: the highest walkable surface SETS5 aims for).
+    /// Writer: SETS5 (seeded from `maps::climate`). Readers: VERIFY3 (D1 closure check), CAMERA5 (look-up framing).
+    #[serde(default)]
+    pub altitude_hint: f32,
+    /// Physical, gameplay props (barrels, ammo crates, fuel tanks, window panes). Unlike `props` (decoration) these
+    /// are simulated. Writer: SETS5 (placements). Reader: PROPS (spawns + simulates them), TACTICS4 (cover/avoid).
+    #[serde(default)]
+    pub phys_props: Vec<PhysPropDef>,
+    /// Scripted enemy entrance points (D5). Writer: SETS5 (placement) / TACTICS4 (which bots). Reader: TACTICS4
+    /// (`plugins/entrances.rs` runs them), FX6 (panel cut-in on `EntranceTrigger`).
+    #[serde(default)]
+    pub entrances: Vec<EntranceDef>,
+}
+
+pub fn default_ambient_c() -> f32 {
+    18.0
+}
+
+/// Kind of a physical prop (wave 5 D3/D4). Not to be confused with `PropShape` (decoration) or
+/// `InteractiveKind::ExplosiveBarrel` (the older interactive; PROPS may migrate those).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PropKind {
+    /// Red drum: shot/kicked -> leak, ignite, explode, chain.
+    ExplosiveBarrel,
+    /// Wooden ammo crate: spills ammo when broken, then cooks off in a fire.
+    AmmoCrate,
+    /// Pressurised fuel tank: shot = leak + fire jet, then explodes.
+    FuelTank,
+    /// Window pane: cracks where hit, then shatters into floor shards (KRSSH).
+    WindowGlass,
+}
+
+impl PropKind {
+    pub const ALL: [PropKind; 4] = [PropKind::ExplosiveBarrel, PropKind::AmmoCrate, PropKind::FuelTank, PropKind::WindowGlass];
+    /// Default size (m) when a placement leaves `size` at zero.
+    pub fn default_size(self) -> Vec3 {
+        match self {
+            PropKind::ExplosiveBarrel => Vec3::new(0.6, 0.9, 0.6),
+            PropKind::AmmoCrate => Vec3::new(0.9, 0.5, 0.6),
+            PropKind::FuelTank => Vec3::new(1.2, 1.2, 2.6),
+            PropKind::WindowGlass => Vec3::new(1.2, 1.4, 0.02),
+        }
+    }
+}
+
+/// One physical prop placement. Writer: SETS5. Reader: PROPS.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PhysPropDef {
+    pub kind: PropKind,
+    /// Centre of the base (feet) of the prop, metres.
+    pub pos: Vec3,
+    pub yaw: f32,
+    /// Zero = `kind.default_size()`.
+    #[serde(default)]
+    pub size: Vec3,
+    #[serde(default)]
+    pub tag: String,
+}
+
+impl PhysPropDef {
+    pub fn size_or_default(&self) -> Vec3 {
+        if self.size == Vec3::ZERO {
+            self.kind.default_size()
+        } else {
+            self.size
+        }
+    }
+}
+
+/// How scripted enemies enter (D5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EntranceKind {
+    Rappel,
+    DoorBreach,
+    Van,
+    Lift,
+    Parachute,
+}
+
+/// What fires an entrance.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EntranceCue {
+    /// Player enters this box.
+    Zone(Aabb),
+    /// This objective id completes.
+    Objective(u32),
+    /// The alarm is raised.
+    Alarm,
+    /// Seconds of mission run time.
+    Time(f32),
+}
+
+/// One scripted entrance point. Writer: SETS5/TACTICS4 (see `LevelDef::entrances`). Reader: TACTICS4.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EntranceDef {
+    pub id: u32,
+    pub kind: EntranceKind,
+    /// Where the squad appears (roof edge, door, van rear, lift doors, drop zone centre).
+    pub pos: Vec3,
+    pub yaw: f32,
+    pub cue: EntranceCue,
+    /// Bots that enter here ("guard", "heavy"...), spawned when the cue fires.
+    pub roles: Vec<String>,
+}
+
+/// Mission 11, the villain's lair (wave 5 finale, D7). In CANON.
+pub const FINALE_MISSION_ID: u32 = 11;
+/// The shooting range (D6). A level id, NOT a CANON mission (like 0 = Proving Ground).
+pub const RANGE_LEVEL_ID: u32 = 12;
+
+/// Campaign mission ids in order (CANON ids, 1..=11).
+pub fn campaign_ids() -> Vec<u32> {
+    CANON.iter().map(|c| c.0).collect()
 }
 
 /// Narrative + rules side of a mission.
@@ -228,9 +347,9 @@ pub struct MissionDef {
     pub par_time_s: f32,
 }
 
-/// The ten missions, frozen so MAPS, MISSIONS, COMBAT and ART agree.
+/// The campaign (ten missions 1954-2010 + the wave-5 finale, mission 11), frozen so MAPS, MISSIONS, COMBAT and ART agree.
 /// (id, year, location archetype, city, country, season, time, weather, film inspirations)
-pub const CANON: [(u32, u32, &str, &str, &str, Season, TimeOfDay, Weather, &str); 10] = [
+pub const CANON: [(u32, u32, &str, &str, &str, Season, TimeOfDay, Weather, &str); 11] = [
     (1, 1954, "castle", "Werfen", "Austria", Season::Winter, TimeOfDay::Night, Weather::Snow, "Where Eagles Dare; The Great Escape"),
     (2, 1959, "villa", "Cap Ferrat", "France", Season::Summer, TimeOfDay::Dusk, Weather::Clear, "To Catch a Thief; North by Northwest"),
     (3, 1963, "secret base", "Kingfisher Cay", "Jamaica", Season::Spring, TimeOfDay::Day, Weather::Clear, "Dr. No; You Only Live Twice"),
@@ -241,4 +360,5 @@ pub const CANON: [(u32, u32, &str, &str, &str, Season, TimeOfDay, Weather, &str)
     (8, 1988, "skyscraper", "Los Angeles", "USA", Season::Winter, TimeOfDay::Night, Weather::Clear, "Die Hard; Heat"),
     (9, 1997, "commercial center", "Hong Kong", "Hong Kong", Season::Summer, TimeOfDay::Dusk, Weather::Rain, "Police Story; Hard Boiled; Face/Off"),
     (10, 2010, "medina rooftops", "Tangier", "Morocco", Season::Spring, TimeOfDay::Day, Weather::Clear, "The Bourne Ultimatum; Inception"),
+    (11, 2014, "villain lair", "Port-aux-Francais", "Kerguelen Islands", Season::Winter, TimeOfDay::Night, Weather::Rain, "The Spy Who Loved Me; Skyfall; Kingsman: The Secret Service"),
 ];

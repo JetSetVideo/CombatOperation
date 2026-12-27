@@ -350,10 +350,41 @@ const STORIES_B: [Story; 5] = [
     },
 ];
 
+// ---------------------------------------------------------------- 11 · 2014 (wave 5 finale, CORE seed;
+// TACTICS4 owns objectives/AI, SETS5 places them in l11_lair.rs)
+const STORY_FINALE: Story = Story {
+    codename: "TERMINUS",
+    title: "The Lair at the End of the World",
+    agent: "Idris Valcourt",
+    matricule: "CO-2014-11-Z",
+    loadout: &["p9", "cb556", "sg12p", "sn338", "frag"],
+    par_time_s: 360.0,
+    briefing: [
+        "KERGUELEN ISLANDS, SOUTHERN OCEAN, JULY 2014. Three thousand kilometres from anywhere, a whaling station \
+         abandoned in the sixties has grown a satellite farm, a desalination plant and a private airstrip. The weather \
+         station staff were replaced in March by men who do not read thermometers.",
+        "Every file we closed since 1954 had a loose thread: the Grey Hand's gold, the Obsidian beam, Varga's arming \
+         units, the NOCTUA contractors. Pull them together and they end here, at TERMINUS, the private island of the \
+         industrialist ALARIC VOSS, who has spent sixty years and four fortunes buying other people's secrets.",
+        "Voss's masterpiece guards the lair: GOLIATH, a two-legged war machine with armour plates, twin weapon arms and \
+         no conscience to appeal to. Plates come off; so do arms, and an arm that is gone no longer shoots. Get into \
+         the silo control room, wipe the archive core, and if you can, put Voss and his machine out of business.",
+        "Extraction by submarine at the old whaling slip, high tide, no lights. Your grandfather opened this file in a \
+         castle in the snow. Close it, Idris. Then come home and tell nobody. -- Desk Z, C.O.D.",
+    ],
+    objectives: &[
+        spec(1, Reach, "Get inside the lair through the whaling station", false, 400),
+        spec(2, Sabotage, "Wipe the archive core in the silo control room", false, 1000),
+        spec(3, Eliminate, "Bring down GOLIATH, Voss's war machine", true, 1000),
+        spec(4, StayUndetected, "Reach the silo before the sirens (no alarm)", true, 500),
+    ],
+};
+
 fn story(id: u32) -> Option<&'static Story> {
     match id {
         1..=5 => STORIES_A.get(id as usize - 1),
         6..=10 => STORIES_B.get(id as usize - 6),
+        11 => Some(&STORY_FINALE),
         _ => None,
     }
 }
@@ -363,12 +394,12 @@ fn films(s: &str) -> Vec<String> {
     s.split(';').map(|f| f.trim().to_string()).filter(|f| !f.is_empty()).collect()
 }
 
-/// The ten missions, in id order, built from `CANON` + the story table.
+/// The campaign missions (1..=11), in id order, built from `CANON` + the story table.
 pub fn missions() -> Vec<MissionDef> {
     CANON.iter().filter_map(|c| mission(c.0)).collect()
 }
 
-/// One mission by id (1..=10).
+/// One mission by id (1..=11).
 pub fn mission(id: u32) -> Option<MissionDef> {
     let c = CANON.iter().find(|c| c.0 == id)?;
     let s = story(id)?;
@@ -475,7 +506,7 @@ mod tests {
     #[test]
     fn ten_missions_match_canon() {
         let ms = missions();
-        assert_eq!(ms.len(), 10);
+        assert_eq!(ms.len(), CANON.len(), "every CANON id has a story (wave 5: 11 with the finale)");
         for (m, c) in ms.iter().zip(CANON.iter()) {
             assert_eq!(m.id, c.0);
             assert_eq!(m.year, c.1);
@@ -497,7 +528,8 @@ mod tests {
         let ys: Vec<u32> = missions().iter().map(|m| m.year).collect();
         assert!(ys.windows(2).all(|w| w[0] < w[1]), "{ys:?}");
         assert!((1950..1960).contains(&ys[0]));
-        assert_eq!(*ys.last().unwrap(), 2010);
+        assert_eq!(ys[9], 2010, "mission 10 closes the 1954-2010 run");
+        assert_eq!(*ys.last().unwrap(), 2014, "wave 5 finale (mission 11)");
     }
 
     #[test]
@@ -510,7 +542,7 @@ mod tests {
         let mut all: Vec<&str> = ms.iter().map(|m| m.agent_matricule.as_str()).collect();
         all.sort();
         all.dedup();
-        assert_eq!(all.len(), 10);
+        assert_eq!(all.len(), ms.len());
         assert!(matricule_ok("CO-1954-07-K", 1954));
         assert!(!matricule_ok("CO-1954-7-K", 1954));
         assert!(!matricule_ok("CO-1955-07-K", 1954));
@@ -552,7 +584,7 @@ mod tests {
 
     #[test]
     fn objectives_have_required_core_and_scores() {
-        for id in 1..=10 {
+        for id in 1..=11 {
             let os = objective_specs(id);
             assert!((3..=6).contains(&os.len()), "mission {id}");
             assert!(os.iter().any(|o| !o.optional), "mission {id} needs a required objective");
@@ -567,7 +599,7 @@ mod tests {
             assert!(objective_spec(id, 99).is_none());
         }
         assert_eq!(objective_specs(0).len(), 3, "proving ground specs");
-        assert!(objective_specs(11).is_empty());
+        assert!(objective_specs(12).is_empty(), "12 = shooting range, no CANON story");
     }
 
     #[test]
@@ -618,6 +650,10 @@ mod tests {
             paper: [1.0; 3],
             ink: [0.0; 3],
             accents: [[1.0; 3]; 3],
+            ambient_c: 18.0,
+            altitude_hint: 0.0,
+            phys_props: vec![],
+            entrances: vec![],
         };
         apply_specs(&mut lvl);
         assert_eq!(lvl.objectives.len(), objective_specs(4).len());

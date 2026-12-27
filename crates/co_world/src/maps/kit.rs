@@ -192,6 +192,11 @@ impl Kit {
                 paper: srgb(0.95, 0.92, 0.84),
                 ink: srgb(0.08, 0.07, 0.10),
                 accents: [srgb(0.85, 0.15, 0.10), srgb(0.98, 0.80, 0.20), srgb(0.15, 0.35, 0.65)],
+                // wave 5 (CORE): climate seed per level, physical props / entrances start empty.
+                ambient_c: super::climate(mission_id).0,
+                altitude_hint: super::climate(mission_id).1,
+                phys_props: Vec::new(),
+                entrances: Vec::new(),
             },
             next_id: mission_id * 1000 + 1,
         }

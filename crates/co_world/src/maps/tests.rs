@@ -32,7 +32,47 @@ fn every_level_exists_and_ids_match() {
         assert!(l.mission_id <= 10);
         assert!(!l.name.is_empty());
     }
-    assert!(level(11).is_none());
+    assert!(level(13).is_none());
+}
+
+/// Wave 5 (CORE): the stub levels (11 lair, 12 range) load, carry their climate and are walkable spawn -> end.
+#[test]
+fn stub_levels_load_and_are_walkable() {
+    for &id in &STUB_LEVEL_IDS {
+        let l = level(id).unwrap_or_else(|| panic!("stub level {id} missing"));
+        assert_eq!(l.mission_id, id);
+        assert_eq!((l.ambient_c, l.altitude_hint), climate(id));
+        assert!(embedded(&l, l.player_spawn).is_none(), "{}: spawn embedded", l.name);
+        let g = WalkGrid::build(&l);
+        let s = g.nearest(l.player_spawn).unwrap_or_else(|| panic!("{}: no node at spawn", l.name));
+        let e = g.nearest(l.end_zone.center().with_y(l.end_zone.min.y)).unwrap_or_else(|| panic!("{}: no node at end", l.name));
+        assert!(g.flood(s)[e as usize], "{}: end unreachable", l.name);
+    }
+    assert_eq!(all_level_ids().len(), LEVEL_IDS.len() + STUB_LEVEL_IDS.len());
+}
+
+/// Wave 5 (CORE): ambient temperature is sensible per biome on every full level.
+#[test]
+fn climate_is_sensible_per_biome() {
+    assert!(climate(1).0 < 0.0, "alpine winter night is below freezing");
+    assert!(climate(10).0 > climate(5).0 + 20.0, "hot rooftops vs Berlin fog");
+    for l in all() {
+        assert!((-40.0..=50.0).contains(&l.ambient_c), "{}: {} C", l.name, l.ambient_c);
+    }
+}
+
+/// Wave 5 (CORE): a pre-wave-5 level JSON (no ambient_c / altitude_hint / phys_props / entrances) still loads.
+#[test]
+fn pre_wave5_level_json_loads_with_defaults() {
+    let mut l = level(0).unwrap();
+    l.ambient_c = default_ambient_c();
+    l.altitude_hint = 0.0;
+    let mut j: serde_json::Value = serde_json::to_value(&l).unwrap();
+    for k in ["ambient_c", "altitude_hint", "phys_props", "entrances"] {
+        j.as_object_mut().unwrap().remove(k);
+    }
+    let back: LevelDef = serde_json::from_value(j).unwrap();
+    assert_eq!(back, l);
 }
 
 #[test]

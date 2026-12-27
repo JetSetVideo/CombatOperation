@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "missions": {
+    "1": {
+      "attempts": 1,
+      "completions": 1,
+      "best_time_s": 1.0048465,
+      "best_score": 6993,
+      "accuracy": 0.0,
+      "kills": 0,
+      "headshots": 0,
+      "objectives_done": 4,
+      "objectives_total": 4,
+      "deaths": 0,
+      "last_played": 1798391211
+    }
+  }
+}

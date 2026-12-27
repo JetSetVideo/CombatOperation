@@ -670,6 +670,9 @@ fn write_status(rt: &MissionRt, status: &mut MissionStatus, tel: &mut Telemetry)
     }
     status.finished = rt.phase == Phase::Debrief;
     status.briefing_open = rt.phase == Phase::Briefing;
+    // wave 5 (CORE): run outcome for progress.json (plugins/progress.rs reads it at the debrief).
+    (status.kills, status.elapsed_s, status.completed) = (rt.stats.kills, rt.stats.elapsed_s, rt.stats.completed);
+    (status.player_dead, status.aborted) = (rt.player_dead, rt.aborted);
     tel.set("mission_phase", rt.phase as u8 as f64);
     tel.set("mission_elapsed", rt.run_t as f64);
     tel.set("mission_obj_done", rt.objs.iter().filter(|o| o.done).count() as f64);
