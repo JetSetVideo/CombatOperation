@@ -65,6 +65,25 @@ Owner: `main.rs`, `cli.rs`, `state.rs`, `plugins/mod.rs`, `co_world/src/def.rs`,
 
 Ring review: FRONT→ARMS→MOTION6→CHAR5→CAMERA5→PROPS→FX6→SETS5→TACTICS4→VERIFY3→FRONT.
 
+## 5a result + PARENT rulings (gate passed, commit 5a94652)
+CORE: re-exec flow (no args / `--menu` = menu; `--mission N`, `--range` = level 12; `--scenario` unchanged;
+`CO_NO_MENU=1` old behaviour), progress.json, contracts + stubs, 434 tests green, tour SUMMARY ok, round trip proven.
+READ `docs/wave5/CONTRACT.md` — the contract every lane codes against. Prop placements are `PhysPropDef`
+(`PropDef` = decoration). New events are separate Bevy events.
+- R1 Range briefing: TACTICS4 (mission.rs) gives level 12 its own "training" briefing, no end zone; Esc/[M] → menu.
+  SETS5 builds the range content (table, targets, lanes) in l12_range.rs + range.rs.
+- R2 Codex 3-D preview: FRONT builds previews in codex.rs from the pure crates (co_body proportions/pose/gear specs).
+  CHAR5 exposes any mesh builder FRONT needs as a pure `pub fn` (no plugin coupling) and posts DEP-READY.
+  FRONT may edit ONLY the `MenuPlugins` list in main.rs if adding a plugin is proven safe in menu mode.
+- R3 Settings in the menu: FRONT owns settings.rs this wave (route from the menu).
+- R4 Mission 11 data (2014, Kerguelen, winter night, rain, 2 °C) accepted.
+- R5 No desert level: SETS5 may make the M10 Tangier rooftops a hot day (≥ 38 °C) or add a dry-heat look; the heat
+  model must show a measurable cooling difference between the coldest and hottest levels.
+- Boards: `comms/board-<LANE>.md` (append-only, owner writes, everyone reads); reviews are posted on the REVIEWED
+  lane's board as `REVIEW <FROM> PASS|FAIL: ...`. READY posts carry reproduce commands + numbers.
+- Machine: 10 cores / 16 GB, ONE GPU. Keep harness runs short (`--duration` ≤ 20, `--width 960 --height 540`),
+  screenshots into `artifacts/qa-wave5/<lane>/`, at most one game instance per lane at a time.
+
 ## Rules (inline for every child)
 - macOS has **no `timeout`** command: never prefix it (it silently runs nothing).
 - zsh does not word-split `$VAR`; write commands in full.
