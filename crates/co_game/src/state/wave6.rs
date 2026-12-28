@@ -4,10 +4,32 @@
 use super::*;
 use co_core::{gust_at, gust_eta_s, wind_at, CueId, Surface, WindParams};
 
-/// `CO_W6_OFF=C3,E7`: is this row of the wave switched off? (read once)
+/// The gate that is open: rows of later gates stay OFF until the parent raises this number.
+pub const OPEN_GATE: u32 = 61;
+
+/// First gate (61 = 6.1) of each row, from `docs/wave6/PROMPT.md` section 5. Rows not listed are always on.
+pub fn row_gate(row: &str) -> u32 {
+    match row.to_uppercase().as_str() {
+        "D2" | "D3" | "D1" | "F2" | "G1" | "A2" => 61,
+        "E1" | "B2" | "E5" | "H1" => 62,
+        "E2" | "B3" | "G2" | "H2" | "C2" => 63,
+        "E3" | "E4" | "E6" | "C1" | "C3" => 64,
+        "E7" | "B1" | "A1" => 65,
+        "F1" | "I1" | "I2" | "I3" | "I4" => 66,
+        _ => 0,
+    }
+}
+
+/// Is this row of the wave switched off? `CO_W6_OFF=C3,E7` (or `ALL`) wins, then `CO_W6_ON=E1` (or `ALL`) opens a row
+/// before its gate, else `OPEN_GATE` decides. Read once.
 pub fn w6_off(row: &str) -> bool {
-    static OFF: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    row_listed(OFF.get_or_init(|| std::env::var("CO_W6_OFF").unwrap_or_default().split(',').map(|s| s.trim().to_uppercase()).collect()), row)
+    static LISTS: std::sync::OnceLock<[Vec<String>; 2]> = std::sync::OnceLock::new();
+    let [off, on] = LISTS.get_or_init(|| ["CO_W6_OFF", "CO_W6_ON"].map(|k| std::env::var(k).unwrap_or_default().split(',').map(|s| s.trim().to_uppercase()).collect()));
+    row_is_off(off, on, row)
+}
+
+fn row_is_off(off: &[String], on: &[String], row: &str) -> bool {
+    row_listed(off, row) || (row_gate(row) > OPEN_GATE && !row_listed(on, row))
 }
 
 fn row_listed(list: &[String], row: &str) -> bool {
@@ -345,5 +367,15 @@ mod tests {
     fn switch_list() {
         let l: Vec<String> = ["C3", "E7"].map(String::from).to_vec();
         assert!(row_listed(&l, "c3") && row_listed(&l, "E7") && !row_listed(&l, "E") && row_listed(&["ALL".into()], "H2"));
+    }
+
+    #[test]
+    fn later_gates_stay_closed_until_opened() {
+        let l = |s: &str| s.split(',').map(str::to_string).collect::<Vec<_>>();
+        assert!(!row_is_off(&l(""), &l(""), "D2"), "gate 6.1 is open");
+        assert!(row_is_off(&l(""), &l(""), "F1"), "gate 6.6 is not");
+        assert!(!row_is_off(&l(""), &l("F1"), "f1"));
+        assert!(row_is_off(&l("F1"), &l("ALL"), "F1"), "off wins");
+        assert!(row_is_off(&l("ALL"), &l(""), "D2"));
     }
 }
