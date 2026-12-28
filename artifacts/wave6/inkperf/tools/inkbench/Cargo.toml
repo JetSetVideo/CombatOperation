@@ -1,0 +1,17 @@
+[package]
+name = "inkbench"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[dependencies]
+wgpu = "=24.0.5"
+futures-lite = "2"
+half = "2"
+png = "0.18"
+naga = { version = "=24.0.0", features = ["wgsl-in", "msl-out"] }
+metal = "0.31"
+
+[profile.dev]
+opt-level = 2

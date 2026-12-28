@@ -917,16 +917,19 @@ pub fn fx_hitstop(real: Res<Time<Real>>, mut vtime: ResMut<Time<Virtual>>, mut c
     }
 }
 
-/// Decide an impact frame (cooldown) and arm the hit-stop; returns the event to emit (None = skipped).
-pub fn begin_impact(cx: &mut ComicFx, now_real: f32, kind: ImpactKind, strength: f32, pos: Option<Vec3>, panels_on: bool) -> Option<ImpactFrame> {
+/// Decide an impact frame (cooldown) and arm the hit-stop. The page-wide flash itself also needs the `FlashBudget` (3 per
+/// second, 1 s between impact frames); refused = hit-stop and camera punch without the flash. Returns the event to emit (None = skipped).
+pub fn begin_impact(cx: &mut ComicFx, budget: &mut FlashBudget, now_real: f32, kind: ImpactKind, strength: f32, pos: Option<Vec3>, panels_on: bool) -> Option<ImpactFrame> {
     if cx.impact_off || !panels_on || now_real - cx.last_impact_real < IMPACT_COOLDOWN_S {
         return None;
     }
     cx.last_impact_real = now_real;
     let s = strength.clamp(0.0, 1.0);
-    cx.impact = Some((kind, s, 0, impact_frames(s), pos));
-    cx.impact_frames += 1;
-    cx.impact_by_kind[impact_kind_index(kind)] += 1;
+    if budget.ask(co_combat::flash::FlashKind::Impact, 1.0, now_real) > 0.0 {
+        cx.impact = Some((kind, s, 0, impact_frames(s), pos));
+        cx.impact_frames += 1;
+        cx.impact_by_kind[impact_kind_index(kind)] += 1;
+    }
     if !cx.hitstop_off && !cx.hitstop_active && now_real - cx.last_hitstop_real >= HITSTOP_COOLDOWN_S {
         cx.last_hitstop_real = now_real;
         cx.hitstop_left = hitstop_s(s);
@@ -1037,16 +1040,18 @@ mod tests {
         assert_eq!(impact_frames(1.0), 4);
         assert!(hitstop_s(1.0) <= 0.09 + 1e-6 && hitstop_s(0.0) >= 0.04 - 1e-6);
         let mut cx = ComicFx { hold: 1, ..default() };
-        assert!(begin_impact(&mut cx, 1.0, ImpactKind::Headshot, 1.0, None, true).is_some());
+        let mut b = FlashBudget::default();
+        assert!(begin_impact(&mut cx, &mut b, 1.0, ImpactKind::Headshot, 1.0, None, true).is_some());
         assert!(cx.hitstop_left > 0.0);
         // cooldown
-        assert!(begin_impact(&mut cx, 1.1, ImpactKind::Kick, 1.0, None, true).is_none());
-        assert!(begin_impact(&mut cx, 1.5, ImpactKind::Kick, 1.0, None, true).is_some());
+        assert!(begin_impact(&mut cx, &mut b, 1.1, ImpactKind::Kick, 1.0, None, true).is_none());
+        assert!(begin_impact(&mut cx, &mut b, 1.5, ImpactKind::Kick, 1.0, None, true).is_some());
         // settings / kill switch
-        assert!(begin_impact(&mut cx, 3.0, ImpactKind::Kick, 1.0, None, false).is_none());
+        assert!(begin_impact(&mut cx, &mut b, 3.0, ImpactKind::Kick, 1.0, None, false).is_none());
         cx.impact_off = true;
-        assert!(begin_impact(&mut cx, 5.0, ImpactKind::Kick, 1.0, None, true).is_none());
-        assert_eq!(cx.impact_frames, 2);
+        assert!(begin_impact(&mut cx, &mut b, 5.0, ImpactKind::Kick, 1.0, None, true).is_none());
+        // 0.5 s after the first one: hit-stop and punch, but no second page flash (1 s rule).
+        assert_eq!((cx.impact_frames, b.refused), (1, 1));
     }
 
     #[test]

@@ -71,7 +71,15 @@ pub fn settings_view(s: &Settings, pad_active: bool) -> SettingsView {
         aim_assist: s.pad.aim_assist,
         azerty: s.layout == Layout::Azerty,
         pad_active,
+        hand_label: hand_label(s, pad_active, co_input::PadStyle::default()),
     }
+}
+
+/// Printed name of the HAND control on the device in use.
+fn hand_label(s: &Settings, pad: bool, style: co_input::PadStyle) -> String {
+    use co_input::{Action, Slot};
+    let slot = if pad { Slot::Pad(0) } else { Slot::Kbm(0) };
+    s.bindings.slot(Action::Interact, slot).or_else(|| s.bindings.slot(Action::Interact, Slot::Kbm(1))).map_or_else(|| "?".into(), |b| b.label(s.layout, style))
 }
 
 fn same_view(a: &SettingsView, b: &SettingsView) -> bool {
@@ -86,12 +94,15 @@ fn same_view(a: &SettingsView, b: &SettingsView) -> bool {
         && a.aim_assist == b.aim_assist
         && a.azerty == b.azerty
         && a.pad_active == b.pad_active
+        && a.hand_label == b.hand_label
 }
 
 /// Writer of `SettingsView` (wave 2): only when a value changed (readers can use
 /// `is_changed()`); telemetry `settings_view_writes`.
 fn publish_settings_view(cfg: Res<InputConfig>, rt: Res<InputRuntime>, ui: Res<SettingsUi>, mut view: ResMut<SettingsView>, mut tel: ResMut<Telemetry>, mut writes: Local<u32>) {
-    let want = settings_view(&cfg.settings, rt.builder.last_device == co_input::Device::Gamepad);
+    let pad = rt.builder.last_device == co_input::Device::Gamepad;
+    let mut want = settings_view(&cfg.settings, pad);
+    want.hand_label = hand_label(&cfg.settings, pad, cfg.pad_style);
     if !same_view(&view, &want) {
         *view = want;
         *writes += 1;

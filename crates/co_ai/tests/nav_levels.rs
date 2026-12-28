@@ -5,7 +5,7 @@ use co_core::{Aabb, Vec3};
 fn grid_for(id: u32) -> (co_world::LevelDef, NavGrid) {
     let l = co_world::maps::level(id).expect("level");
     let solids: Vec<Aabb> = l.solids.iter().map(|s| Aabb::new(s.center - s.size * 0.5, s.center + s.size * 0.5)).collect();
-    let g = NavGrid::build(l.bounds.min, l.bounds.max, &solids, NavParams::default());
+    let g = NavGrid::build_on(l.bounds.min, l.bounds.max, &solids, l.terrain(), NavParams::default());
     (l, g)
 }
 
@@ -309,10 +309,48 @@ fn bots_walk_their_paths_to_the_end() {
 fn time_budget_turns_long_plans_into_partial_paths() {
     let l = co_world::maps::level(8).unwrap();
     let solids: Vec<Aabb> = l.solids.iter().map(|s| Aabb::new(s.center - s.size * 0.5, s.center + s.size * 0.5)).collect();
-    let g = NavGrid::build(l.bounds.min, l.bounds.max, &solids, NavParams { max_plan_us: 0.0, ..NavParams::default() });
+    let g = NavGrid::build_on(l.bounds.min, l.bounds.max, &solids, l.terrain(), NavParams { max_plan_us: 0.0, ..NavParams::default() });
     let mut sc = NavScratch::default();
     let mut path = Vec::new();
     let st = g.find_path(&mut sc, l.bots[11].pos, l.player_spawn, &mut path);
     assert_eq!(st, PathStatus::Partial);
     assert!(!path.is_empty() && sc.expanded <= 128, "stopped at the first check: {} expanded", sc.expanded);
+}
+
+/// Gate 6.0: a ramp made of a `HeightPatch` (no solid under it) is walked by bots like any floor, and a hole is not.
+#[test]
+fn bots_climb_a_height_patch_and_avoid_a_pit() {
+    use co_core::{GroundHole, HeightPatch, MaterialId, Terrain};
+    // Platform 2.4 m high; the ramp is the only way up (12 m long, 11 degrees). A pit lies between start and ramp foot.
+    let solids = vec![Aabb::new(Vec3::new(-3.0, 0.0, -20.0), Vec3::new(3.0, 2.4, -12.0))];
+    let ramp = HeightPatch::ramp([-2.0, -12.0], [2.0, 0.0], [2.4, 2.4, 0.0, 0.0], MaterialId::Dirt);
+    let pit = GroundHole { min: [-6.0, 3.0], max: [4.0, 6.0], water_y: None };
+    let (lo, hi) = (Vec3::new(-15.0, 0.0, -25.0), Vec3::new(15.0, 0.0, 15.0));
+    let (from, to) = (Vec3::new(0.0, 0.0, 10.0), Vec3::new(0.0, 2.4, -16.0));
+    let run = |t: Terrain| {
+        let g = NavGrid::build_on(lo, hi, &solids, t, NavParams::default());
+        let mut path = Vec::new();
+        (g.find_path(&mut NavScratch::default(), from, to, &mut path), path, g)
+    };
+    assert_ne!(run(Terrain::default()).0, PathStatus::Found, "no way up without the ramp");
+    let (st, path, g) = run(Terrain { holes: vec![pit], patches: vec![ramp.clone()] });
+    assert_eq!(st, PathStatus::Found);
+    // Walk it with the client's mover: feet on the ramp surface, never in the pit.
+    let mut p = from;
+    let mut on_ramp = 0;
+    for w in &path {
+        for _ in 0..2000 {
+            let d = Vec3::new(w.x - p.x, 0.0, w.z - p.z);
+            if d.length() < 0.05 {
+                break;
+            }
+            p = g.move_body(p, d.normalize() * d.length().min(0.05));
+            assert!(p.y > -0.01 && !pit.contains(p.x, p.z), "{p:?}");
+            if let (Some(h), true) = (ramp.height(p.x, p.z), p.z > -11.9) {
+                on_ramp += 1;
+                assert!((p.y - h).abs() < 0.02, "{p:?} vs {h}");
+            }
+        }
+    }
+    assert!((p - to).length() < 0.6 && on_ramp > 150, "{p:?} {on_ramp}");
 }

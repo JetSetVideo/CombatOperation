@@ -133,7 +133,7 @@ pub fn build() -> Kit {
     k.bot(v(10.0, f1, -36.0), PI, "guard", 1, &[v(10.0, f1, -36.0), v(-6.0, f1, -46.0)]);
     k.bot(v(0.0, roof, -48.0), PI, "sniper", 4, &[v(-12.0, roof, -48.0), v(15.0, roof, -34.0)]);
     k.bot(v(35.0, 0.6, -66.0), 0.0, "guard", 2, &[v(35.0, 0.6, -62.0), v(35.0, 0.6, -76.0)]);
-    k.bot(v(34.0, a, 40.0), PI, "dog", 0, &[v(34.0, a, 40.0), v(34.0, a, -5.0)]);
+    k.bot(v(34.0, a, 40.0), PI, "guard", 0, &[v(34.0, a, 40.0), v(34.0, a, -5.0)]);
     k.bot(v(-8.0, b, -42.5), 0.0, "civilian", 0, &[]);
     // F12: cover next to the open patrol stops (stone planters)
     for q in [v(-40.0, a, 28.0), v(40.0, a, 28.0), v(-5.0, a, -5.0)] {

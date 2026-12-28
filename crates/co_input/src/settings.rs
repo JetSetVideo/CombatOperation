@@ -5,7 +5,7 @@ use crate::binding::Layout;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const SETTINGS_VERSION: u32 = 1;
+pub const SETTINGS_VERSION: u32 = 2;
 /// Radians of look per mouse count at sensitivity 1.0.
 pub const MOUSE_BASE_RAD_PER_COUNT: f32 = 0.0022;
 
@@ -200,6 +200,9 @@ impl Settings {
     /// Parse + repair: missing actions come back from the preset, numbers are clamped.
     pub fn from_json(s: &str) -> Result<Settings, serde_json::Error> {
         let mut st: Settings = serde_json::from_str(s)?;
+        if st.version < 2 {
+            st.bindings.migrate_v1();
+        }
         st.sanitize();
         Ok(st)
     }

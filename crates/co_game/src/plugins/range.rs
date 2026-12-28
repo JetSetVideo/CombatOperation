@@ -19,6 +19,7 @@
 use crate::state::*;
 use bevy::prelude::*;
 use co_core::{Aabb, GameEvent};
+use co_input::context::{Candidate, Hand, Target};
 use co_world::maps::kit_d::{self as kd, RangeTarget, TargetKind};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -27,7 +28,16 @@ pub struct RangePlugin;
 
 impl Plugin for RangePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<RangeRt>().add_systems(PostStartup, setup).add_systems(Update, tick.in_set(CoSet::Destruction));
+        app.init_resource::<RangeRt>().add_systems(PostStartup, setup).add_systems(Update, submit_slot.in_set(ContextSet::Submit)).add_systems(Update, tick.in_set(CoSet::Destruction));
+    }
+}
+
+/// The nearest gun of the table (one candidate, so the tag never jumps between neighbours by angle).
+fn submit_slot(rt: Res<RangeRt>, player: Query<&GlobalTransform, With<Player>>, mut out: ResMut<ContextCandidates>) {
+    let Ok(p) = player.single().map(|g| g.translation()) else { return };
+    let near = rt.table.iter().enumerate().map(|(i, t)| (i, t.2, (t.2 - p).with_y(0.0).length())).filter(|x| x.2 < 1.3).min_by(|a, b| a.2.total_cmp(&b.2));
+    if let Some((i, pos, dist)) = near {
+        out.0.push(Candidate { hand: Hand::Take, target: Target::RangeSlot(i as u32), pos, range: 1.3, dist, clear: true, any_angle: true, word: Hand::Take.word() });
     }
 }
 
@@ -283,7 +293,7 @@ fn tick(
     mut events: EventReader<SimEvent>,
     mut solids: ResMut<WorldSolids>,
     player: Query<(&Transform, &Actor, Option<&LoadoutView>), With<Player>>,
-    intent: Res<PlayerIntent>,
+    ctx: Res<ContextAction>,
     mut xf: Query<&mut Transform, Without<Player>>,
     mut texts: Query<&mut Text>,
     mut tel: ResMut<Telemetry>,
@@ -420,7 +430,7 @@ fn tick(
     // ---- table: nearest slot hint + pickup request
     let near = rt.table.iter().map(|&(id, name, p)| (id, name, (p - ppos).with_y(0.0).length())).filter(|x| x.2 < 1.3).min_by(|a, b| a.2.total_cmp(&b.2));
     if let Some((id, _, _)) = near {
-        if intent.interact_pressed {
+        if ctx.hand_pressed && ctx.tag.is_some_and(|t| matches!(t.target, Target::RangeSlot(_))) {
             rt.pickup_request = Some(id);
             rt.pickups += 1;
         }
@@ -458,7 +468,7 @@ fn tick(
         if weapon.is_empty() { String::new() } else { format!("WEAPON {weapon}") }
     );
     if let Some((_, name, _)) = near {
-        txt.push_str(&format!("\n[E] TAKE {}", name.to_uppercase()));
+        txt.push_str(&format!("\nTAKE {}", name.to_uppercase()));
     }
     if txt != rt.panel_text {
         if let Some(e) = rt.panel {

@@ -65,6 +65,17 @@ pub struct Pose {
     pub root_offset: Vec3,
 }
 
+/// Rolls of the limbs beside the frozen `Pose`, radians, default 0. The rig spreads each roll along its limb: 0 at the top
+/// end, full at the bottom. Index 0 = left, 1 = right.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PoseTwist {
+    pub neck: f32,
+    pub forearm: [f32; 2],
+    pub thigh: [f32; 2],
+    pub shin: [f32; 2],
+    pub foot_roll: [f32; 2],
+}
+
 impl Default for Pose {
     fn default() -> Self {
         Self { joints: [Vec3::ZERO; Joint::COUNT], root_offset: Vec3::ZERO }
@@ -110,9 +121,12 @@ impl Default for Proportions {
 // BODY lane modules (everything below the frozen contract is lane-owned).
 pub mod archetype;
 pub mod cloth;
+/// Wave 6 stubs (DOG, GEAR).
+pub mod dog;
 pub mod face;
 pub mod gear;
 pub mod hitbox;
+pub mod props6;
 pub mod robot;
 pub mod settle;
 pub mod skeleton;

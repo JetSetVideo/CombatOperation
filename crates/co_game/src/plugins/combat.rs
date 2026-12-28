@@ -566,6 +566,8 @@ fn apply_damage(
     mut q: Query<(&Actor, &GlobalTransform, &mut Health, &mut Stress, &mut CombatBody, Has<Player>)>,
     mut drive: ResMut<PlayerFxDrive>,
     mut fx: ResMut<CameraFx>,
+    mut budget: ResMut<FlashBudget>,
+    real: Res<Time<Real>>,
     mut tel: ResMut<Telemetry>,
 ) {
     let _span = Span::start();
@@ -622,8 +624,11 @@ fn apply_damage(
                     if is_player {
                         let d = gt.translation().distance(pos);
                         let f = intensity * (1.0 - d / 30.0).clamp(0.0, 1.0).powf(1.5);
-                        if f > 0.05 {
-                            fx.flash = fx.flash.max(f.min(1.0));
+                        // Already white = no new flash; else the page-wide limiter decides.
+                        if f > 0.05 && f > fx.flash {
+                            let allowed = budget.ask(co_combat::flash::FlashKind::Blast, 1.0, real.elapsed_secs());
+                            tset(&mut tel, "w6_flash_refused", budget.refused as f64);
+                            fx.flash = fx.flash.max(f.min(1.0) * allowed);
                         }
                     }
                 }

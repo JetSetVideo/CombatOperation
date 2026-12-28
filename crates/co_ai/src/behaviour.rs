@@ -26,6 +26,13 @@ pub enum Activity {
     Flee,
     /// No cover: stand and shoot.
     Engage,
+    /// "HALT!": weapon up, no shot yet (gate 6.2; the published state stays Searching). Nothing chooses it before.
+    Challenge,
+}
+
+impl Activity {
+    /// Number of activities (length of every per-activity table).
+    pub const COUNT: usize = Activity::Challenge as usize + 1;
 }
 
 impl Activity {
@@ -41,6 +48,7 @@ impl Activity {
             Activity::Hide => "hide",
             Activity::Flee => "flee",
             Activity::Engage => "engage",
+            Activity::Challenge => "challenge",
         }
     }
 }
@@ -60,6 +68,21 @@ pub struct BrainIn {
     /// An alarm exists that nobody raised yet.
     pub alarm_available: bool,
     pub reached_last_known: bool,
+    /// This bot holds the alarm ticket (`alarm_ticket_ok`; one runner at a time): it may leave a fight for the alarm.
+    pub alarm_runner: bool,
+}
+
+/// A fighting guard may take the alarm ticket after this long in Combat...
+pub const COMBAT_ALARM_AFTER_S: f32 = 2.0;
+/// ... when a working alarm is this close (council `RANK_ALARM_PATH_M`, Regular).
+pub const COMBAT_ALARM_M: f32 = 25.0;
+/// Pause before the next guard may take the ticket of a runner who died or gave up.
+pub const ALARM_TICKET_GAP_S: f32 = 4.0;
+
+/// May this fighting guard run for the alarm? Snipers and gunners hold their post.
+pub fn alarm_ticket_ok(role: crate::skill::Role, state: Alert, state_time: f32, alarm_dist: f32) -> bool {
+    use crate::skill::Role;
+    matches!(role, Role::Guard | Role::Sentry | Role::Officer) && state == Alert::Combat && state_time >= COMBAT_ALARM_AFTER_S && alarm_dist <= COMBAT_ALARM_M
 }
 
 pub const FLEE_HEALTH: f32 = 0.25;
@@ -102,7 +125,9 @@ pub fn choose(b: &BrainIn) -> Activity {
             }
         }
         Alert::Combat => {
-            if !b.has_cover {
+            if b.alarm_runner && b.alarm_available {
+                Activity::RaiseAlarm
+            } else if !b.has_cover {
                 Activity::Engage
             } else if b.at_cover {
                 Activity::Peek
@@ -390,6 +415,16 @@ mod tests {
         assert_eq!(choose(&BrainIn { state: Alert::Combat, has_cover: true, ..base }), Activity::TakeCover);
         assert_eq!(choose(&BrainIn { state: Alert::Combat, has_cover: true, at_cover: true, ..base }), Activity::Peek);
         assert_eq!(choose(&BrainIn { state: Alert::Combat, ..base }), Activity::Engage);
+        // Gate 6.0: the one guard who holds the ticket leaves the fight for the alarm; the others fight on.
+        let run = BrainIn { state: Alert::Combat, has_cover: true, alarm_available: true, alarm_runner: true, ..base };
+        assert_eq!(choose(&run), Activity::RaiseAlarm);
+        assert_eq!(choose(&BrainIn { alarm_runner: false, ..run }), Activity::TakeCover);
+        assert_eq!(choose(&BrainIn { alarm_available: false, ..run }), Activity::TakeCover, "already ringing");
+        assert_eq!(choose(&BrainIn { suppression: 0.9, ..run }), Activity::TakeCover, "pinned down");
+        use crate::skill::Role;
+        assert!(alarm_ticket_ok(Role::Guard, Alert::Combat, 2.5, 20.0));
+        assert!(!alarm_ticket_ok(Role::Guard, Alert::Combat, 0.5, 20.0) && !alarm_ticket_ok(Role::Guard, Alert::Combat, 2.5, 30.0));
+        assert!(!alarm_ticket_ok(Role::Sniper, Alert::Combat, 9.0, 5.0) && !alarm_ticket_ok(Role::Heavy, Alert::Combat, 9.0, 5.0));
         assert_eq!(choose(&BrainIn { state: Alert::Combat, has_cover: true, at_cover: true, suppression: 0.8, ..base }), Activity::Hide);
         assert_eq!(choose(&BrainIn { state: Alert::Combat, health_frac: 0.2, suppression: 0.9, ..base }), Activity::Flee);
         // Low health while unaware does not flee.

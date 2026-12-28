@@ -29,7 +29,7 @@ fn route(id: u32) -> Vec<Vec3> {
 fn world(id: u32) -> Option<(co_world::LevelDef, Vec<Aabb>, NavGrid)> {
     let l = co_world::maps::level(id)?;
     let solids: Vec<Aabb> = l.solids.iter().map(|s| Aabb::new(s.center - s.size * 0.5, s.center + s.size * 0.5)).collect();
-    let g = NavGrid::build(l.bounds.min, l.bounds.max, &solids, NavParams::default());
+    let g = NavGrid::build_on(l.bounds.min, l.bounds.max, &solids, l.terrain(), NavParams::default());
     Some((l, solids, g))
 }
 

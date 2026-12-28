@@ -66,6 +66,7 @@ impl WalkGrid {
             .filter(|i| i.kind == InteractiveKind::Water)
             .map(|i| Aabb::from_center_half(i.center, i.size * 0.5))
             .collect();
+        let terrain = l.terrain();
         let mut nodes = Vec::new();
         let mut cell_nodes = vec![Vec::new(); nx * nz];
         let mut top = vec![0.0f32; nx * nz];
@@ -74,7 +75,9 @@ impl WalkGrid {
                 let c = cz * nx + cx;
                 let px = x0 + (cx as f32 + 0.5) * CELL;
                 let pz = z0 + (cz as f32 + 0.5) * CELL;
-                let mut cands = vec![0.0f32];
+                let base = terrain.base(px, pz);
+                top[c] = base;
+                let mut cands = vec![base];
                 for &i in &near[c] {
                     let s = &l.solids[i as usize];
                     let h = s.size * 0.5;

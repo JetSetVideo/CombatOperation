@@ -87,6 +87,17 @@ pub fn skill(role: Role) -> Skill {
     }
 }
 
+/// Weapon of a bot on a given mission: the period table below, corrected where the faction is known (MIL-8).
+pub fn bot_weapon_id(mission: u32, role: Role, year: u32, slot: u8) -> &'static str {
+    match (mission, role_weapon_id(role, year, slot)) {
+        // 1959 garden party: pistols under dinner jackets, no rifles.
+        (2, "ar762") => "p765",
+        // 1972 East Berlin: Kalashnikov-pattern rifles, never the American 5.56.
+        (5, "ar556") => "ar762",
+        (_, id) => id,
+    }
+}
+
 /// Catalogue id (co_combat) of the weapon a role carries in a given era.
 /// `""` = unarmed.
 pub fn role_weapon_id(role: Role, year: u32, slot: u8) -> &'static str {
@@ -183,6 +194,9 @@ mod tests {
         assert_eq!(role_weapon_id(Role::Civilian, 1990, 0), "");
         assert_eq!(role_weapon_id(Role::Sniper, 2005, 4), "sn338");
         assert_eq!(role_weapon_id(Role::Guard, 1958, 1), "ar762");
+        assert_eq!(bot_weapon_id(5, Role::Guard, 1972, 1), "ar762");
+        assert_eq!(bot_weapon_id(6, Role::Guard, 1977, 1), "ar556");
+        assert_eq!((bot_weapon_id(2, Role::Guard, 1959, 1), bot_weapon_id(2, Role::Guard, 1959, 2)), ("p765", "smg9s"));
     }
 
     use super::ray_miss as miss;

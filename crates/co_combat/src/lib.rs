@@ -2,6 +2,7 @@
 //! regeneration, injuries, state of mind and the camera-FX drive. Pure Rust, no Bevy.
 //! Owner: lane COMBAT (see docs/wave1/BRIEF.md). Formulas are documented at the top
 //! of each module; the client plugin (`co_game/src/plugins/combat.rs`) only wires them.
+pub mod flash;
 pub mod heat;
 pub mod health;
 pub mod loadout;

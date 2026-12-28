@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """VERIFY3 wave 5 (from VERIFY2 w4mission.py) — mission runs (one instance at a time) with optional early stop on a height goal (H9 M10 roofs).
 
-  python3 tools/qa/w5mission.py <tag> <mission> [<mission> ...] [--base] [--max-siblings N (default 1: wait up to 10 min while >= N run)] [--env K=V ...] [--until-y 3.5 --hold 3] [--max-s S (default: scenario duration + 120)] [--scen mission_<id>_run]
+  python3 tools/qa/w5mission.py <tag> <mission> [<mission> ...] [--base] [--max-siblings N (default 1: wait up to 10 min while >= N run)] [--env K=V ...] [--until-y 3.5 --hold 3] [--max-s S (default: scenario duration + 120)] [--scen mission_<id>_run] [--bin PATH]
 
 Output ~/.hermes/cache/scratch/verify3/<tag>/m<N>/ (debrief.json via CO_CAMPAIGN_END, trace.jsonl via CO_CAMPAIGN_TRACE,
 a PNG every 15 s, run.log); one JSON line per mission appended to artifacts/qa/w5/missions_<tag>.log:
@@ -38,6 +38,7 @@ def trace_rows(p):
 
 
 TREE = [ROOT]
+BIN = [None]  # --bin PATH: a frozen binary copy (gate 6.0 baseline)
 
 
 def scen_duration(scen):
@@ -63,7 +64,7 @@ def run(tag, m, until_y=None, hold=3.0, max_s=None, scen=None, base=False, max_s
     while siblings() >= max_sib and time.time() - t_wait < 600:
         time.sleep(10)
     sib0 = siblings()
-    binp = os.path.join(tree, "target/debug/combat_operation")
+    binp = BIN[0] or os.path.join(tree, "target/debug/combat_operation")
     env = dict(os.environ, CO_CAMPAIGN_END=out, CO_CAMPAIGN_TRACE=os.path.join(out, "trace.jsonl"), **(xenv or {}))
     cmd = ["caffeinate", "-i", binp, "--scenario", scen or f"mission_{m}_run", "--shots", out, "--width", "960", "--height", "540"]
     t0 = time.time()
@@ -150,6 +151,8 @@ def main(argv):
             base = True; i += 1
         elif a == "--max-siblings":
             max_sib = int(argv[i + 1]); i += 2
+        elif a == "--bin":
+            BIN[0] = os.path.abspath(argv[i + 1]); i += 2
         elif a == "--scen":
             scen = argv[i + 1]; i += 2
         else:

@@ -10,8 +10,12 @@ pub mod fit;
 pub mod footstep;
 pub mod gait;
 pub mod hit;
+/// Wave 6 stubs (BRAIN, ARMS, DOG).
+pub mod idle;
 pub mod ik;
 pub mod locomotion;
+pub mod pair;
+pub mod quad;
 pub mod ragdoll;
 pub mod react;
 pub mod skeleton;

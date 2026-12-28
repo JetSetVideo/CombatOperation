@@ -372,6 +372,7 @@ pub fn read_devices(
         lean: it.lean,
         thermal_toggle: it.thermal_toggle,
         night_vision_toggle: it.night_vision_toggle,
+        goggles_cycle: it.goggles_cycle,
         shoulder_swap_pressed: it.shoulder_swap_pressed,
         kick_pressed: it.kick_pressed,
         pause_pressed: it.pause_pressed,

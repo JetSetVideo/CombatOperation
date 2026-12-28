@@ -26,7 +26,7 @@ use co_ballistics::history::HitboxFrame;
 use co_ballistics::{preview, step_grenade, BallisticWorld, BodyCandidate, DetonateCause, GrenadeEvent, GrenadeParams, GrenadeRound, SolidRef};
 use co_combat::LauncherSpec;
 use co_core::events::NoiseKind;
-use co_core::{BodyPart, EntityId, GameEvent, MaterialId, Ray, RayHit};
+use co_core::{BodyPart, EntityId, GameEvent, Ray, RayHit};
 
 pub struct LauncherPlugin;
 
@@ -106,10 +106,9 @@ struct World<'a> {
 impl BallisticWorld for World<'_> {
     fn raycast_solids(&self, ray: &Ray, max_t: f32) -> Option<(SolidRef, RayHit)> {
         let mut best = self.solids.raycast(ray, max_t).map(|(i, h)| (SolidRef { index: i as u32, material: self.solids.solids[i].material, chunk: self.solids.solids[i].chunk }, h));
-        if ray.dir.y < -1e-6 && ray.origin.y >= 0.0 {
-            let t = -ray.origin.y / ray.dir.y;
-            if t <= max_t && best.is_none_or(|(_, h)| t < h.t_enter) {
-                best = Some((SolidRef { index: u32::MAX - 1, material: MaterialId::Dirt, chunk: u32::MAX }, RayHit { t_enter: t, t_exit: t + 50.0, normal_enter: Vec3::Y, normal_exit: -Vec3::Y }));
+        if let Some((material, hit)) = self.solids.ground_ray(ray, max_t) {
+            if best.is_none_or(|(_, h)| hit.t_enter <= h.t_enter) {
+                best = Some((SolidRef { index: u32::MAX - 1, material, chunk: u32::MAX }, hit));
             }
         }
         best

@@ -1,0 +1,46 @@
+{
+ "duration": 9.0,
+ "mission": 11,
+ "god": true,
+ "shots_at": [
+  2.0,
+  4.3,
+  4.5,
+  4.8,
+  5.4,
+  8.5
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "spawn, sea to the south"
+  },
+  {
+   "t": 1.0,
+   "aim_at": "point:3,-0.2,74",
+   "label": "look at the sea"
+  },
+  {
+   "t": 3.0,
+   "aim": true,
+   "aim_at": "point:3,-0.2,70",
+   "label": "aim at the water"
+  },
+  {
+   "t": 4.2,
+   "aim": true,
+   "aim_at": "point:3,-0.2,70",
+   "fire": true,
+   "label": "shoot the water"
+  },
+  {
+   "t": 5.6,
+   "goto": [
+    0.0,
+    -0.9,
+    69.0
+   ],
+   "label": "wade in"
+  }
+ ]
+}

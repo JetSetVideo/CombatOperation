@@ -181,7 +181,8 @@ fn real_udp_loopback_session() {
     let t0 = std::time::Instant::now();
     let bots = vec![bot(100, Vec3::new(0.0, 0.0, -10.0))];
     let mut last = 0.0;
-    while t0.elapsed().as_secs_f64() < 1.5 {
+    // At least 1.5 s; a loaded machine gets up to 10 s for the snapshots asserted below (it used to deliver 17-26 in 1.5 s).
+    while t0.elapsed().as_secs_f64() < 1.5 || client.stats.snapshots <= 20 && t0.elapsed().as_secs_f64() < 10.0 {
         let now = t0.elapsed().as_secs_f64();
         let dt = now - last;
         last = now;

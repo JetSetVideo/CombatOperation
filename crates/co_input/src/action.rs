@@ -151,9 +151,9 @@ impl Action {
     /// Must have a gamepad binding in every preset (the game is fully playable on a pad).
     /// Direct slots / previous weapon / F1 help are keyboard conveniences: the pad cycles
     /// weapons with `WeaponNext` and reads controls from the settings screen.
-    /// `Kick` has NO pad button yet (all 17 are taken): wave 6's context-action scheme must give it one, then drop it here.
+    /// `NightVision` too: the pad has ONE goggles button (`Thermal`), which cycles off, night vision, thermal.
     pub fn pad_required(self) -> bool {
-        !matches!(self, Action::Slot1 | Action::Slot2 | Action::Slot3 | Action::Slot4 | Action::Slot5 | Action::WeaponPrev | Action::Help | Action::Kick)
+        !matches!(self, Action::Slot1 | Action::Slot2 | Action::Slot3 | Action::Slot4 | Action::Slot5 | Action::WeaponPrev | Action::Help | Action::NightVision)
     }
 }
 

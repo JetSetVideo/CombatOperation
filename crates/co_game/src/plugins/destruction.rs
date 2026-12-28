@@ -248,7 +248,7 @@ fn register_interactives(
                     let b = Aabb::from_center_half(p, half);
                     let pid = dw.w.add_solid(b, MaterialId::SheetMetal, false);
                     let ws = solids.solids.len();
-                    solids.solids.push(Solid { aabb: b, material: MaterialId::SheetMetal, chunk: ws as u32, alive: true, entity: Some(e) });
+                    solids.solids.push(Solid { aabb: b, material: MaterialId::SheetMetal, chunk: ws as u32, alive: true, entity: Some(e), surface: co_core::Surface::of(MaterialId::SheetMetal, "") });
                     dw.piece_to_ws.push(ws);
                     dw.w.pieces[pid as usize].solid
                 }
@@ -349,7 +349,7 @@ fn apply_diff(
             .spawn((Mesh3d(assets.cube.clone()), MeshMaterial3d(mat), Transform::from_translation(aabb.center()).with_scale(size), Name::new(format!("{m:?}#frag"))))
             .id();
         let ws = solids.solids.len();
-        solids.solids.push(Solid { aabb, material: m, chunk: ws as u32, alive: true, entity: Some(e) });
+        solids.solids.push(Solid { aabb, material: m, chunk: ws as u32, alive: true, entity: Some(e), surface: co_core::Surface::of(m, "") });
         dw.piece_to_ws.push(ws);
     }
     for db in &d.debris {
@@ -615,11 +615,12 @@ fn sync_power(
     }
     let mut changed: Vec<(Vec3, bool)> = Vec::new();
     for l in wl.lights.iter_mut() {
-        if let Some(id) = l.4 {
+        if let Some(id) = l.powered_by {
             if let Some(n) = dw.w.power.get(id) {
-                if l.3 != n.powered {
-                    l.3 = n.powered;
-                    changed.push((l.0, n.powered));
+                l.broken = !n.alive;
+                if l.on != n.powered {
+                    l.on = n.powered;
+                    changed.push((l.pos, n.powered));
                 }
             }
         }
@@ -645,7 +646,7 @@ fn telemetry(dw: Res<DWorld>, pools: Res<Pools>, wl: Res<WorldLights>, mut tel: 
     tel.set("cells_collapsed", dw.w.stats.cells_collapsed as f64);
     tel.set("debris_live", dw.w.debris_live() as f64);
     tel.set("burning_cells", dw.w.stats.burning as f64);
-    tel.set("powered_lights", wl.lights.iter().filter(|l| l.3).count() as f64);
+    tel.set("powered_lights", wl.lights.iter().filter(|l| l.on).count() as f64);
     tel.set("explosions", dw.w.stats.explosions as f64);
     tel.set("destruction_pieces", dw.w.pieces.iter().filter(|p| p.alive).count() as f64);
     tel.set("destruction_sim_us", pools.frame_us as f64);
@@ -671,7 +672,7 @@ fn spawn_testbed(mut commands: Commands, assets: Res<DAssets>, mut solids: ResMu
         }
         let e = ec.id();
         let idx = solids.solids.len() as u32;
-        solids.solids.push(Solid { aabb: Aabb::from_center_half(c, size * 0.5), material: m, chunk: idx, alive: true, entity: Some(e) });
+        solids.solids.push(Solid { aabb: Aabb::from_center_half(c, size * 0.5), material: m, chunk: idx, alive: true, entity: Some(e), surface: co_core::Surface::of(m, "") });
     };
     let ic = |id: u32, kind: InteractiveKind, links: Vec<u32>| Some(InteractiveC { id, kind, on: true, hp: 100.0, links });
     use MaterialId::*;
@@ -701,7 +702,7 @@ fn spawn_testbed(mut commands: Commands, assets: Res<DAssets>, mut solids: ResMu
     block(c, s, Vec3::new(-6.7, 3.1, 15.0), Vec3::new(0.3, 0.2, 0.3), Glass, ic(9021, InteractiveKind::Lamp, vec![]));
     for (id, p) in [(9020u32, Vec3::new(-0.6, 2.85, 10.9)), (9021, Vec3::new(-6.7, 2.85, 15.0))] {
         commands.spawn((PointLight { intensity: 150_000.0, range: 14.0, color: Color::srgb(1.0, 0.85, 0.55), shadows_enabled: false, ..default() }, Transform::from_translation(p), Name::new(format!("TestbedLamp#{id}"))));
-        wl.lights.push((p, 1.0, 14.0, true, Some(id)));
+        wl.lights.push(WorldLight::new(p, 1.0, 14.0, Some(id)));
     }
     info!("destruction: test bed spawned ({} solids total)", solids.solids.len());
 }

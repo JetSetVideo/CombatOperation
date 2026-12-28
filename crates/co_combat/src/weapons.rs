@@ -230,13 +230,17 @@ impl WeaponDef {
     }
     pub fn loudness(&self) -> f32 {
         let l = self.caliber.map(|c| c.props().loudness).unwrap_or(0.1);
-        if self.suppressed {
-            l * 0.15
-        } else {
-            l
+        match self.class {
+            _ if !self.suppressed => l,
+            WeaponClass::Crossbow => l * 0.15,
+            // No silencer is silent (MIL-12): 0.20 is heard at ~9 m, a little further than a walk.
+            _ => l.min(SILENCED_LOUDNESS),
         }
     }
 }
+
+/// Loudness of a suppressed firearm (caliber scale, gunshot = 1).
+pub const SILENCED_LOUDNESS: f32 = 0.20;
 
 /// `switch_time(from, to) = holster(from) + stow(from) + draw(to)`. Same weapon = 0.
 pub fn switch_time(from: &WeaponDef, to: &WeaponDef) -> f32 {
@@ -291,8 +295,8 @@ fn launcher(id: &'static str, name: &'static str, era_from: u16, spec: LauncherS
     d
 }
 
-fn throwable(id: &'static str, name: &'static str, kind: Throwable, mass_kg: f32) -> WeaponDef {
-    let mut d = w(id, name, WeaponClass::Throwable, 1950, None, mass_kg, 0.12, 40.0, 1, FireMode::Manual, false, 2.5);
+fn throwable(id: &'static str, name: &'static str, kind: Throwable, era_from: u16, mass_kg: f32) -> WeaponDef {
+    let mut d = w(id, name, WeaponClass::Throwable, era_from, None, mass_kg, 0.12, 40.0, 1, FireMode::Manual, false, 2.5);
     d.throwable = Some(kind);
     d
 }
@@ -332,9 +336,10 @@ pub fn catalogue() -> Vec<WeaponDef> {
         // Grenade launcher (B1, wave 5): break-action 40 mm, 1961+.
         launcher("gl40", "40mm break-action launcher", 1961, GL40, 2.7, 0.73),
         // Throwables
-        throwable("frag", "Frag grenade", self::Throwable::Frag, 0.45),
-        throwable("flash", "Flash grenade", self::Throwable::Flash, 0.35),
-        throwable("smoke", "Smoke grenade", self::Throwable::Smoke, 0.55),
+        throwable("frag", "Frag grenade", self::Throwable::Frag, 1950, 0.45),
+        // First public use: Mogadishu, October 1977.
+        throwable("flash", "Flash grenade", self::Throwable::Flash, 1977, 0.35),
+        throwable("smoke", "Smoke grenade", self::Throwable::Smoke, 1950, 0.55),
     ]
 }
 
@@ -366,7 +371,7 @@ pub fn era_loadout(year: u32) -> [&'static str; 5] {
         0..=1959 => ["p22s", "smg9s", "br762", "xbow", "frag"],
         // B1 (ARMS, wave 5): the 40 mm break-action launcher is the 1960s specialist (1961+). Levels without a mission
         // loadout (Proving Ground 1965, the range) carry it in slot 4.
-        1960..=1969 => ["p765", "smg9c", "ar762", "gl40", "flash"],
+        1960..=1969 => ["p765", "smg9c", "ar762", "gl40", "smoke"],
         1970..=1979 => ["r357", "smg9c", "ar556", "sn762", "frag"],
         1980..=1989 => ["p9", "smg9c", "ar556", "sg12d", "flash"],
         1990..=1999 => ["p45", "smg9c", "cb556", "sn338", "smoke"],
@@ -459,6 +464,8 @@ mod tests {
     #[test]
     fn era_loadouts_resolve() {
         assert!(era_loadout(1965).contains(&"gl40"));
+        assert_eq!(d("flash").era_from, 1977);
+        assert!((d("p22s").loudness() - 0.20).abs() < 1e-6 && d("xbow").loudness() < 0.05 && d("p9").loudness() > 0.6);
         for y in [1950, 1965, 1972, 1984, 1995, 2010] {
             for id in era_loadout(y) {
                 let def = by_id(id).unwrap();

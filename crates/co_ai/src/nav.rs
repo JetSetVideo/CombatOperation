@@ -10,7 +10,7 @@
 //! span `[y + step, y + height]` (anything lower than `step` is steppable).
 //! Neighbours: 8-connected, |dy| <= `step`, diagonals only when both orthogonal
 //! moves exist (no corner cutting through a wall).
-use co_core::{Aabb, Vec3};
+use co_core::{Aabb, Terrain, Vec3};
 use std::cmp::Reverse;
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::collections::BinaryHeap;
@@ -77,6 +77,8 @@ pub struct NavGrid {
     /// bit k = walkable. Cleared for rebuilt columns (+1 ring).
     edges: Vec<AtomicU16>,
     solids: Vec<Aabb>,
+    /// Holes and height patches of the base ground (flat by default).
+    terrain: Terrain,
     bw: usize,
     bh: usize,
     bstart: Vec<u32>,
@@ -105,9 +107,14 @@ const DIRS: [(i32, i32); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1)
 impl NavGrid {
     /// Build over the x/z rectangle `[min, max]` from the live solids.
     pub fn build(min: Vec3, max: Vec3, solids: &[Aabb], p: NavParams) -> NavGrid {
+        Self::build_on(min, max, solids, Terrain::default(), p)
+    }
+
+    /// Same, over a base ground with holes and height patches.
+    pub fn build_on(min: Vec3, max: Vec3, solids: &[Aabb], terrain: Terrain, p: NavParams) -> NavGrid {
         let w = (((max.x - min.x) / p.cell).ceil().max(1.0) as usize).min(MAX_COLS);
         let h = (((max.z - min.z) / p.cell).ceil().max(1.0) as usize).min(MAX_COLS);
-        let mut g = NavGrid { p, min_x: min.x, min_z: min.z, w, h, ys: vec![f32::NAN; w * h * LAYERS], sup: vec![u32::MAX; w * h * LAYERS], edges: (0..w * h * LAYERS).map(|_| AtomicU16::new(0)).collect(), ..Default::default() };
+        let mut g = NavGrid { p, terrain, min_x: min.x, min_z: min.z, w, h, ys: vec![f32::NAN; w * h * LAYERS], sup: vec![u32::MAX; w * h * LAYERS], edges: (0..w * h * LAYERS).map(|_| AtomicU16::new(0)).collect(), ..Default::default() };
         g.set_solids(solids);
         for cz in 0..h {
             for cx in 0..w {
@@ -221,7 +228,7 @@ impl NavGrid {
 
     /// `WorldSolids::ground_height` at exactly (x, z).
     pub fn ground_point(&self, x: f32, z: f32, y: f32) -> f32 {
-        let mut g: f32 = 0.0;
+        let mut g: f32 = self.terrain.base(x, z);
         for &i in self.bucket(x, z) {
             let b = &self.solids[i as usize];
             if x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z && b.max.y <= y + self.p.step {
@@ -233,7 +240,7 @@ impl NavGrid {
 
     fn build_column(&mut self, cx: usize, cz: usize) {
         let (x, z) = self.center(cx, cz);
-        let mut cand = [(0.0f32, u32::MAX); 32];
+        let mut cand = [(self.terrain.base(x, z), u32::MAX); 32];
         let mut n = 1;
         for &i in self.bucket(x, z) {
             let b = &self.solids[i as usize];

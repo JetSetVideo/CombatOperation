@@ -93,6 +93,8 @@ pub struct PlayerIntent {
     pub lean: f32,
     pub thermal_toggle: bool,
     pub night_vision_toggle: bool,
+    /// The one goggles button of the pad: off -> night vision -> thermal -> off.
+    pub goggles_cycle: bool,
     pub shoulder_swap_pressed: bool,
     pub kick_pressed: bool,
     pub pause_pressed: bool,
@@ -292,12 +294,22 @@ pub struct Solid {
     pub alive: bool,
     /// Render entity, if any (destruction despawns/swaps it).
     pub entity: Option<Entity>,
+    /// What a foot or a casing meets on it (gate 6.0).
+    pub surface: co_core::Surface,
 }
 
 /// Writer: WORLD lane at level load; DESTRUCTION lane flips `alive`/edits.
 #[derive(Resource, Default, Clone, Debug)]
 pub struct WorldSolids {
     pub solids: Vec<Solid>,
+    /// Holes and height patches of the base ground (gate 6.0; writer WORLD at load).
+    pub terrain: co_core::Terrain,
+    /// Index in `solids` of the inert entry (`alive: false`) that carries each patch's material, so that a ray that ends on
+    /// a patch still returns a valid index.
+    pub patch_solid: Vec<usize>,
+    /// Surface and material of the plane y = 0.
+    pub ground_surface: co_core::Surface,
+    pub ground_material: Option<MaterialId>,
 }
 
 impl WorldSolids {
@@ -314,12 +326,54 @@ impl WorldSolids {
                 }
             }
         }
+        // Height patches hide and stop like solids (the plane y = 0 stays out, as before).
+        for (p, &i) in self.terrain.patches.iter().zip(&self.patch_solid) {
+            if let Some((t, n)) = p.ray(ray, max_t) {
+                let q = ray.at(t);
+                let shown = q.y > 1e-3 || self.terrain.hole_at(q.x, q.z).is_some();
+                if shown && best.is_none_or(|(_, b)| t < b.t_enter) {
+                    best = Some((i, co_core::RayHit { t_enter: t, t_exit: t + 50.0, normal_enter: n, normal_exit: -n }));
+                }
+            }
+        }
         best
     }
 
-    /// Ground height under (x,z) at or below `y_from` (0 = base ground).
+    /// Base ground under a falling ray (plane, patch, water in a hole) and what it is made of. Bullets, grenades.
+    pub fn ground_ray(&self, ray: &co_core::Ray, max_t: f32) -> Option<(MaterialId, co_core::RayHit)> {
+        use co_core::GroundHit as G;
+        self.terrain.raycast(ray, max_t).map(|(g, h)| {
+            let m = match g {
+                G::Patch(i) => self.terrain.patches[i].material,
+                G::Water(_) => MaterialId::Water,
+                G::Plane | G::Pit(_) => MaterialId::Dirt,
+            };
+            (m, h)
+        })
+    }
+
+    /// What lies underfoot at (x, z), at or below `y_from`: the highest live solid there, else water, a patch or the plane.
+    pub fn surface_at(&self, x: f32, z: f32, y_from: f32) -> co_core::Surface {
+        let under = self.solids.iter().filter(|s| {
+            let b = &s.aabb;
+            s.alive && x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z && b.max.y <= y_from + 0.55 && b.max.y > self.terrain.base(x, z) + 1e-3
+        });
+        if let Some(s) = under.max_by(|a, b| a.aabb.max.y.total_cmp(&b.aabb.max.y)) {
+            return s.surface;
+        }
+        let base = self.terrain.base(x, z);
+        if self.terrain.hole_at(x, z).is_some_and(|i| self.terrain.holes[i].water_y.is_some_and(|y| y > base)) {
+            return co_core::Surface::Water;
+        }
+        match self.terrain.patches.iter().find(|p| p.height(x, z).is_some_and(|h| (h - base).abs() < 1e-3)) {
+            Some(p) => co_core::Surface::of(p.material, ""),
+            None => self.ground_surface,
+        }
+    }
+
+    /// Ground height under (x,z) at or below `y_from` (base ground: 0, a patch, or the floor of a hole).
     pub fn ground_height(&self, x: f32, z: f32, y_from: f32) -> f32 {
-        let mut g: f32 = 0.0;
+        let mut g: f32 = self.terrain.base(x, z);
         for s in &self.solids {
             if !s.alive {
                 continue;
@@ -463,10 +517,50 @@ pub struct InteractiveC {
 /// Writer: WORLD at load; DESTRUCTION/MISSIONS flip `on`.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct WorldLights {
-    /// (position, intensity 0..1 normalised, range m, on, powered_by)
-    pub lights: Vec<(Vec3, f32, f32, bool, Option<u32>)>,
+    pub lights: Vec<WorldLight>,
     /// 0..1 sky/sun/moon contribution in the open.
     pub sky: f32,
+    /// Unit direction the DRAWN sun/moon shines (from the sun). The AI shades with the same one (gate 6.0).
+    pub sun_dir: Vec3,
+}
+
+/// Who draws the body shadows of a lamp: a shadow map, an ink shape from `CastShadow`, or nobody. Never two.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[allow(dead_code)] // gate 6.1 (LIGHT) picks `Map` / `Ink`
+pub enum LampShadow {
+    Map,
+    Ink,
+    #[default]
+    None,
+}
+
+/// One lamp. Writers: WORLD at load, RENDER (`lamp_prop_lights`), DESTRUCTION (`on`, `broken`), LIGHT (`draws_shadow`).
+/// Readers: AI (light level, cast shadows), RENDER (eye adaptation).
+#[derive(Clone, Copy, Debug)]
+pub struct WorldLight {
+    pub pos: Vec3,
+    /// 0..1 normalised.
+    pub intensity: f32,
+    pub range: f32,
+    pub on: bool,
+    /// Interactive id on the power graph.
+    pub powered_by: Option<u32>,
+    /// Some = a spot: exactly the cone that is drawn.
+    pub cone: Option<co_ai::Cone>,
+    /// Shot out: never comes back when power returns.
+    pub broken: bool,
+    pub draws_shadow: LampShadow,
+    /// Feeds the eye adaptation (false for the grade's decorative pools, whose exposure is tuned without them).
+    pub eye: bool,
+}
+
+impl WorldLight {
+    pub fn new(pos: Vec3, intensity: f32, range: f32, powered_by: Option<u32>) -> Self {
+        Self { pos, intensity, range, on: true, powered_by, cone: None, broken: false, draws_shadow: LampShadow::None, eye: true }
+    }
+    pub fn src(&self) -> co_ai::LightSrc {
+        co_ai::LightSrc { pos: self.pos, intensity: self.intensity, range: self.range, on: self.on && !self.broken, cone: self.cone }
+    }
 }
 
 /// Mission progress. Writer: MISSIONS lane. Readers: HUD, harness.
@@ -500,6 +594,9 @@ pub struct MissionStatus {
 // ============================================================== wave 5 (CORE contracts)
 // Contracts land before their writers (5b lanes): `allow(dead_code)` until each lane wires its side.
 pub use wave5::*;
+/// Wave 6 contracts (gate 6.0), `state/wave6.rs`.
+pub mod wave6;
+pub use wave6::*;
 
 #[allow(dead_code)]
 mod wave5 {
@@ -761,11 +858,13 @@ pub struct SettingsView {
     pub azerty: bool,
     /// Last device used: true = gamepad (HUD prompts switch glyphs).
     pub pad_active: bool,
+    /// Printed name of HAND on the last device used ("F", "D-PAD RIGHT"), for the context tag.
+    pub hand_label: String,
 }
 
 impl Default for SettingsView {
     fn default() -> Self {
-        Self { fov_deg: 70.0, camera_shake: 1.0, hud_scale: 1.0, comic_panels: true, onomatopoeia: true, ink_outlines: true, fullscreen: false, vsync: false, aim_assist: false, azerty: false, pad_active: false }
+        Self { fov_deg: 70.0, camera_shake: 1.0, hud_scale: 1.0, comic_panels: true, onomatopoeia: true, ink_outlines: true, fullscreen: false, vsync: false, aim_assist: false, azerty: false, pad_active: false, hand_label: "F".into() }
     }
 }
 
@@ -884,6 +983,17 @@ impl Plugin for StatePlugin {
             .add_event::<GlassBreak>()
             .add_event::<KickHit>()
             .add_event::<EntranceTrigger>()
+            // wave 6 (gate 6.0 contracts)
+            .init_resource::<Environment>()
+            .init_resource::<FlashBudget>()
+            .init_resource::<ContextCandidates>()
+            .init_resource::<ContextAction>()
+            .add_event::<ConditionRequest>()
+            .add_event::<Launched>()
+            .add_event::<Sedated>()
+            .add_event::<Disarmed>()
+            .add_event::<SoundCue>()
+            .configure_sets(Update, (ContextSet::Submit, ContextSet::Pick).chain().in_set(CoSet::Script))
             .configure_sets(
                 Update,
                 (

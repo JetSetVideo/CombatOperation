@@ -15,12 +15,15 @@ use co_core::{Aabb, MaterialId, Ray, RayHit, Vec3};
 
 pub mod behaviour;
 pub mod boss;
+/// Wave 6 stubs (lanes DOG, BRAIN).
+pub mod dog;
 pub mod entrance;
 pub mod kick;
 pub mod light;
 pub mod mind;
 pub mod nav;
 pub mod senses;
+pub mod shadow;
 pub mod skill;
 pub mod smoke;
 pub mod table;
@@ -28,7 +31,7 @@ pub mod tactics;
 pub mod view;
 
 pub use behaviour::{Activity, BrainIn};
-pub use light::{light_level_at, LightSrc};
+pub use light::{light_level_at, Cone, LightSrc};
 pub use mind::{Alert, Cause, Mind, MindParams, Stimuli};
 pub use senses::{audible_radius, footstep_loudness, hear, see, see_smoked, Gait, Sight, Stance, TargetView, VisionParams};
 pub use smoke::{SmokeCloud, SmokeField};

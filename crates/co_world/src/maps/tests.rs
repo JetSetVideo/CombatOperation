@@ -750,3 +750,36 @@ fn sets5_belvedere_spots() {
         }
     }
 }
+
+/// Gate 6.0: a "dog" bot is drawn as a man, so no level places one until lane DOG spawns real dogs (6.5).
+#[test]
+fn no_level_places_a_human_dog() {
+    for id in 0..=12u32 {
+        let Some(l) = crate::maps::level(id) else { continue };
+        let roles = l.bots.iter().map(|b| b.role.clone()).chain(crate::missions::entrances_for(&l).into_iter().flat_map(|e| e.roles));
+        assert!(roles.into_iter().all(|r| r != "dog"), "M{id}");
+    }
+}
+
+/// Gate 6.0 (VERIFY3-8): the scripted M10 run stays on the roofs from the cafe to the end terrace (it used to step into
+/// the 1.5 m gap at (-31.75, 4, 36.75) and stall in the street), and nothing stands in its way.
+#[test]
+fn m10_roof_route_has_floor_all_the_way() {
+    let l = level(10).unwrap();
+    let pts = run_route(10);
+    let first = pts.iter().position(|p| p.y >= 3.9 && p.x > -33.5).expect("cafe roof, past its stair hole");
+    let mut y = pts[first].y;
+    for w in pts[first..].windows(2) {
+        let n = ((w[1] - w[0]).length() / 0.1).ceil() as usize;
+        for i in 0..=n {
+            let p = w[0].lerp(w[1], i as f32 / n.max(1) as f32);
+            let over = |s: &&crate::SolidDef, m: f32| (s.center.x - p.x).abs() <= s.size.x * 0.5 + m && (s.center.z - p.z).abs() <= s.size.z * 0.5 + m;
+            let top = |s: &crate::SolidDef| s.center.y + s.size.y * 0.5;
+            let g = l.solids.iter().filter(|s| over(s, 0.0) && top(s) <= y + 0.55).map(top).fold(0.0, f32::max);
+            assert!((g - y).abs() <= 0.55, "floor {y} -> {g} at {p:?}");
+            y = g;
+            let hit = l.solids.iter().find(|s| over(s, 0.2) && top(s) > y + 0.55 && s.center.y - s.size.y * 0.5 < y + 1.7);
+            assert!(hit.is_none(), "{} blocks the route at {p:?}", hit.unwrap().tag);
+        }
+    }
+}

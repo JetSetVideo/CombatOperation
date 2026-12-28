@@ -279,7 +279,7 @@ impl Plugin for HarnessPlugin {
         })
         .add_systems(First, frame_begin)
         .add_systems(Last, frame_end)
-        .add_systems(Update, script_intent.in_set(CoSet::Script))
+        .add_systems(Update, script_intent.in_set(CoSet::Script).before(ContextSet::Submit))
         .add_systems(Update, god_refill.in_set(CoSet::Script))
         .add_systems(Update, god_revive.after(CoSet::Damage).before(CoSet::Destruction))
         .add_systems(Update, (record_and_capture, latency_probe, request_focus).in_set(CoSet::Harness));

@@ -145,12 +145,10 @@ impl BallisticWorld for ClientWorld<'_> {
                 }
             }
         }
-        // Implicit ground plane y = 0 (the fallback level has no ground collider).
-        if ray.dir.y < -1e-6 && ray.origin.y >= 0.0 {
-            let t = -ray.origin.y / ray.dir.y;
-            if t <= max_t && solid.is_none_or(|(_, h)| t < h.t_enter) {
-                let hit = RayHit { t_enter: t, t_exit: t + 50.0, normal_enter: co_core::Vec3::Y, normal_exit: -co_core::Vec3::Y };
-                return Some((SolidRef { index: GROUND_INDEX, material: MaterialId::Dirt, chunk: u32::MAX }, hit));
+        // Base ground: the plane y = 0, height patches, water in a hole (`WorldSolids::ground_ray`).
+        if let Some((material, hit)) = self.solids.ground_ray(ray, max_t) {
+            if solid.is_none_or(|(_, h)| hit.t_enter < h.t_enter) {
+                return Some((SolidRef { index: GROUND_INDEX, material, chunk: u32::MAX }, hit));
             }
         }
         solid

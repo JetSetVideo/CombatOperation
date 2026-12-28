@@ -18,6 +18,7 @@ use crate::cli::Args;
 use crate::state::*;
 use bevy::prelude::*;
 use co_core::{EntityId, GameEvent, MaterialId};
+use co_input::context::{Candidate, Hand, Target};
 use co_world::scoring::{self, ObjectiveResult, RunStats, ScoreCard};
 use co_world::{maps, missions, LevelDef, MissionDef, ObjectiveKind, Season, TimeOfDay, Weather};
 
@@ -29,6 +30,7 @@ impl Plugin for MissionPlugin {
             .init_resource::<PauseMenu>()
             .add_systems(Startup, setup_mission)
             .add_systems(PostStartup, cast_agent)
+            .add_systems(Update, submit_objectives.in_set(ContextSet::Submit))
             .add_systems(
                 Update,
                 (briefing_input, pause_menu, track_mission, show_debrief, sim_clock, trace_run, end_hook, objective_markers, range_exit).chain().after(CoSet::Destruction).before(CoSet::Camera),
@@ -36,8 +38,6 @@ impl Plugin for MissionPlugin {
     }
 }
 
-/// Seconds a player must stay over an item to "search" it without pressing F.
-const SEARCH_S: f32 = 1.5;
 const MIN_INTERACT_R: f32 = 1.5;
 /// Max |player feet y - objective floor y| for Reach (m): one storey is ~3 m, so 1.5 m = same floor.
 const REACH_DY: f32 = 1.5;
@@ -73,7 +73,6 @@ struct ObjRt {
     score: u32,
     done: bool,
     failed: bool,
-    linger: f32,
 }
 
 #[derive(Resource, Default)]
@@ -216,7 +215,7 @@ fn setup_mission(
     };
     rt.objs = defs
         .into_iter()
-        .map(|o| ObjRt { id: o.id, kind: o.kind, pos: o.pos, radius: o.radius, label: o.label, optional: o.optional, score: o.score, done: false, failed: false, linger: 0.0 })
+        .map(|o| ObjRt { id: o.id, kind: o.kind, pos: o.pos, radius: o.radius, label: o.label, optional: o.optional, score: o.score, done: false, failed: false })
         .collect();
     // Eliminate target: first "officer" bot, else the bot spawned nearest to the Eliminate
     // objective's position; actor ids are 100 + spawn index (plugins/bots.rs).
@@ -496,6 +495,37 @@ fn in_zone(z: &co_core::Aabb, p: Vec3) -> bool {
     p.x >= z.min.x && p.x <= z.max.x && p.z >= z.min.z && p.z <= z.max.z && p.y >= z.min.y - 1.0 && p.y <= z.max.y + 2.5
 }
 
+/// Within reach of a hands-on objective (unplaced ones live in the end zone).
+fn near_objective(o: &ObjRt, ppos: Vec3, in_end: bool) -> bool {
+    if o.radius <= 0.0 {
+        in_end
+    } else {
+        horiz_dist(ppos, o.pos) <= o.radius.max(MIN_INTERACT_R) && (ppos.y - o.pos.y).abs() < INTERACT_DY
+    }
+}
+
+/// Hands-on objectives in reach. Any view angle: the authored points lie inside desks and at the captive's feet.
+fn submit_objectives(rt: Res<MissionRt>, level: Res<LevelInfo>, player: Query<&GlobalTransform, With<Player>>, mut out: ResMut<ContextCandidates>) {
+    let Ok(ptf) = player.single() else { return };
+    let ppos = ptf.translation();
+    if rt.phase != Phase::Running {
+        return;
+    }
+    let in_end = !rt.range && in_zone(&level.end_zone, ppos);
+    for o in rt.objs.iter().filter(|o| !o.done && !o.failed) {
+        let word = match o.kind {
+            ObjectiveKind::Retrieve => "TAKE",
+            ObjectiveKind::Sabotage => "SABOTAGE",
+            ObjectiveKind::Rescue => "FREE",
+            _ => continue,
+        };
+        if near_objective(o, ppos, in_end) {
+            let pos = if o.radius <= 0.0 { ppos } else { o.pos };
+            out.0.push(Candidate { hand: Hand::Objective, target: Target::Objective(o.id), pos: pos + Vec3::Y, range: o.radius.max(MIN_INTERACT_R), dist: horiz_dist(ppos, pos), clear: true, any_angle: true, word });
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn track_mission(
     mut rt: ResMut<MissionRt>,
@@ -503,7 +533,7 @@ fn track_mission(
     mut bus: SimBus,
     mut tel: ResMut<Telemetry>,
     time: Res<Time>,
-    intent: Res<PlayerIntent>,
+    ctx: Res<ContextAction>,
     level: Res<LevelInfo>,
     projectiles: Res<ProjectileView>,
     player: Query<(&Actor, &GlobalTransform), With<Player>>,
@@ -649,9 +679,9 @@ fn track_mission(
                 }
             }
             ObjectiveKind::Retrieve | ObjectiveKind::Sabotage | ObjectiveKind::Rescue => {
-                let near = if unplaced { in_end } else { horiz_dist(ppos, o.pos) <= o.radius.max(MIN_INTERACT_R) && (ppos.y - o.pos.y).abs() < INTERACT_DY };
-                o.linger = if near { o.linger + dt } else { 0.0 };
-                if near && (intent.interact_pressed || o.linger >= SEARCH_S) {
+                let near = near_objective(o, ppos, in_end);
+                // One press = one action: only the target on the tag (`submit_objectives`).
+                if near && ctx.hand_on(Target::Objective(o.id)) {
                     o.done = true;
                 }
             }

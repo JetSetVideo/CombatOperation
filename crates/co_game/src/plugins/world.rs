@@ -78,7 +78,7 @@ impl Builder<'_, '_, '_> {
     pub fn block_with(&mut self, center: Vec3, size: Vec3, m: MaterialId, mesh: Handle<Mesh>, mat: Handle<StandardMaterial>, name: &str) -> Entity {
         let e = self.commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat), Transform::from_translation(center), Name::new(name.to_string()))).id();
         let idx = self.solids.solids.len() as u32;
-        self.solids.solids.push(Solid { aabb: Aabb::from_center_half(center, size * 0.5), material: m, chunk: idx, alive: true, entity: Some(e) });
+        self.solids.solids.push(Solid { aabb: Aabb::from_center_half(center, size * 0.5), material: m, chunk: idx, alive: true, entity: Some(e), surface: co_core::Surface::of(m, &name.to_lowercase()) });
         e
     }
 }
@@ -130,6 +130,61 @@ fn interactive_hp(k: InteractiveKind) -> f32 {
     }
 }
 
+/// The rectangle `[x0, z0, x1, z1]` minus the holes, as rectangles that share their full edges (no cracks).
+fn ground_strips(r: [f32; 4], holes: &[co_core::GroundHole]) -> Vec<[f32; 4]> {
+    let cuts = |lo: f32, hi: f32, k: usize| {
+        let mut v = vec![lo, hi];
+        v.extend(holes.iter().flat_map(|h| [h.min[k], h.max[k]]).filter(|c| *c > lo && *c < hi));
+        v.sort_by(f32::total_cmp);
+        v.dedup();
+        v
+    };
+    let (xs, zs) = (cuts(r[0], r[2], 0), cuts(r[1], r[3], 1));
+    let mut out = Vec::new();
+    for z in zs.windows(2) {
+        for x in xs.windows(2) {
+            let (cx, cz) = ((x[0] + x[1]) * 0.5, (z[0] + z[1]) * 0.5);
+            if !holes.iter().any(|h| h.contains(cx, cz)) {
+                out.push([x[0], z[0], x[1], z[1]]);
+            }
+        }
+    }
+    out
+}
+
+/// Two triangles a-b-c, a-c-d.
+fn quad(t: &mut Vec<Vec3>, [a, b, c, d]: [Vec3; 4]) {
+    t.extend([a, b, c, a, c, d]);
+}
+
+/// Vertical sides of a patch from its raised rim down to the plane.
+fn patch_skirt(p: &co_core::HeightPatch, t: &mut Vec<Vec3>) {
+    let mut side = |a: Vec3, b: Vec3| {
+        if a.y > 0.01 || b.y > 0.01 {
+            quad(t, [a, b, b.with_y(0.0), a.with_y(0.0)]);
+        }
+    };
+    for i in 0..p.nx - 1 {
+        side(p.point(i + 1, 0), p.point(i, 0));
+        side(p.point(i, p.nz - 1), p.point(i + 1, p.nz - 1));
+    }
+    for i in 0..p.nz - 1 {
+        side(p.point(0, i), p.point(0, i + 1));
+        side(p.point(p.nx - 1, i + 1), p.point(p.nx - 1, i));
+    }
+}
+
+/// Flat-shaded mesh from a triangle list.
+fn flat_mesh(tris: &[Vec3]) -> Mesh {
+    use bevy::render::mesh::{Indices, PrimitiveTopology};
+    let normals: Vec<[f32; 3]> = tris.chunks_exact(3).flat_map(|t| [(t[1] - t[0]).cross(t[2] - t[0]).normalize_or(Vec3::Y).to_array(); 3]).collect();
+    Mesh::new(PrimitiveTopology::TriangleList, bevy::render::render_asset::RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, tris.iter().map(|p| p.to_array()).collect::<Vec<_>>())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, tris.iter().map(|p| [p.x, p.z]).collect::<Vec<_>>())
+        .with_inserted_indices(Indices::U32((0..tris.len() as u32).collect()))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_level(
     mut commands: Commands,
@@ -141,6 +196,7 @@ fn build_level(
     mut lights: ResMut<WorldLights>,
     mut palette: ResMut<Palette>,
     mut telemetry: ResMut<Telemetry>,
+    mut env: ResMut<Environment>,
     args: Res<Args>,
 ) {
     let t0 = std::time::Instant::now();
@@ -159,15 +215,41 @@ fn build_level(
     };
     *palette = Palette { paper: lin(def.paper), ink: lin(def.ink), accents: [lin(def.accents[0]), lin(def.accents[1]), lin(def.accents[2])] };
 
+    *env = Environment::of_level(&def, canon.map_or(co_world::Weather::Clear, |c| c.7), night);
+    (solids.terrain, solids.ground_surface, solids.ground_material) = (def.terrain(), env.surface, Some(def.ground));
+
     // --- ground (rendered plane; the collider floor is y = 0 implicitly)
     let size = def.bounds.max - def.bounds.min;
     let gc = def.bounds.center();
-    commands.spawn((
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(size.x + 80.0, size.z + 80.0))),
-        MeshMaterial3d(mats.add(StandardMaterial { base_color: lin(def.ground_color), perceptual_roughness: 1.0, ..default() })),
-        Transform::from_xyz(gc.x, 0.0, gc.z),
-        Name::new("Ground"),
-    ));
+    let ground_mat = mats.add(StandardMaterial { base_color: lin(def.ground_color), perceptual_roughness: 1.0, ..default() });
+    let outer = [gc.x - size.x * 0.5 - 40.0, gc.z - size.z * 0.5 - 40.0, gc.x + size.x * 0.5 + 40.0, gc.z + size.z * 0.5 + 40.0];
+    if def.ground_holes.is_empty() {
+        commands.spawn((Mesh3d(meshes.add(Plane3d::default().mesh().size(size.x + 80.0, size.z + 80.0))), MeshMaterial3d(ground_mat.clone()), Transform::from_xyz(gc.x, 0.0, gc.z), Name::new("Ground")));
+    } else {
+        // Same plane with the holes cut out, plus the walls of the holes.
+        let mut tris = Vec::new();
+        for [x0, z0, x1, z1] in ground_strips(outer, &def.ground_holes) {
+            quad(&mut tris, [Vec3::new(x0, 0.0, z0), Vec3::new(x0, 0.0, z1), Vec3::new(x1, 0.0, z1), Vec3::new(x1, 0.0, z0)]);
+        }
+        commands.spawn((Mesh3d(meshes.add(flat_mesh(&tris))), MeshMaterial3d(ground_mat.clone()), Transform::default(), Name::new("Ground")));
+        let mut walls = Vec::new();
+        for h in &def.ground_holes {
+            let (y, [x0, z0], [x1, z1]) = (co_core::terrain::HOLE_FLOOR_Y, h.min, h.max);
+            let c = [Vec3::new(x0, 0.0, z0), Vec3::new(x1, 0.0, z0), Vec3::new(x1, 0.0, z1), Vec3::new(x0, 0.0, z1)];
+            for i in 0..4 {
+                let (a, b) = (c[i], c[(i + 1) % 4]);
+                quad(&mut walls, [a, b, b.with_y(y), a.with_y(y)]);
+            }
+        }
+        let wall_mat = mats.add(StandardMaterial { base_color: lin(def.ground_color.map(|v| v * 0.6)), perceptual_roughness: 1.0, double_sided: true, cull_mode: None, ..default() });
+        commands.spawn((Mesh3d(meshes.add(flat_mesh(&walls))), MeshMaterial3d(wall_mat), Transform::default(), Name::new("GroundHoleWalls")));
+    }
+    for p in &def.height_patches {
+        let mut tris: Vec<Vec3> = p.triangles().into_iter().flatten().collect();
+        patch_skirt(p, &mut tris);
+        let mat = p.color.map_or_else(|| ground_mat.clone(), |c| mats.add(pbr(p.material, lin(c))));
+        commands.spawn((Mesh3d(meshes.add(flat_mesh(&tris))), MeshMaterial3d(mat), Transform::default(), Name::new(format!("GroundPatch {:?}", p.material))));
+    }
 
     // --- solids (cached meshes per size, materials per (material, colour))
     let mut mesh_cache: HashMap<[i32; 3], Handle<Mesh>> = HashMap::new();
@@ -190,6 +272,16 @@ fn build_level(
                 .clone();
             b.block_with(s.center, s.size, s.material, mesh, mat, &format!("{:?} {}", s.material, s.tag));
         }
+    }
+
+    // One inert entry per height patch: rays that end on it return this index (material lookup).
+    solids.patch_solid.clear();
+    for p in &def.height_patches {
+        let (lo, hi) = (p.h.iter().copied().fold(f32::INFINITY, f32::min), p.h.iter().copied().fold(f32::NEG_INFINITY, f32::max));
+        let aabb = Aabb::new(Vec3::new(p.min[0], lo, p.min[1]), Vec3::new(p.max()[0], hi, p.max()[1]));
+        let i = solids.solids.len();
+        solids.patch_solid.push(i);
+        solids.solids.push(Solid { aabb, material: p.material, chunk: u32::MAX, alive: false, entity: None, surface: co_core::Surface::of(p.material, "") });
     }
 
     // --- props: decorative set dressing (no collider). One unit mesh per shape, scaled per prop.
@@ -287,13 +379,19 @@ fn build_level(
     lights.lights.clear();
     for l in &def.lights {
         let col = lin(l.color);
+        let mut wl = WorldLight::new(l.pos, (l.intensity / 150_000.0).min(1.0), l.range, l.powered_by);
         let tag = format!("{}#{}", if l.volumetric { "LampVol" } else { "Lamp" }, l.powered_by.unwrap_or(0));
         match l.spot_dir {
             Some(dir) => {
                 let shadows = l.shadows && !daylight && spot_shadows < max_spot;
                 spot_shadows += shadows as u32;
+                let (inner, outer) = l.cone_rad();
+                wl.cone = Some(co_ai::Cone { dir: dir.normalize_or(Vec3::NEG_Y), inner, outer });
+                if shadows {
+                    wl.draws_shadow = LampShadow::Map;
+                }
                 commands.spawn((
-                    SpotLight { intensity: l.intensity, range: l.range, color: col, shadows_enabled: shadows, outer_angle: 0.5, inner_angle: 0.3, ..default() },
+                    SpotLight { intensity: l.intensity, range: l.range, color: col, shadows_enabled: shadows, outer_angle: outer, inner_angle: inner, ..default() },
                     Transform::from_translation(l.pos).looking_to(dir, if dir.y.abs() > 0.99 { Vec3::Z } else { Vec3::Y }),
                     Name::new(tag),
                 ));
@@ -304,7 +402,7 @@ fn build_level(
                 commands.spawn((PointLight { intensity: l.intensity, range: l.range, color: col, shadows_enabled: shadows, ..default() }, Transform::from_translation(l.pos), Name::new(tag)));
             }
         }
-        lights.lights.push((l.pos, (l.intensity / 150_000.0).min(1.0), l.range, true, l.powered_by));
+        lights.lights.push(wl);
     }
 
     // --- sun / moon, ambient, sky colour
@@ -318,6 +416,7 @@ fn build_level(
     let fog_col = if args.night && !canon_night { Color::srgb(0.05, 0.06, 0.11) } else { lin(def.fog_color) };
     commands.insert_resource(ClearColor(fog_col));
     let sun_dir = def.sun_dir.normalize_or(Vec3::NEG_Y);
+    lights.sun_dir = sun_dir;
     commands.spawn((
         DirectionalLight { illuminance: sun_lux, color: sun_col, shadows_enabled: true, ..default() },
         Transform::from_translation(-sun_dir * 60.0).looking_to(sun_dir, Vec3::Y),
@@ -363,6 +462,60 @@ fn apply_fog(level: Option<Res<CurrentLevel>>, args: Res<Args>, info: Res<LevelI
     }
 }
 
-fn tick_level(mut level: ResMut<LevelInfo>, time: Res<Time>) {
+fn tick_level(mut level: ResMut<LevelInfo>, mut env: ResMut<Environment>, time: Res<Time>) {
     level.elapsed += time.delta_secs();
+    env.now = time.elapsed_secs();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strips_cover_the_ground_except_the_holes() {
+        let h = |a: [f32; 2], b: [f32; 2]| co_core::GroundHole { min: a, max: b, water_y: None };
+        let holes = [h([-5.0, 2.0], [5.0, 20.0]), h([-20.0, -20.0], [-3.0, -8.0])];
+        let s = ground_strips([-10.0, -10.0, 10.0, 10.0], &holes);
+        let area: f32 = s.iter().map(|r| (r[2] - r[0]) * (r[3] - r[1])).sum();
+        assert!((area - (400.0 - 80.0 - 14.0)).abs() < 1e-3, "{area}");
+        for i in 0..400 {
+            let (x, z) = (-9.95 + (i % 20) as f32, -9.95 + (i / 20) as f32);
+            let n = s.iter().filter(|r| x > r[0] && x < r[2] && z > r[1] && z < r[3]).count();
+            assert_eq!(n, usize::from(!holes.iter().any(|h| h.contains(x, z))), "{x} {z}");
+        }
+    }
+
+    /// A raised patch: feet, bullets and sight stop at the same height, and a ray returns an index that carries the material.
+    #[test]
+    fn a_raised_patch_is_one_surface_for_feet_bullets_and_sight() {
+        let ramp = co_core::HeightPatch::ramp([-2.0, -12.0], [2.0, 0.0], [2.4, 2.4, 0.0, 0.0], MaterialId::Wood);
+        let mut w = WorldSolids { terrain: co_core::Terrain { holes: vec![], patches: vec![ramp] }, ..Default::default() };
+        w.solids.push(Solid { aabb: Aabb::from_center_half(Vec3::ZERO, Vec3::ONE), material: MaterialId::Wood, chunk: u32::MAX, alive: false, entity: None, surface: co_core::Surface::Wood });
+        w.patch_solid.push(0);
+        for i in 0..200 {
+            let (x, z) = (-1.9 + 3.8 * (i % 20) as f32 / 19.0, -11.9 + 11.8 * (i / 20) as f32 / 9.0);
+            let down = co_core::Ray::new(Vec3::new(x, 6.0, z), Vec3::NEG_Y);
+            let feet = w.ground_height(x, z, 6.0);
+            let (m, bullet) = w.ground_ray(&down, 20.0).unwrap();
+            let (idx, sight) = w.raycast(&down, 20.0).unwrap();
+            assert!((6.0 - bullet.t_enter - feet).abs() < 1e-3 && (sight.t_enter - bullet.t_enter).abs() < 1e-4, "{x} {z}");
+            assert_eq!((m, w.solids[idx].material, w.surface_at(x, z, 6.0)), (MaterialId::Wood, MaterialId::Wood, co_core::Surface::Wood));
+        }
+        assert!(w.raycast(&co_core::Ray::new(Vec3::new(8.0, 3.0, 0.0), Vec3::NEG_Y), 20.0).is_none(), "the plane stays out");
+    }
+
+    /// M11 shows water and a bullet there reports Water; feet, navigation and bullets agree on the bed.
+    #[test]
+    fn m11_water_is_one_truth() {
+        let def = co_world::maps::level(11).unwrap();
+        let w = WorldSolids { terrain: def.terrain(), ..Default::default() };
+        let down = |x: f32, z: f32| w.ground_ray(&co_core::Ray::new(Vec3::new(x, 3.0, z), Vec3::NEG_Y), 20.0).unwrap();
+        for (x, z) in [(0.0, 67.5), (-30.0, -67.0), (30.0, -67.0)] {
+            let (m, h) = down(x, z);
+            let y = 3.0 - h.t_enter;
+            assert!(m == MaterialId::Water && y < -0.1 && w.ground_height(x, z, 0.0) < y - 0.3, "{x} {z}: {m:?} at {y}");
+            assert_eq!(w.surface_at(x, z, 0.0), co_core::Surface::Water);
+        }
+        assert_eq!((down(0.0, 58.0).0, w.ground_height(0.0, -66.0, 0.0)), (MaterialId::Dirt, 0.0));
+    }
 }

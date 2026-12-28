@@ -63,10 +63,28 @@ pub fn build() -> Kit {
     k
 }
 
+/// Water levels = tops of the `k.water` sheets. The wide backdrop props lie 1 cm lower, so the real water look stays on top.
+const SEA_Y: f32 = -0.2;
+const PEN_Y: f32 = -0.3;
+
+/// Hole `min..max` filled with water at `y`, with a bed that falls from `bed[0]` to `bed[1]` over `run` metres from the
+/// shore and stays there. `south` = the open water lies towards +z, else towards -z.
+fn water_hole(k: &mut Kit, min: [f32; 2], max: [f32; 2], y: f32, bed: [f32; 2], run: f32, south: bool) {
+    k.l.ground_holes.push(co_core::GroundHole { min, max, water_y: Some(y) });
+    let n = ((max[1] - min[1]) / run).ceil() as usize + 1;
+    let rows: Vec<f32> = (0..n).map(|i| if i == 0 { bed[0] } else { bed[1] }).collect();
+    let z0 = if south { min[1] } else { max[1] - run * (n - 1) as f32 };
+    let h = (0..n).flat_map(|i| [rows[if south { i } else { n - 1 - i }]; 2]).collect();
+    k.l.height_patches.push(co_core::HeightPatch { min: [min[0], z0], cell: [max[0] - min[0], run], nx: 2, nz: n, h, material: Sand, color: Some(srgb(0.16, 0.17, 0.17)) });
+}
+
 fn beach(k: &mut Kit) {
     // sea to the south, whaling slip ramp into it
-    k.water(-55.0, 64.0, 55.0, 70.0, -0.2);
-    k.prop(Box, v(0.0, -0.15, 67.0), v(110.0, 0.1, 6.0), R0, srgb(0.10, 0.14, 0.18), Water, "sea");
+    k.water(-55.0, 64.0, 55.0, 70.0, SEA_Y);
+    // Gate 6.0: a real hole in the ground (the plane at y = 0 used to hide the sea). The bed slopes down over 6 m, so
+    // whoever wades in walks out again; the drawn sheet, the hole's water and the wading volume share one level.
+    water_hole(k, [-95.0, 64.0], [95.0, 110.0], SEA_Y, [0.0, -1.0], 6.0, true);
+    k.prop(Box, v(0.0, SEA_Y - 0.06, 87.0), v(190.0, 0.1, 46.0), R0, srgb(0.10, 0.14, 0.18), Water, "sea");
     k.prop(Box, v(-22.0, 0.05, 62.0), v(6.0, 0.3, 10.0), v(0.0, -0.06, 0.0), CONC_D, Concrete, "whaling slip");
     for i in 0..6 {
         k.prop(Box, v(-24.6 + i as f32 * 1.04, 0.22, 62.0), v(0.12, 0.08, 9.6), v(0.0, -0.06, 0.0), RUST, Steel, "slip rail");
@@ -285,10 +303,12 @@ fn tower(k: &mut Kit) {
 
 fn sub_pen(k: &mut Kit) {
     // SUBMARINE PEN behind the north gate: water both sides of a dock, end zone at the dock head
-    k.water(-55.0, -70.0, -6.0, -63.0, -0.3);
-    k.water(6.0, -70.0, 55.0, -63.0, -0.3);
-    k.prop(Box, v(-30.0, -0.25, -66.5), v(48.0, 0.1, 7.0), R0, srgb(0.08, 0.11, 0.15), Water, "pen water");
-    k.prop(Box, v(30.0, -0.25, -66.5), v(48.0, 0.1, 7.0), R0, srgb(0.08, 0.11, 0.15), Water, "pen water");
+    k.water(-55.0, -70.0, -6.0, -63.0, PEN_Y);
+    k.water(6.0, -70.0, 55.0, -63.0, PEN_Y);
+    for (x0, x1) in [(-95.0f32, -6.0f32), (6.0, 95.0)] {
+        water_hole(k, [x0, -110.0], [x1, -63.0], PEN_Y, [0.0, -1.1], 7.0, false);
+        k.prop(Box, v((x0 + x1) * 0.5, PEN_Y - 0.06, -86.5), v(x1 - x0, 0.1, 47.0), R0, srgb(0.08, 0.11, 0.15), Water, "pen water");
+    }
     // the submarine (decoration)
     let sub = [0.14, 0.15, 0.17];
     k.prop(Capsule, v(-20.0, 0.2, -66.5), v(3.4, 22.0, 3.4), v(FRAC_PI_2, FRAC_PI_2, 0.0), sub, Steel, "submarine hull landmark");

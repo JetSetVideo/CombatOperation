@@ -30,6 +30,15 @@ pub mod progress; // CORE -> FRONT
 pub mod props; // PROPS
 pub mod range; // SETS5
 pub mod robot; // CHAR5
+// wave 6 (gate 6.0): registered up front so no lane edits this file.
+pub mod bomb; // PROPS
+pub mod context; // ARMS
+pub mod dogs; // DOG
+pub mod hats; // GEAR
+pub mod knife; // ARMS
+pub mod letter_pass; // FX
+pub mod skin; // BODY
+pub mod status; // ARMS
 
 pub struct GamePlugins;
 
@@ -61,6 +70,15 @@ impl PluginGroup for GamePlugins {
             .add(entrances::EntrancesPlugin)
             .add(robot::RobotPlugin)
             .add(range::RangePlugin)
+            // wave 6
+            .add(status::StatusPlugin)
+            .add(context::ContextPlugin)
+            .add(knife::KnifePlugin)
+            .add(bomb::BombPlugin)
+            .add(dogs::DogsPlugin)
+            .add(hats::HatsPlugin)
+            .add(skin::SkinPlugin)
+            .add(letter_pass::LetterPassPlugin)
     }
 }
 

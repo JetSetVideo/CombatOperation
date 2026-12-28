@@ -90,6 +90,22 @@ pub struct LightDef {
     pub powered_by: Option<u32>,
     /// Volumetric shafts through fog.
     pub volumetric: bool,
+    /// Spot only: half-angle of the lit cone, degrees (drawn light, guards' light level and lamp cones read this one).
+    #[serde(default = "default_cone_deg")]
+    pub cone_deg: f32,
+}
+
+impl LightDef {
+    /// (inner, outer) half-angles in radians: full light inside 60 % of the cone.
+    pub fn cone_rad(&self) -> (f32, f32) {
+        let outer = self.cone_deg.clamp(5.0, 85.0).to_radians();
+        (outer * 0.6, outer)
+    }
+}
+
+/// 0.5 rad, the fixed angle every spot had up to wave 5.
+pub fn default_cone_deg() -> f32 {
+    0.5f32.to_degrees()
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -100,6 +116,9 @@ pub struct BotSpawnDef {
     /// "guard", "sniper", "officer", "civilian", "dog"...
     pub role: String,
     pub weapon_slot: u8,
+    /// Gate 6.0: how well he does his job (`Regular` = wave 5 values).
+    #[serde(default)]
+    pub rank: co_core::Rank,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -200,6 +219,12 @@ pub struct LevelDef {
     pub ink: [f32; 3],
     pub accents: [[f32; 3]; 3],
     // ------------------------------------------------------------ wave 5 (CORE contracts, all serde-default)
+    /// Gate 6.0: rectangles without base ground (water, pits) and small height grids (ramps, banks). Read by the drawn
+    /// ground, feet, navigation, sight and bullets (`co_core::terrain`).
+    #[serde(default)]
+    pub ground_holes: Vec<co_core::GroundHole>,
+    #[serde(default)]
+    pub height_patches: Vec<co_core::HeightPatch>,
     /// Ambient air temperature in deg C: the target of Newton barrel cooling (B4) and the cue for breath/heat-haze
     /// effects. Writer: SETS5 (per-level build; `Kit::new` seeds it from `maps::climate`). Readers: ARMS (heat.rs),
     /// FX6 (breath in the cold, haze in the heat).
@@ -362,3 +387,10 @@ pub const CANON: [(u32, u32, &str, &str, &str, Season, TimeOfDay, Weather, &str)
     (10, 2010, "medina rooftops", "Tangier", "Morocco", Season::Spring, TimeOfDay::Day, Weather::Clear, "The Bourne Ultimatum; Inception"),
     (11, 2014, "villain lair", "Port-aux-Francais", "Kerguelen Islands", Season::Winter, TimeOfDay::Night, Weather::Rain, "The Spy Who Loved Me; Skyfall; Kingsman: The Secret Service"),
 ];
+
+impl LevelDef {
+    /// The base ground as everybody reads it.
+    pub fn terrain(&self) -> co_core::Terrain {
+        co_core::Terrain { holes: self.ground_holes.clone(), patches: self.height_patches.clone() }
+    }
+}

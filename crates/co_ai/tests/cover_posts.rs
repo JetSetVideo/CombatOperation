@@ -25,7 +25,7 @@ pub fn level_posts(id: u32) -> Option<(f32, f32, f32, f32, usize, usize, Vec<Str
     let l = co_world::maps::level(id)?;
     let solids: Vec<Aabb> = l.solids.iter().map(|s| Aabb::new(s.center - s.size * 0.5, s.center + s.size * 0.5)).collect();
     let occ = SolidList(l.solids.iter().map(|s| (Aabb::new(s.center - s.size * 0.5, s.center + s.size * 0.5), s.material)).collect());
-    let g = NavGrid::build(l.bounds.min, l.bounds.max, &solids, NavParams::default());
+    let g = NavGrid::build_on(l.bounds.min, l.bounds.max, &solids, l.terrain(), NavParams::default());
     // Same rule as bots.rs: posts keep off the mission run route (the agent walks there).
     let rt = route(id);
     let stand = |p: Vec3| grid_stand(&g, p).filter(|q| tactics::route_dist(*q, &rt) >= tactics::ROUTE_CLEAR);

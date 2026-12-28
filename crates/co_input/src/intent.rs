@@ -26,6 +26,8 @@ pub struct Intent {
     pub lean: f32,
     pub thermal_toggle: bool,
     pub night_vision_toggle: bool,
+    /// The one goggles button of the pad: off -> night vision -> thermal -> off.
+    pub goggles_cycle: bool,
     pub shoulder_swap_pressed: bool,
     pub kick_pressed: bool,
     pub pause_pressed: bool,
@@ -89,7 +91,8 @@ impl IntentBuilder {
         it.reload_pressed = p(Action::Reload);
         it.interact_pressed = p(Action::Interact);
         it.prone_toggle = p(Action::Prone);
-        it.thermal_toggle = p(Action::Thermal);
+        it.goggles_cycle = p(Action::Thermal) && f.pressed_pad[Action::Thermal.index()];
+        it.thermal_toggle = p(Action::Thermal) && !it.goggles_cycle;
         it.night_vision_toggle = p(Action::NightVision);
         it.shoulder_swap_pressed = p(Action::ShoulderSwap);
         it.kick_pressed = p(Action::Kick);

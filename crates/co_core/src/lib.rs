@@ -12,9 +12,14 @@ pub mod caliber;
 pub mod events;
 pub mod geom;
 pub mod material;
+/// Gate 6.0 (additive): sound vocabulary, base ground, wind.
+pub mod onoma;
 pub mod rng;
 /// Wave 5 (CORE, additive): robot boss part ids.
+pub mod rank;
 pub mod robot;
+pub mod terrain;
+pub mod wind;
 
 pub use body::{BodyPart, BodyRegion, Side};
 pub use caliber::{Caliber, CaliberProps};
@@ -22,8 +27,12 @@ pub use events::{EntityId, GameEvent, Tick};
 pub use geom::{Aabb, Capsule, Ray, RayHit, Sphere};
 pub use glam::{Mat3, Quat, Vec2, Vec3};
 pub use material::{MaterialId, MaterialProps};
+pub use onoma::{CueId, Surface};
 pub use rng::Rng;
+pub use rank::Rank;
 pub use robot::RobotPart;
+pub use terrain::{GroundHit, GroundHole, HeightPatch, Terrain};
+pub use wind::{gust_at, gust_eta_s, wind_at, WindParams};
 
 /// Fixed simulation tick (server authoritative, multiplayer-ready).
 pub const SIM_HZ: u32 = 60;

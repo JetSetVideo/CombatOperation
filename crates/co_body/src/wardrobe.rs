@@ -109,7 +109,9 @@ pub fn look_name(look: u16) -> &'static str {
         71..=79 => "1985 Frente Sombra: tiger-stripe fatigues",
         81..=89 => "1988 Kessel's crew: charcoal assault kit, grey suit",
         91..=99 => "1997 Jade Lantern: black suits, sunglasses, floral shirts",
+        110 => "2014 Idris Valcourt: petrol storm parka, grey cargo trousers, knit cap",
         101..=109 => "2010 HOLLIS contractors: coyote softshell, plate carrier; medina djellabas",
+        111..=119 => "2014 Voss security: slate storm shell, plate carrier, orange tabs; white-overall technicians",
         _ => "era fallback",
     }
 }
@@ -252,6 +254,20 @@ pub fn agent_outfit(mission: u32, year: u32, sex: Sex, seed: u32) -> OutfitHint 
             o.boots_rgb = [0.74, 0.74, 0.71];
             o.hair = hair_for(sex, HairStyle::Short, HairStyle::Ponytail);
             o.hair_rgb = HAIR_DARK;
+        }
+        11 => {
+            // Kerguelen, July = winter rain: Hugo's grandson wears the 2014 heir of the 1954 smock.
+            o.jacket = Jacket::Parka;
+            o.jacket_rgb = [0.16, 0.42, 0.40];
+            o.trousers_rgb = [0.36, 0.37, 0.38];
+            o.lower = Lower::Cargo;
+            o.pockets = true;
+            o.hood = true;
+            o.gloves = true;
+            o.headgear = Headgear::Beanie;
+            o.headgear_rgb = [0.20, 0.21, 0.23];
+            o.accent_rgb = [0.80, 0.42, 0.10];
+            o.hair = hair_for(sex, HairStyle::Short, HairStyle::Ponytail);
         }
         _ => return Archetype::Agent.outfit(sex, year, seed),
     }
@@ -671,6 +687,44 @@ pub fn bot_outfit(mission: u32, year: u32, a: Archetype, sex: Sex, seed: u32) ->
                 _ => {}
             }
         }
+        11 => {
+            // Voss's private security, 2014: one corporate uniform, slate shell + plate carrier, orange collar tabs.
+            o.jacket = Jacket::FieldJacket;
+            o.jacket_rgb = [0.33, 0.37, 0.43];
+            o.trousers_rgb = [0.20, 0.21, 0.24];
+            o.lower = Lower::Cargo;
+            o.pockets = true;
+            o.vest = true;
+            o.gloves = true;
+            o.headgear = Headgear::BallCap;
+            o.headgear_rgb = [0.16, 0.17, 0.20];
+            o.accent_rgb = [0.85, 0.42, 0.08];
+            o.moustache = false;
+            match a {
+                A::Officer => {
+                    o.jacket = Jacket::Parka;
+                    o.jacket_rgb = [0.13, 0.14, 0.17];
+                    o.vest = false;
+                }
+                A::Heavy => o.headgear = Headgear::Helmet,
+                A::Sniper => {
+                    o.jacket = Jacket::Parka;
+                    o.vest = false;
+                    o.headgear = Headgear::Hood;
+                    o.headgear_rgb = o.jacket_rgb;
+                }
+                A::Civilian => {
+                    o.jacket = Jacket::Overalls;
+                    o.jacket_rgb = [0.86, 0.87, 0.86];
+                    o.trousers_rgb = o.jacket_rgb;
+                    o.lower = Lower::Trousers;
+                    o.vest = false;
+                    o.headgear = Headgear::HardHat;
+                    o.headgear_rgb = [0.85, 0.42, 0.08];
+                }
+                _ => {}
+            }
+        }
         0 => {
             // Training range OPFOR (1965): grey tunic, green helmet (J9: plausible for 1965).
             o.jacket = Jacket::FieldJacket;
@@ -730,8 +784,8 @@ mod tests {
 
     #[test]
     fn every_mission_agent_has_its_own_costume() {
-        let years = [1965, 1954, 1959, 1963, 1968, 1972, 1977, 1985, 1988, 1997, 2010];
-        let outfits: Vec<OutfitHint> = (0..=10u32).map(|m| agent_outfit(m, years[m as usize], sex_of(m), 1)).collect();
+        let years = [1965, 1954, 1959, 1963, 1968, 1972, 1977, 1985, 1988, 1997, 2010, 2014];
+        let outfits: Vec<OutfitHint> = (0..=11u32).map(|m| agent_outfit(m, years[m as usize], sex_of(m), 1)).collect();
         for (i, a) in outfits.iter().enumerate() {
             assert_eq!(a.look, (i * 10) as u16);
             assert_ne!(look_name(a.look), "era fallback");
@@ -785,7 +839,7 @@ mod tests {
         assert!(g(2).bow_tie);
         assert!(g(10).vest && g(10).headgear == Headgear::BallCap);
         // Guards of consecutive missions never share a uniform.
-        for m in 0..10u32 {
+        for m in 0..11u32 {
             let (a, b) = (g(m), g(m + 1));
             assert!(a.jacket != b.jacket || a.camo != b.camo || dist(a.jacket_rgb, b.jacket_rgb) > 0.15, "M{m} vs M{}", m + 1);
         }
@@ -794,7 +848,7 @@ mod tests {
     #[test]
     fn every_role_in_every_mission_is_covered_and_deterministic() {
         let roles = [Archetype::Guard, Archetype::Heavy, Archetype::Officer, Archetype::Sniper, Archetype::Civilian];
-        for m in 0..=10u32 {
+        for m in 0..=11u32 {
             for a in roles {
                 for sex in [Sex::Male, Sex::Female] {
                     for seed in 0..6 {

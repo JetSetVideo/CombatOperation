@@ -16,6 +16,7 @@
 use crate::state::*;
 use bevy::prelude::*;
 use co_core::EntityId;
+use co_input::context::Target;
 use co_motion::{Gait as MGait, MotionParams, Stance as MStance};
 
 pub struct PlayerPlugin;
@@ -79,6 +80,7 @@ impl TestTimer {
 fn drive_actions(
     time: Res<Time>,
     intent: Res<PlayerIntent>,
+    ctx: Res<ContextAction>,
     mut q: Query<(&Transform, &Kinematics, &AimState, &LoadoutView, &Health, &mut Controller), With<Player>>,
     items: Query<(&InteractiveC, &GlobalTransform)>,
     mut tele: ResMut<Telemetry>,
@@ -149,17 +151,22 @@ fn drive_actions(
     let d = &mut ctl.driver;
     // ---- kick: PlayerIntent.kick_pressed / QA hook -----------------------------------------------------------
     let test_kick = timers.0.due("CO_MOTION6_TEST_KICK", *clock);
-    if (intent.kick_pressed || test_kick) && k.grounded && k.stance != Stance::Prone && d.start_kick() {
+    if (ctx.kick() || test_kick) && k.grounded && k.stance != Stance::Prone && d.start_kick() {
         ctl.kick_yaw = aim.yaw;
         tele.add("motion6.kicks_started", 1.0);
     }
     // ---- pickup: interact next to a document / item, or the QA hook ------------------------------
     let root = tf.translation;
     let mut pick: Option<Vec3> = None;
-    if intent.interact_pressed {
+    // The document on the tag, or the one that lies at the objective on the tag (same single action).
+    let doc = |id: u32, p: Vec3| match ctx.tag {
+        Some(t) if ctx.hand_pressed => t.target == Target::Interactive(id) || matches!(t.target, Target::Objective(_)) && (t.pos - p).with_y(0.0).length() < 0.6,
+        _ => false,
+    };
+    if ctx.hand_pressed {
         let mut best = 1.6f32;
         for (it, gt) in &items {
-            if it.kind != co_world::InteractiveKind::Document || !it.on {
+            if it.kind != co_world::InteractiveKind::Document || !it.on || !doc(it.id, gt.translation()) {
                 continue;
             }
             let p = gt.translation();
@@ -519,6 +526,17 @@ fn move_player(
     let mut push = 0.0;
     for _ in 0..n_sub {
         p += k.velocity * (dt / n_sub as f32);
+        // The rim of a hole is a wall from below, like any step over 0.55 m.
+        let (last, too_high) = (p - k.velocity * (dt / n_sub as f32), |x: f32, z: f32, y: f32| solids.terrain.base(x, z) > y + 0.55);
+        if !solids.terrain.is_flat() && too_high(p.x, p.z, p.y) {
+            if !too_high(p.x, last.z, p.y) {
+                p.z = last.z;
+            } else if !too_high(last.x, p.z, p.y) {
+                p.x = last.x;
+            } else {
+                (p.x, p.z) = (last.x, last.z);
+            }
+        }
         let before = p;
         p = collide(&solids, p, RADIUS, height);
         push += Vec2::new(p.x - before.x, p.z - before.z).length();

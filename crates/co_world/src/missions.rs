@@ -18,7 +18,7 @@ pub const CATALOGUE: [(&str, u32); 22] = [
     ("p22s", 1950), ("p765", 1950), ("p9", 1950), ("p45", 1950), ("r357", 1955), ("r357s", 1960),
     ("smg9s", 1950), ("smg45", 1950), ("smg9c", 1965), ("br762", 1950), ("ar762", 1955), ("ar556", 1965),
     ("cb556", 1995), ("sg12p", 1950), ("sg12d", 1950), ("sn762", 1955), ("sn338", 1990), ("am50", 1985),
-    ("xbow", 1950), ("frag", 1950), ("flash", 1950), ("smoke", 1950),
+    ("xbow", 1950), ("frag", 1950), ("flash", 1977), ("smoke", 1950),
 ];
 /// Slots 1..=5 in this order (COMBAT's client takes the loadout if all 5 resolve).
 pub const LOADOUT_SLOTS: usize = 5;
@@ -524,8 +524,8 @@ pub fn entrances(mission_id: u32) -> Vec<EntranceDef> {
     match mission_id {
         // 1954: the bells ring -> the guardhouse door is kicked open and the castle guard pours out.
         1 => vec![e(1, K::DoorBreach, [-18.0, 6.0, -46.15], PI, C::Alarm, &["guard", "guard", "heavy"])],
-        // 1972: the papers leave wagon seven -> Section Grey's van brakes in the fog, a dog handler jumps out.
-        5 => vec![e(1, K::Van, [27.0, 0.0, -32.0], PI, C::Objective(52), &["guard", "dog", "guard"])],
+        // 1972: the papers leave wagon seven -> Section Grey's van brakes in the fog (the dog arrives with lane DOG, gate 6.5).
+        5 => vec![e(1, K::Van, [27.0, 0.0, -32.0], PI, C::Objective(52), &["guard", "guard", "guard"])],
         // 1977: the case changes hands -> the Carlotti buyers arrive by van at the quay gate.
         6 => vec![e(1, K::Van, [-5.0, 0.0, 48.0], 0.0, C::Objective(62), &["guard", "heavy", "guard"])],
         // 1985: the depot goes up -> the colonel's reserve jumps from the circling Islander.
@@ -723,6 +723,8 @@ mod tests {
             accents: [[1.0; 3]; 3],
             ambient_c: 18.0,
             altitude_hint: 0.0,
+            ground_holes: vec![],
+            height_patches: vec![],
             phys_props: vec![],
             entrances: vec![],
         };

@@ -72,6 +72,8 @@ pub struct ActionFrame {
     pub held: [bool; Action::ALL.len()],
     pub pressed: [bool; Action::ALL.len()],
     pub released: [bool; Action::ALL.len()],
+    /// The press came from the pad.
+    pub pressed_pad: [bool; Action::ALL.len()],
     /// 0..1 digital strength (keys = 1).
     pub digital: [f32; Action::ALL.len()],
     /// 0..1 raw analog strength from pad axes (no dead zone yet: sticks get a radial
@@ -150,10 +152,10 @@ impl Bindings {
             mk(LeanLeft, k(KeyQ), None, p(B::LeftTrigger)),
             mk(LeanRight, k(KeyE), None, p(B::RightTrigger)),
             mk(Thermal, k(KeyT), None, p(B::DPadUp)),
-            mk(NightVision, k(KeyN), None, p(B::DPadLeft)),
+            // Pad: the Thermal button cycles both goggles (`Intent::goggles_cycle`), which frees one button for STRIKE.
+            mk(NightVision, k(KeyN), None, None),
             mk(ShoulderSwap, k(Tab), Some(Binding::mouse(MouseBtn::Middle)), p(B::RightThumb)),
-            // No free pad button: wave 6 puts the kick on the pad's context action.
-            mk(Kick, k(KeyG), None, None),
+            mk(Kick, k(KeyG), None, p(B::DPadLeft)),
             mk(Pause, k(Escape), None, p(B::Start)),
             mk(Help, k(F1), None, None),
         ];
@@ -264,6 +266,16 @@ impl Bindings {
         self.actions.dedup_by_key(|b| b.action);
     }
 
+    /// Settings saved before version 2 have night vision on D-pad left and no pad button for the kick. Untouched defaults
+    /// move to the new scheme; a pad the player has rebound himself is left alone.
+    pub fn migrate_v1(&mut self) {
+        let left = Binding::pad(PadButton::DPadLeft);
+        if self.slot(Action::NightVision, Slot::Pad(0)) == Some(left) && self.slot(Action::Kick, Slot::Pad(0)).is_none() {
+            self.clear(Action::NightVision, Slot::Pad(0));
+            self.get_mut(Action::Kick).pad[0] = Some(left);
+        }
+    }
+
     /// Evaluate every action against the devices. `prev` is last frame's result (edge
     /// detection for axis-as-button bindings); quick taps that press AND release inside
     /// one frame still count as `pressed` (no lost inputs at low frame rates).
@@ -307,6 +319,7 @@ impl Bindings {
             }
             if btn.pressed {
                 f.pressed[i] = true;
+                f.pressed_pad[i] |= is_pad;
             }
             if btn.released {
                 f.released[i] = true;
@@ -396,6 +409,22 @@ mod tests {
         let mut b = Bindings::preset(Layout::Qwerty);
         let moved = b.rebind(Action::Reload, Slot::Pad(0), Binding::pad(PadButton::RightTrigger2)).unwrap();
         assert_eq!(moved, vec![(Action::Fire, Slot::Pad(0))]);
+    }
+
+    #[test]
+    fn old_pad_scheme_migrates_but_custom_pads_stay() {
+        let mut old = Bindings::preset(Layout::Qwerty);
+        old.clear(Action::Kick, Slot::Pad(0));
+        old.get_mut(Action::NightVision).pad[0] = Some(Binding::pad(PadButton::DPadLeft));
+        old.migrate_v1();
+        assert_eq!(old, Bindings::preset(Layout::Qwerty));
+        let mut own = old.clone();
+        own.clear(Action::Kick, Slot::Pad(0));
+        own.get_mut(Action::Interact).pad[0] = Some(Binding::pad(PadButton::DPadLeft));
+        let before = own.clone();
+        own.migrate_v1();
+        assert_eq!(own, before);
+        assert!(Action::Kick.pad_required() && !Action::NightVision.pad_required());
     }
 
     #[test]

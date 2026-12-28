@@ -57,6 +57,8 @@ struct Grade {
     muzzle_col: vec4<f32>,
     // RENDER4 (H6): x night shadow-mass strength, y halo style (1 flat core + one ring), z min rain stroke px @1080, w unused
     h6: vec4<f32>,
+    // wave 6 seat (gate 6.0): spill colour per muzzle (rgb, a radius m); unread until lane LIGHT uses it
+    muzzle_cols: array<vec4<f32>, 4>,
 }
 @group(0) @binding(3) var<uniform> g: Grade;
 @group(0) @binding(4) var<uniform> view: View;

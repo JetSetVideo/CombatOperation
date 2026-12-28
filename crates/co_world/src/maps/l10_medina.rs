@@ -174,6 +174,18 @@ pub fn build() -> Kit {
     for rz in [7usize, 5, 4, 3, 2, 1] {
         plank_n(&mut k, 6, rz);
     }
+    // Gate 6.0 (VERIFY3-8): planks from the cafe roof to the west roofs. The 1.5 m gaps could only be jumped from a
+    // run-up, and whoever fell had to walk the whole street back. (x0, x1, z0, z1), all between 4 m roofs.
+    for (x0, x1, z0, z1) in [
+        (-32.45f32, -31.05f32, 36.2f32, 38.3f32),
+        (-28.45, -27.05, 48.7, 50.8),
+        (-26.9, -25.5, 61.2, 63.3),
+        (-25.8, -23.7, 63.0, 64.4),
+        (-13.3, -11.2, 63.0, 64.4),
+        (-11.5, -10.1, WIDE_ALLEY_Z - 0.3, 63.3),
+    ] {
+        k.cbx(v(x0, 3.85, z0), v(x1, 4.0, z1), Wood, [0.50, 0.36, 0.22], "plank bridge");
+    }
     let e6 = roof_h(6, 6).unwrap();
     let x6 = mid(6);
     k.ladder(v(x6, e6, 2.0 + 5.0 * 0.4), Dir::N, 6.5 - e6);

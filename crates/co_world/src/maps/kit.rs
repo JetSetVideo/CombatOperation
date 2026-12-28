@@ -195,6 +195,8 @@ impl Kit {
                 // wave 5 (CORE): climate seed per level, physical props / entrances start empty.
                 ambient_c: super::climate(mission_id).0,
                 altitude_hint: super::climate(mission_id).1,
+                ground_holes: Vec::new(),
+                height_patches: Vec::new(),
                 phys_props: Vec::new(),
                 entrances: Vec::new(),
             },
@@ -508,7 +510,7 @@ impl Kit {
     #[allow(clippy::too_many_arguments)]
     pub fn lamp(&mut self, pos: Vec3, col: [f32; 3], intensity: f32, range: f32, spot: Option<Vec3>, shadows: bool, volumetric: bool) -> u32 {
         let id = self.inter(InteractiveKind::Lamp, pos, v(0.35, 0.35, 0.35), MaterialId::Glass, vec![]);
-        self.l.lights.push(LightDef { pos, color: srgb(col[0], col[1], col[2]), intensity, range, spot_dir: spot, shadows, powered_by: Some(id), volumetric });
+        self.l.lights.push(LightDef { pos, color: srgb(col[0], col[1], col[2]), intensity, range, spot_dir: spot, shadows, powered_by: Some(id), volumetric, cone_deg: crate::def::default_cone_deg() });
         id
     }
     /// Power circuit: generator -> cable -> switch -> lamps (+ alarm on the generator).
@@ -559,7 +561,7 @@ impl Kit {
         self.l.end_zone = Aabb::from_center_half(c + Vec3::Y * half.y, half);
     }
     pub fn bot(&mut self, pos: Vec3, yaw: f32, role: &str, slot: u8, patrol: &[Vec3]) {
-        self.l.bots.push(BotSpawnDef { pos, yaw, patrol: patrol.to_vec(), role: role.into(), weapon_slot: slot });
+        self.l.bots.push(BotSpawnDef { pos, yaw, patrol: patrol.to_vec(), role: role.into(), weapon_slot: slot, rank: Default::default() });
     }
     /// Objective with id `mission*10 + k`. Label is a placeholder; MISSIONS owns the text.
     pub fn objective(&mut self, k: u32, kind: ObjectiveKind, pos: Vec3, label: &str, optional: bool, score: u32) {

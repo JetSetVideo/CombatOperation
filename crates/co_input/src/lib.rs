@@ -7,6 +7,7 @@
 pub mod action;
 pub mod binding;
 pub mod bindings;
+pub mod context;
 pub mod intent;
 pub mod settings;
 

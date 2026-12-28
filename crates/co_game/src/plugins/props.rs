@@ -370,7 +370,7 @@ fn spawn_props(
         }
         let aabb = sim.props[i].aabb();
         ws.push(solids.solids.len());
-        solids.solids.push(Solid { aabb, material: material_of(kind), chunk: PROP_CHUNK, alive: true, entity: Some(root) });
+        solids.solids.push(Solid { aabb, material: material_of(kind), chunk: PROP_CHUNK, alive: true, entity: Some(root), surface: co_core::Surface::of(material_of(kind), "") });
         roots.push(root);
         root_of.insert(root, i);
         synced.push(aabb);

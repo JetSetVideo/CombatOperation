@@ -101,7 +101,7 @@ fn level_cues_init(rt: &mut EntrRt, mission: u32, solids: &WorldSolids) {
     }
     let t0 = std::time::Instant::now();
     let boxes: Vec<Aabb> = solids.solids.iter().filter(|s| s.alive).map(|s| s.aabb).collect();
-    let grid = co_ai::nav::NavGrid::build(l.bounds.min, l.bounds.max, &boxes, co_ai::nav::NavParams::default());
+    let grid = co_ai::nav::NavGrid::build_on(l.bounds.min, l.bounds.max, &boxes, l.terrain(), co_ai::nav::NavParams::default());
     rt.ground = rt
         .defs
         .iter()

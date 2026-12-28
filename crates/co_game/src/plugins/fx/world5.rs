@@ -324,6 +324,7 @@ pub fn fx_w5_events(
     mut rng: ResMut<FxRng>,
     mut cx: ResMut<ComicFx>,
     mut w: ResMut<FxWorld5>,
+    mut budget: ResMut<FlashBudget>,
     res: (Res<WorldSolids>, Res<Palette>, Res<SettingsView>, Res<LevelInfo>),
     cam: Query<&GlobalTransform, With<MainCamera>>,
     player: Query<(&Actor, &AimState, &GlobalTransform), With<Player>>,
@@ -390,7 +391,7 @@ pub fn fx_w5_events(
                 TestKind::Jet => fake_ignite.push((at(6.0), 0.4, Some(Vec3::new(dir.z, 0.3, -dir.x)))),
                 TestKind::Robot => fake_robot.push(at(6.0)),
                 TestKind::Entrance => fake_entrance.push(Vec3::new(p.x, g, p.z)),
-                TestKind::Headshot => emit(begin_impact(cx, now, ImpactKind::Headshot, 1.0, Some(at(8.0)), panels)),
+                TestKind::Headshot => emit(begin_impact(cx, &mut budget, now, ImpactKind::Headshot, 1.0, Some(at(8.0)), panels)),
             }
         }
     }
@@ -402,11 +403,11 @@ pub fn fx_w5_events(
         match &e.0 {
             GameEvent::BodyHit { pos, part, shooter, victim, damage, energy_j, .. } => {
                 if Some(*shooter) == pid && part.is_headshot() {
-                    emit(begin_impact(cx, now, ImpactKind::Headshot, 1.0, Some(*pos), panels));
+                    emit(begin_impact(cx, &mut budget, now, ImpactKind::Headshot, 1.0, Some(*pos), panels));
                 } else if Some(*shooter) == pid && (*damage >= 60.0 || *energy_j >= 3000.0) {
-                    emit(begin_impact(cx, now, ImpactKind::BigHit, 0.6, Some(*pos), panels));
+                    emit(begin_impact(cx, &mut budget, now, ImpactKind::BigHit, 0.6, Some(*pos), panels));
                 } else if Some(*victim) == pid && *damage >= 35.0 {
-                    emit(begin_impact(cx, now, ImpactKind::BigHit, 0.45, None, panels));
+                    emit(begin_impact(cx, &mut budget, now, ImpactKind::BigHit, 0.45, None, panels));
                 }
             }
             GameEvent::Noise { pos, kind: NoiseKind::Explosion, loudness, .. } => blasts.push((*pos, 2.0 + loudness * 2.0)),
@@ -448,7 +449,7 @@ pub fn fx_w5_events(
         era_say(st, cx, Sfx::Explosion, seed, Word { pos: pos + Vec3::Y * 1.4 * k, life: 1.3, base: 84.0 * k.sqrt(), color: red, shadow: ink, tilt: rng.range(-0.15, 0.15), shooter: u32::MAX, ..default() });
         let s = blast_strength(pos.distance(cam_pos), radius);
         if s > 0.0 {
-            emit(begin_impact(cx, now, ImpactKind::Explosion, s, Some(pos), panels));
+            emit(begin_impact(cx, &mut budget, now, ImpactKind::Explosion, s, Some(pos), panels));
         }
     }
     // old-style blasts (noise only, e.g. COMBAT grenades) still get an impact frame when no Explosion event came
@@ -456,7 +457,7 @@ pub fn fx_w5_events(
         for (pos, radius) in blasts {
             let s = blast_strength(pos.distance(cam_pos), radius);
             if s > 0.0 {
-                emit(begin_impact(cx, now, ImpactKind::Explosion, s, Some(pos), panels));
+                emit(begin_impact(cx, &mut budget, now, ImpactKind::Explosion, s, Some(pos), panels));
             }
         }
     }
@@ -514,7 +515,7 @@ pub fn fx_w5_events(
         spawn_impact(st, rng, pos, -d, PKind::Dust, 3, f32::NAN);
         era_say(st, cx, Sfx::Kick, seed, Word { pos: pos + Vec3::Y * 0.4, life: 0.7, base: 52.0, color: yellow, shadow: ink, tilt: rng.range(-0.3, 0.3), shooter: u32::MAX, ..default() });
         if mine {
-            emit(begin_impact(cx, now, ImpactKind::Kick, 0.75, Some(pos), panels));
+            emit(begin_impact(cx, &mut budget, now, ImpactKind::Kick, 0.75, Some(pos), panels));
         }
     }
     // ---- EntranceTrigger: comic cut-in + focus lines
@@ -564,7 +565,7 @@ pub fn fx_w5_events(
         w.oil_drops += 6;
         era_say(st, cx, Sfx::RobotPart, seed, Word { pos: at + Vec3::Y * 0.5, life: 0.9, base: 56.0, color: yellow, shadow: ink, tilt: rng.range(-0.25, 0.25), shooter: u32::MAX, ..default() });
         if at.distance(cam_pos) < 45.0 {
-            emit(begin_impact(cx, now, ImpactKind::RobotPart, 0.9, Some(at), panels));
+            emit(begin_impact(cx, &mut budget, now, ImpactKind::RobotPart, 0.9, Some(at), panels));
         }
     }
     w.us = t0.elapsed().as_secs_f32() * 1e6;
