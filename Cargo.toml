@@ -21,6 +21,7 @@ co_ai = { path = "crates/co_ai" }
 co_world = { path = "crates/co_world" }
 co_input = { path = "crates/co_input" }
 co_net = { path = "crates/co_net" }
+co_mesh = { path = "crates/co_mesh" }
 
 # Bevy-recommended: our crates fast to rebuild, dependencies fully optimised.
 [profile.dev]
