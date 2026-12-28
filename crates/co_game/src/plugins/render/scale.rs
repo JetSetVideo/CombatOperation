@@ -1,6 +1,6 @@
 //! True render scale (wave 6): the 3-D camera draws into its own image at `scale` x the window's LOGICAL size, a 2-D camera
 //! shows it stretched over the window, and HUD and lettering stay at the display's native size. `CO_RENDER_SCALE=1.25 | 1.5 |
-//! 2.0`; unset = the camera draws straight to the window as before. `main.rs` must not touch the window's scale factor.
+//! 2.0 | native`; unset = [`DEFAULT_SCALE`] on dense displays (gate 6.1: every level inside 11 / 16.6 ms, native misses it on 8 of 12). `main.rs` must not touch the window's scale factor.
 use super::*;
 use bevy::asset::RenderAssetUsages;
 use bevy::math::FloatOrd;
@@ -14,8 +14,17 @@ pub struct ScaledTarget {
     scale: f32,
 }
 
-pub fn requested() -> Option<f32> {
-    std::env::var("CO_RENDER_SCALE").ok().and_then(|v| v.parse::<f32>().ok()).filter(|s| *s > 0.0).map(|s| s.clamp(0.5, 3.0))
+/// Judged side by side against native at gate 6.1.
+pub const DEFAULT_SCALE: f32 = 1.5;
+
+/// `None` = draw straight to the window. `value` is `CO_RENDER_SCALE`, `display` the window's own scale factor: a display
+/// that is not denser than the default would only cost more, so it stays native.
+pub fn choose(value: Option<&str>, display: f32) -> Option<f32> {
+    match value.map(str::trim) {
+        Some("native") => None,
+        Some(v) if v.parse::<f32>().is_ok_and(|s| s > 0.0) => v.parse::<f32>().ok().map(|s| s.clamp(0.5, 3.0)),
+        _ => (display > DEFAULT_SCALE).then_some(DEFAULT_SCALE),
+    }
 }
 
 /// Pixels of the 3-D image for a window of `logical` size.
@@ -30,7 +39,8 @@ pub fn redirect_camera(
     mut images: ResMut<Assets<Image>>,
     mut tel: ResMut<Telemetry>,
 ) {
-    let (Some(scale), Ok(mut cam), Ok(win)) = (requested(), cams.single_mut(), windows.single()) else { return };
+    let (Ok(mut cam), Ok(win)) = (cams.single_mut(), windows.single()) else { return };
+    let Some(scale) = choose(std::env::var("CO_RENDER_SCALE").ok().as_deref(), win.scale_factor()) else { return };
     let px = target_px(win.size(), scale);
     let size = Extent3d { width: px.x, height: px.y, depth_or_array_layers: 1 };
     let mut img = Image::new_fill(size, TextureDimension::D2, &[0, 0, 0, 255], TextureFormat::bevy_default(), RenderAssetUsages::default());
@@ -71,5 +81,14 @@ mod tests {
     fn each_scale_has_its_own_pixels() {
         let l = Vec2::new(1600.0, 900.0);
         assert_eq!([1.0, 1.25, 1.5, 2.0].map(|s| target_px(l, s)), [UVec2::new(1600, 900), UVec2::new(2000, 1125), UVec2::new(2400, 1350), UVec2::new(3200, 1800)]);
+    }
+
+    #[test]
+    fn default_only_on_dense_displays() {
+        assert_eq!(choose(None, 2.0), Some(1.5));
+        assert_eq!(choose(None, 1.0), None, "an ordinary monitor stays native");
+        assert_eq!(choose(Some("native"), 2.0), None);
+        assert_eq!(choose(Some("1.25"), 1.0), Some(1.25));
+        assert_eq!(choose(Some("nonsense"), 2.0), Some(1.5));
     }
 }

@@ -1,0 +1,12 @@
+{
+ "mission": 3,
+ "modes": [
+  [
+   0,
+   99,
+   "sprint"
+  ]
+ ],
+ "slot0": 2,
+ "duration": 260
+}

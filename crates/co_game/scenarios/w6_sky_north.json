@@ -1,0 +1,1 @@
+{"duration": 5.0, "shot_every": 0, "shots_at": [2.0, 4.0], "god": true, "keys": [{"t": 0.0, "label": "north, 25 deg up, hip lens", "cam": {"pos": [0, 12, 0], "look_at": [0, 58.6, -100], "fov": 52}}, {"t": 3.0, "label": "same, aim lens", "cam": {"pos": [0, 12, 0], "look_at": [0, 58.6, -100], "fov": 37}}]}

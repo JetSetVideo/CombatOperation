@@ -212,6 +212,52 @@ fn ink_shadow(i: i32, wp: vec3<f32>, n: vec3<f32>, px: f32) -> f32 {
     return cover * p2.x * smoothstep(0.0, 0.25, cone) * step(0.05, own);
 }
 
+// ---------------- W7 INK (E4): stars on a cube nailed to the sky. No azimuth, no lens: one continuous field ----------------
+const STAR_CELLS: f32 = 96.0;
+const STAR_W: f32 = 1.3476;
+fn pcg3(p: vec3<u32>) -> vec3<u32> {
+    var v = p * 1664525u + 1013904223u;
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    v = v ^ (v >> vec3<u32>(16u));
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    return v;
+}
+// x light 0..1, y seed 0..1. The whole disc lies inside its cell, so the field is 0 on every cell border and cube edge.
+// Mirror: lab/co_law/src/ink.rs star_light (tested there).
+fn star_field(dir: vec3<f32>, px: vec2<f32>, fdims: vec2<f32>) -> vec2<f32> {
+    let a = abs(dir);
+    let fx = a.x >= a.y && a.x >= a.z;
+    let fy = !fx && a.y >= a.z;
+    let m = select(select(dir.z, dir.y, fy), dir.x, fx);
+    let uv = select(select(dir.xy, dir.xz, fy), dir.yz, fx) / abs(m);
+    let face = select(select(4u, 2u, fy), 0u, fx) + select(0u, 1u, m < 0.0);
+    let q = uv * (vec2<f32>(STAR_W) - (STAR_W - 1.0) * abs(uv));
+    let cell = clamp(floor((q * 0.5 + 0.5) * STAR_CELLS), vec2<f32>(0.0), vec2<f32>(STAR_CELLS - 1.0));
+    let h = pcg3(vec3<u32>(u32(cell.x), u32(cell.y), face));
+    let present = f32(h.x & 0xffffu) / 65536.0;
+    // 1.34 = just above the largest chance factor of any cell (1.336 at u = v = 0.22): most of the sky leaves here
+    if (present > g.stars.x * 1.34) { return vec2<f32>(0.0); }
+    let size = f32(h.x >> 16u) / 65536.0;
+    let r = g.stars.y * mix(0.55, 1.35, size * size);
+    let k = min((r + 1.25) / 13.4, 0.5);
+    let o = vec2<f32>(f32(h.y & 0xffffu), f32(h.y >> 16u)) / 65536.0;
+    let s = (cell + k + (1.0 - 2.0 * k) * o) * (2.0 / STAR_CELLS) - 1.0;
+    let root = sqrt(max(vec2<f32>(STAR_W * STAR_W) - 4.0 * (STAR_W - 1.0) * abs(s), vec2<f32>(0.0)));
+    let u = (vec2<f32>(STAR_W) - root) / (2.0 * (STAR_W - 1.0)) * sign(s);
+    let inv = inverseSqrt(1.0 + dot(u, u));
+    if (present >= g.stars.x * 2.185 * inv * inv * inv / max(root.x * root.y, 1e-3)) { return vec2<f32>(0.0); }
+    let e = sign(m);
+    let sd = select(select(vec3<f32>(u.x, u.y, e), vec3<f32>(u.x, e, u.y), fy), vec3<f32>(e, u.x, u.y), fx);
+    let c = view.clip_from_world * vec4<f32>(sd, 0.0);
+    if (c.w <= 1e-3) { return vec2<f32>(0.0); }
+    let at = (c.xy / c.w * vec2<f32>(0.5, -0.5) + 0.5) * fdims;
+    return vec2<f32>(band(distance(px, at), r * fdims.y / 1800.0, 0.75), f32(h.z & 0xffffu) / 65536.0);
+}
+
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let dims_u = textureDimensions(screen_texture);
@@ -269,19 +315,10 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             skyc = mix(col, col * g.sky_top.rgb, k);
         }
         if (night) {
-            // ---------------- round stars, fixed in the sky ----------------
-            let az = atan2(dir.x, dir.z);
-            let ce = max(cos(asin(clamp(el, -1.0, 1.0))), 0.2);
-            let cellpx = 26.0 * scale;
-            let q = vec2<f32>(az * ce, asin(clamp(el, -1.0, 1.0))) * focal / cellpx;
-            let cell = floor(q);
-            let o = hash22(cell) * 0.7 + 0.15;
-            let present = step(hash21(cell + vec2<f32>(7.1, 3.3)), g.stars.x);
-            let rpx = g.stars.y * scale * mix(0.55, 1.35, hash21(cell + vec2<f32>(2.0, 9.0)));
-            let dpx = length(fract(q) - o) * cellpx;
-            let disc = band(dpx, rpx, 0.75);
-            let tw = 0.8 + 0.2 * sin(time * (1.5 + 3.0 * hash21(cell)) + hash21(cell) * 40.0);
-            let st = disc * present * g.stars.z * tw * smoothstep(0.03, 0.15, el);
+            // ---------------- round stars, fixed in the sky (W7 INK E4) ----------------
+            let sf = star_field(dir, px, fdims);
+            let tw = 0.8 + 0.2 * sin(time * (1.5 + 3.0 * sf.y) + sf.y * 40.0);
+            let st = sf.x * g.stars.z * tw * smoothstep(0.03, 0.15, el);
             skyc = mix(skyc, vec3<f32>(1.0, 0.98, 0.9), clamp(st, 0.0, 1.0));
         }
         if (g.moon.w > 0.0) {
