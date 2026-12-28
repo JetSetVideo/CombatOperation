@@ -383,7 +383,7 @@ fn main() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../routes");
     std::fs::create_dir_all(root).unwrap();
     let only: Option<u32> = std::env::args().nth(1).and_then(|s| s.parse().ok());
-    for id in 0..=10u32 {
+    for id in 0..=11u32 {
         if only.is_some_and(|o| o != id) {
             continue;
         }

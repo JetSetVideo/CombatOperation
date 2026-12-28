@@ -55,7 +55,8 @@ struct Grade {
     muzzles: array<vec4<f32>, 4>,
     // rgb spill colour, a radius (m)
     muzzle_col: vec4<f32>,
-    // RENDER4 (H6): x night shadow-mass strength, y halo style (1 flat core + one ring), z min rain stroke px @1080, w unused
+    // RENDER4 (H6): x night shadow-mass strength, y halo style (1 flat core + one ring), z min rain stroke px @1080,
+    // w night: share of the shadow hue the moonlit band keeps, day: key tint
     h6: vec4<f32>,
     // wave 6 seat (gate 6.0): spill colour per muzzle (rgb, a radius m); unread until lane LIGHT uses it
     muzzle_cols: array<vec4<f32>, 4>,
@@ -247,7 +248,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             var c2 = mix(lifted, lifted * g.light_tint.rgb / max(lum(g.light_tint.rgb), 0.05), hl);
             // shadow hue (H6: with shadow masses on, only on the unlit bands — a dim sodium pool keeps its amber)
             let sh = (1.0 - smoothstep(0.02, 0.2, L)) * g.shadow_tint.a
-                * mix(1.0, 1.0 - smoothstep(0.7, 0.9, shade), step(0.001, g.h6.x));
+                * mix(1.0, max(1.0 - smoothstep(0.7, 0.9, shade), g.h6.w), step(0.001, g.h6.x));
             c2 = mix(c2, g.shadow_tint.rgb * max(lum(c2), 0.0) / max(lum(g.shadow_tint.rgb), 0.05), sh);
             // saturation
             c2 = mix(vec3<f32>(lum(c2)), c2, g.grade.z);

@@ -162,13 +162,39 @@ fn fragment(
     key = max(key * view.exposure, 1e-5);
 
     // Light ratio actually received (shadow maps, point lights, NdotL included).
-    let t = lum(lit.rgb) / max(lum(albedo), 0.02) / key;
+    var t = lum(lit.rgb) / max(lum(albedo), 0.02) / key;
     // Band input: DIRECT light share + 55 % of the ambient share, so a cast shadow (ambient only)
     // drops out of the lit band (day: mid band = halftone; night: shadow band) even under a strong
     // sky ambient. Mirror: render::band_input (unit tested). Hot rings / silhouettes use raw t.
     // H6: clamp 0.995 (render::band_input): night moons are 1-2 % of the key; 0.95 put moon shadows in the lit band
     let amb_share = clamp(lum(lights.ambient_color.rgb) * view.exposure / key, 0.0, 0.995);
-    let tb = 0.55 * amb_share + max(t - amb_share, 0.0) / (1.0 - amb_share);
+    var tb = 0.55 * amb_share + max(t - amb_share, 0.0) / (1.0 - amb_share);
+    // NIGHT (LIGHT-18, gate 6.0): the ambient is 96-99 % of a night key, so what is subtracted must be the ambient this material
+    // REALLY received (diffuse + specular), not the white-surface share: dark asphalt reflects more than its albedo says and
+    // printed as the hottest band, white paint a little less and printed as shadow. Mirror: render::night_band.
+    // the light received beyond the ambient (night: exact), for the pool's hue
+    var beam = vec3<f32>(0.0);
+    if (cel.p1.w > 0.5) {
+        // = bevy_pbr::ambient::ambient_light with the shared terms computed once
+        let metal = pbr_input.material.metallic;
+        let refl = pbr_input.material.reflectance;
+        let f0 = 0.16 * refl * refl * (1.0 - metal) + albedo * metal;
+        let e = exp2(-9.28 * max(dot(N, V), 0.0001));
+        let q = pbr_input.material.perceptual_roughness * vec4<f32>(-1.0, -0.0275, -0.572, 0.022) + vec4<f32>(1.0, 0.0425, 1.04, -0.04);
+        let sa = min(q.x * q.x, e) * q.x + q.y;
+        // roughness 1: q = (0, 0.015, 0.468, -0.018)
+        let dif = albedo * (1.0 - metal) * 0.4524 - 0.0024;
+        let spc = f0 * (q.z - 1.04 * sa) + (1.04 * sa + q.w);
+        let amb = (dif + spc * saturate(dot(f0, vec3<f32>(16.5)))) * lights.ambient_color.rgb * pbr_input.diffuse_occlusion;
+        beam = max(lit.rgb - amb * view.exposure, vec3<f32>(0.0)) / max(albedo, vec3<f32>(0.02));
+        let direct = max(lum(lit.rgb) - lum(amb) * view.exposure, 0.0) / max(lum(albedo), 0.02) / key;
+        t = amb_share + direct;
+        // the moon alone (at most 1 - amb_share of the key) never reaches a pool ring; a lamp does once it gives 0.10 of the key
+        let pd = direct / 0.35;
+        tb = max(0.20 + 0.40 * min(direct / (1.0 - amb_share), 1.0), 1.35 * pd * pd * pd * sqrt(pd));
+    }
+    // pools: lit by a lamp (night: the ladder's own measure, day: the raw ratio)
+    let pool = hard(select(t, tb, cel.p1.w > 0.5), 1.35);
     let bands = cel.p0.x;
     let tone = cel_tone(tb, bands);
     var col = albedo * tone * key;
@@ -179,9 +205,10 @@ fn fragment(
         // H6: the pool's hue = the LAMP's light (received minus the ambient sky), not the grey mix of a blue night
         // ambient + an amber lamp (V3/wave-4 probe: M5 pools printed pink-grey 104/93/101 instead of sodium)
         let rec_l = max(rec - lights.ambient_color.rgb * view.exposure, vec3<f32>(0.0));
-        let rec_h = select(rec, rec_l, lum(rec_l) > 0.25 * lum(rec));
+        // the pool's thin outer ring on a night page: the lamp's own hue (it printed lavender from the blue ambient)
+        let rec_h = select(select(rec, beam, cel.p1.w > 0.5), rec_l, lum(rec_l) > 0.25 * lum(rec));
         let hue = clamp(rec_h / max(lum(rec_h), 1e-6), vec3<f32>(0.0), vec3<f32>(3.0));
-        col = col * mix(vec3<f32>(1.0), hue, hard(t, 1.35));
+        col = col * mix(vec3<f32>(1.0), hue, pool);
         // G4: printed falloff at the pool edge — world-anchored halftone dots of the 2nd ring's colour on the
         // 1st ring (dot area grows toward the core), instead of a soft gradient or one flat step. Not on figures.
         if (cel.p3.z > 0.5 && cel.p2.x < 0.5) {
@@ -268,7 +295,7 @@ fn fragment(
     if (cel.p1.w > 0.5 && cel.p2.x < 0.5 && cel.p0.w < 0.5) {
         let dark_alb = 1.0 - smoothstep(0.12, 0.20, lum(albedo));
         let unlit = 1.0 - hard(tb, 0.62);
-        let not_pool = 1.0 - hard(t, 1.35);
+        let not_pool = 1.0 - pool;
         col = mix(col, col * 0.12, dark_alb * unlit * not_pool);
     }
 
