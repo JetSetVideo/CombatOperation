@@ -15,10 +15,16 @@ use bevy::prelude::*;
 use bevy::render::mesh::{Indices, PrimitiveTopology};
 use bevy::render::render_asset::RenderAssetUsages;
 use co_core::events::NoiseKind;
-use co_core::{Caliber, GameEvent, MaterialId, Rng};
+use co_core::{Caliber, CueId, GameEvent, MaterialId, Rng, Surface};
 use std::time::Instant;
 
+use super::letter_pass::{load_atlas, LetterFrame};
+
 pub mod comic;
+pub mod ground;
+pub mod letters;
+pub mod page;
+pub mod stars;
 pub mod world5;
 
 pub struct FxPlugin;
@@ -29,10 +35,12 @@ impl Plugin for FxPlugin {
             .init_resource::<FxState>()
             .init_resource::<comic::ComicFx>()
             .init_resource::<world5::FxWorld5>()
+            .init_resource::<letters::LetterMind>()
+            .init_resource::<ground::Prints>()
             .add_systems(Startup, (setup_fx, comic::setup_comic))
             .add_systems(
                 Update,
-                (fx_events, world5::fx_w5_events, world5::fx_conditions, fx_particles, fx_tracers, fx_words, fx_word_ink, comic::comic_overlay, comic::fx_hitstop, comic::comic_telemetry)
+                (fx_events, world5::fx_w5_events, world5::fx_conditions, ground::gust_word, letters::write_words, ground::snow_prints, stars::stun_stars, fx_particles, fx_tracers, fx_words, fx_word_ink, (comic::comic_overlay, comic::fx_hitstop, comic::comic_telemetry, comic::hand_ink).chain())
                     .chain()
                     .in_set(CoSet::Hud),
             );
@@ -444,6 +452,10 @@ pub struct Particle {
     /// Rendered-frame budget (0 = time only): the muzzle star lives exactly 1-2 frames
     /// whatever the frame rate.
     pub frames: u8,
+    /// Brass (row G2): contacts so far, the floor it falls on, whose gun.
+    pub hits: u8,
+    pub surface: Surface,
+    pub src: u32,
 }
 
 impl Default for Particle {
@@ -469,6 +481,9 @@ impl Default for Particle {
             max_ang: MAX_ANGULAR,
             cloud: false,
             frames: 0,
+            hits: 0,
+            surface: Surface::Stone,
+            src: u32::MAX,
         }
     }
 }
@@ -499,6 +514,25 @@ pub struct Word {
     /// A shot word (counts toward "one word per burst") and whether it was ever on screen.
     pub shot: bool,
     pub seen: bool,
+    // ---- row G1: what the drawn sound engine needs to judge the word (`fx/letters.rs`); ignored while the row is off
+    pub cue: Option<CueId>,
+    /// The SAME loudness as the matching `Noise`; 0 = the cue's own.
+    pub loud: f32,
+    /// Length of the sound, s (0 = the cue's own; a bomb: seconds left).
+    pub dur: f32,
+    /// Who made it (None = nobody in particular).
+    pub src: Option<u32>,
+    pub surface: Surface,
+    pub normal: Option<Vec3>,
+    /// Direction or velocity the word follows.
+    pub dir: Vec3,
+    pub hold: Option<u32>,
+    pub fam: Option<co_core::onoma::Family>,
+    /// Next round of a burst / of an automatic gun.
+    pub burst: bool,
+    pub auto: bool,
+    pub rounds: u32,
+    pub g: letters::Grown,
 }
 
 /// Pool bookkeeping (pure data; the ECS side mirrors it).
@@ -544,6 +578,17 @@ pub struct FxState {
     /// FX6 E1: lettering era of the level (None = FX6 off: wave-4 words and style).
     pub era: Option<comic::Era>,
     pub era_words: u64,
+    /// Row G1 is on: words are asked for here and judged by `letters::write_words`.
+    pub g1: bool,
+    /// Row G2: steps by ground, prints, brass, tick.
+    pub g2: bool,
+    /// Words are drawn by the `LetterPass` (row E5, gate 6.2; `CO_LETTERS=ui|pass` decides by hand), else by UI text.
+    pub pass: bool,
+    pub asks: Vec<Word>,
+    /// Row G2: brass that touched the floor this frame, time of the last word per contact, words so far.
+    pub contacts: Vec<ground::Contact>,
+    pub brass_t: [f32; 3],
+    pub brass_words: u64,
 }
 
 impl FxState {
@@ -569,7 +614,12 @@ impl FxState {
 
     /// Place a word; returns its slot.
     /// At most `WORD_CAP` words live at once: past the cap the oldest one is recycled.
+    /// Row G1: the word is only asked for (usize::MAX comes back), the engine decides later in the frame.
     pub fn say(&mut self, w: Word) -> usize {
+        if self.g1 {
+            self.asks.push(w);
+            return usize::MAX;
+        }
         let n = self.words.len().max(1);
         let live = self.words.iter().filter(|w| w.active).count();
         let mut slot = self.w_cursor % n;
@@ -719,9 +769,14 @@ fn setup_fx(
     asset_server: Res<AssetServer>,
     mut st: ResMut<FxState>,
     level: Res<LevelInfo>,
+    mut frame: ResMut<LetterFrame>,
 ) {
     // FX6 E1: the level's lettering era picks the SFX font and word library.
     st.era = (!comic::fx6_off()).then(|| comic::era_for_year(level.era_year));
+    st.g1 = st.era.is_some() && !w6_off("G1");
+    st.g2 = st.g1 && !w6_off("G2");
+    st.pass = st.g1 && std::env::var("CO_LETTERS").map_or(!w6_off("E5"), |v| v == "pass");
+    frame.atlas = load_atlas(&asset_server, st.era.map_or(0, comic::Era::index));
     let shapes = [
         meshes.add(Rectangle::new(1.0, 1.0)),
         meshes.add(star_mesh(8, 0.42)),
@@ -1006,7 +1061,7 @@ fn fx_events(
                 smoke_cloud_sized(st, rng, *pos, floor, *radius, *seconds);
                 // FUMP is the smoke / launcher word (never a gunshot).
                 let text = st.sfx(comic::Sfx::Smoke, "FUMP!", st.smoke_events as u32);
-                st.say(Word { text, pos: Vec3::new(pos.x, floor + radius * 0.9, pos.z), life: 0.9, base: 40.0, color: paper, shadow: ink, tilt: -0.12, shooter: u32::MAX, ..default() });
+                st.say(Word { text, cue: Some(CueId::Flame), loud: 0.4, dur: 0.3, pos: Vec3::new(pos.x, floor + radius * 0.9, pos.z), life: 0.9, base: 40.0, color: paper, shadow: ink, tilt: -0.12, shooter: u32::MAX, ..default() });
             }
             GameEvent::ShotFired { shooter, origin, dir, caliber, suppressed } => {
                 let props = caliber.props();
@@ -1039,7 +1094,8 @@ fn fx_events(
                     let floor = solids.ground_height(port.x, port.z, port.y);
                     st.emit(Particle {
                         shape: FxShape::Casing, ink: FxInk::Brass, pos: port, vel, grav: 1.0, drag: 0.6,
-                        life: 1.1, size: 0.1, roll: rng.range(0.0, 6.3), spin: rng.range(14.0, 22.0), floor, bounce: 0.35, ..default()
+                        life: 1.1, size: 0.1, roll: rng.range(0.0, 6.3), spin: rng.range(14.0, 22.0), floor, bounce: 0.35,
+                        surface: solids.surface_at(port.x, port.z, floor + 0.1), src: shooter.0, ..default()
                     });
                 }
                 // Word: one per burst; an automatic burst becomes BRRRAP!
@@ -1068,7 +1124,7 @@ fn fx_events(
                     }
                     _ => {
                         // G6: every burst of the player's gets its word (counted until it is seen).
-                        st.bursts += own as u32;
+                        st.bursts += (own && !(st.g1 && burst)) as u32;
                         // Other shooters' words are smaller and paper-coloured so they never read
                         // as the player's hit feedback (yellow = own shot, red = own hit).
                         let (base, color) = if own {
@@ -1076,7 +1132,8 @@ fn fx_events(
                         } else {
                             (if *suppressed { 20.0 } else { 22.0 + 14.0 * props.loudness.min(1.4) }, paper)
                         };
-                        st.say(Word { text, pos: at, life: 0.6, base, color, shadow: ink, tilt: rng.range(-0.2, 0.2), shooter: sid, shot: own, ..default() })
+                        let g1 = letters::ShotWord::new(st, class, wname, *suppressed, props.loudness, sid);
+                        st.say(Word { text: g1.text.unwrap_or(text), cue: Some(g1.cue), loud: g1.loud, src: Some(sid), dir, burst, auto: matches!(class, WClass::Smg | WClass::Rifle), pos: at, life: 0.6, base, color, shadow: ink, tilt: rng.range(-0.2, 0.2), shooter: sid, shot: own, ..default() })
                     }
                 };
                 match prev {
@@ -1109,7 +1166,8 @@ fn fx_events(
                 let crowded = st.words.iter().any(|w| w.active && w.age < 0.35 && w.pos.distance(*pos) < 2.5);
                 if !text.is_empty() && pos.distance(cam_pos) < 70.0 && !crowded && !st.recent_word_near(text, *pos, 1.5, 0.25) {
                     st.miss_words += 1;
-                    st.say(Word { text, pos: *pos + *normal * 0.2, life: 0.6, base: 24.0, color: paper, shadow: ink, tilt: rng.range(-0.3, 0.3), shooter: u32::MAX, ..default() });
+                    let (cue, text) = letters::impact_word(st, *material, text, (pos.x * 7.3 + pos.z * 3.1) as i32 as u32);
+                    st.say(Word { text, cue: Some(cue), loud: letters::impact_loudness(cue, *energy_j), src: Some(u32::MAX), normal: Some(*normal), pos: *pos + *normal * 0.2, life: 0.6, base: 24.0, color: paper, shadow: ink, tilt: rng.range(-0.3, 0.3), shooter: u32::MAX, ..default() });
                 }
             }
             GameEvent::Penetration { entry, exit, material, energy_left_j, .. } => {
@@ -1122,7 +1180,7 @@ fn fx_events(
                 spawn_impact(st, rng, *pos, *new_dir, ImpactKind::Sparks, 4, f32::NAN);
                 let text = st.sfx(comic::Sfx::Ricochet, "PIOUU", (pos.x * 5.0) as i32 as u32);
                 if !st.recent_word_near(text, *pos, 2.0, 0.3) {
-                    st.say(Word { text, pos: *pos + Vec3::Y * 0.2, life: 0.5, base: 24.0, color: paper, shadow: ink, tilt: 0.25, shooter: u32::MAX, ..default() });
+                    st.say(Word { text, cue: Some(CueId::Ricochet), dir: *new_dir, pos: *pos + Vec3::Y * 0.2, life: 0.5, base: 24.0, color: paper, shadow: ink, tilt: 0.25, shooter: u32::MAX, ..default() });
                 }
             }
             GameEvent::BodyHit { pos, dir, part, shooter, victim, .. } => {
@@ -1142,13 +1200,14 @@ fn fx_events(
                 let unh = st.sfx(comic::Sfx::Hurt, "UNH!", st.hit_words);
                 if Some(*shooter) == pid && !part.is_headshot() && !st.recent_word_near(whak, *pos, 1.0, 0.2) {
                     st.hit_words += 1;
-                    st.say(Word { text: whak, pos: *pos + Vec3::Y * 0.3, life: 0.6, base: 36.0, color: red, shadow: ink, tilt: -0.2, shooter: u32::MAX, ..default() });
+                    st.say(Word { text: whak, cue: Some(CueId::BodyHit), pos: *pos + Vec3::Y * 0.3, life: 0.6, base: 36.0, color: red, shadow: ink, tilt: -0.2, shooter: u32::MAX, ..default() });
                 } else if Some(*victim) == pid && !st.recent_word_near(unh, *pos, 2.0, 0.4) {
                     let side = Vec3::new(dir.z, 0.0, -dir.x).normalize_or(Vec3::X);
-                    st.say(Word { text: unh, pos: me + Vec3::Y * 1.9 + side * 0.6, life: 0.5, base: 24.0, color: red, shadow: ink, tilt: 0.15, shooter: u32::MAX, ..default() });
+                    st.say(Word { text: unh, cue: Some(CueId::Hurt), src: pid.map(|p| p.0), pos: me + Vec3::Y * 1.9 + side * 0.6, life: 0.5, base: 24.0, color: red, shadow: ink, tilt: 0.15, shooter: u32::MAX, ..default() });
                 }
             }
             GameEvent::Noise { pos, loudness, kind, source } => match kind {
+                NoiseKind::Footstep if st.g1 => letters::ask_step(st, &solids, *pos, *loudness, source.0, ink, paper),
                 NoiseKind::Footstep if step_word(*loudness, Some(*source) == pid, sneaking) => {
                     let i = st.last_step.iter().position(|(s, _)| *s == source.0);
                     if i.is_none_or(|i| now - st.last_step[i].1 > 0.5) && pos.distance(cam_pos) < 40.0 {
@@ -1169,7 +1228,7 @@ fn fx_events(
                         if pl.is_some() && !st.recent_word_near(text, me, 3.0, 0.3) {
                             st.cracks += 1;
                             let side = Vec3::new(pos.x - me.x, 0.0, pos.z - me.z).normalize_or(Vec3::X);
-                            st.say(Word { text, pos: me + Vec3::Y * 1.75 + side * 0.7, life: 0.45, base: 22.0, color: paper, shadow: ink, tilt: rng.range(-0.25, 0.25), shooter: u32::MAX, ..default() });
+                            st.say(Word { text, cue: Some(CueId::Near), dir: side, pos: me + Vec3::Y * 1.75 + side * 0.7, life: 0.45, base: 22.0, color: paper, shadow: ink, tilt: rng.range(-0.25, 0.25), shooter: u32::MAX, ..default() });
                         }
                     }
                 }
@@ -1179,7 +1238,7 @@ fn fx_events(
                         emit_outlined(st, Particle { shape: FxShape::Disc, ink: FxInk::Dust, pos: *pos, vel: Vec3::new(r.x, 0.2, r.z) * 1.5, drag: 3.0, life: 0.6, size: 0.1, grow: 2.5, ..default() }, 1.2);
                     }
                     let text = st.sfx(comic::Sfx::Landing, "THUMP", 0);
-                    st.say(Word { text, pos: *pos + Vec3::Y * 0.2, life: 0.5, base: 26.0, color: ink, shadow: paper, tilt: -0.1, shooter: u32::MAX, ..default() });
+                    st.say(Word { text, cue: Some(CueId::Land), loud: *loudness, src: Some(source.0), pos: *pos + Vec3::Y * 0.2, life: 0.5, base: 26.0, color: ink, shadow: paper, tilt: -0.1, shooter: u32::MAX, ..default() });
                 }
                 NoiseKind::Explosion => {
                     ink_star(st, *pos + Vec3::Y * 0.5, 1.6 * loudness.clamp(0.6, 2.0), 0.25, FxInk::Flash);
@@ -1189,11 +1248,12 @@ fn fx_events(
                     }
                     spawn_impact(st, rng, *pos, Vec3::Y, ImpactKind::Sparks, 10, f32::NAN);
                     let text = st.sfx(comic::Sfx::Explosion, "BOOOM", (pos.x * 3.0) as i32 as u32);
-                    st.say(Word { text, pos: *pos + Vec3::Y * 1.2, life: 1.2, base: 84.0, color: red, shadow: ink, tilt: rng.range(-0.15, 0.15), shooter: u32::MAX, ..default() });
+                    let text = letters::blast_word(st, text, (pos.x * 3.0) as i32 as u32);
+                    st.say(Word { text, cue: Some(CueId::Blast), loud: *loudness, pos: *pos + Vec3::Y * 1.2, life: 1.2, base: 84.0, color: red, shadow: ink, tilt: rng.range(-0.15, 0.15), shooter: u32::MAX, ..default() });
                 }
                 NoiseKind::Door => {
                     let text = st.sfx(comic::Sfx::Door, "KLAK", 0);
-                    st.say(Word { text, pos: *pos + Vec3::Y * 0.3, life: 0.5, base: 24.0, color: paper, shadow: ink, tilt: 0.0, shooter: u32::MAX, ..default() });
+                    st.say(Word { text, cue: Some(CueId::Door), loud: *loudness, src: Some(source.0), pos: *pos + Vec3::Y * 0.3, life: 0.5, base: 24.0, color: paper, shadow: ink, tilt: 0.0, shooter: u32::MAX, ..default() });
                 }
                 _ => {}
             },
@@ -1203,7 +1263,8 @@ fn fx_events(
                 spawn_impact(st, rng, *pos, Vec3::Y, kind, 8, floor);
                 let text = st.sfx(comic::Sfx::Destroyed, "KRAKK!", (pos.x * 3.0) as i32 as u32);
                 if !st.recent_word_near(text, *pos, 3.0, 0.4) {
-                    st.say(Word { text, pos: *pos + Vec3::Y * 0.5, life: 0.7, base: 40.0, color: yellow, shadow: ink, tilt: -0.15, shooter: u32::MAX, ..default() });
+                    let (cue, text) = letters::broken_word(st, *material, text, (pos.x * 3.0) as i32 as u32);
+                    st.say(Word { text, cue: Some(cue), pos: *pos + Vec3::Y * 0.5, life: 0.7, base: 40.0, color: yellow, shadow: ink, tilt: -0.15, shooter: u32::MAX, ..default() });
                 }
             }
             GameEvent::Flash { pos, intensity } => {
@@ -1255,6 +1316,10 @@ fn fx_particles(
             p.vel.x *= 0.6;
             p.vel.z *= 0.6;
             p.spin *= 0.6;
+            if p.shape == FxShape::Casing && st.g2 && p.hits < 3 {
+                st.contacts.push(ground::Contact { pos: p.pos, floor: p.surface, k: p.hits, src: p.src });
+                p.hits += 1;
+            }
         }
         let t = p.age / p.life;
         let want_mesh = &assets.shapes[shape_index(p.shape)];
@@ -1393,6 +1458,12 @@ fn fx_words(
     virt: Res<Time<Virtual>>,
     settings: Res<SettingsView>,
     camfx: Res<CameraFx>,
+    palette: Res<Palette>,
+    proj: Query<&Projection, With<MainCamera>>,
+    mut mind: ResMut<letters::LetterMind>,
+    mut frame: ResMut<LetterFrame>,
+    level: Res<LevelInfo>,
+    env: Res<Environment>,
 ) {
     let t0 = Instant::now();
     let dt = time.delta_secs().min(0.05);
@@ -1408,6 +1479,27 @@ fn fx_words(
     st.words_pushed = 0;
     st.words_in_centre = 0;
     let mut shown = 0;
+    if st.g1 {
+        let still = camfx.cinematic > 0.5 || virt.is_paused();
+        let tan = match proj.single() {
+            Ok(Projection::Perspective(p)) => (p.fov * 0.5).tan(),
+            _ => 0.4877,
+        };
+        let eye = cam.map_or(Vec3::ZERO, |c| c.1.translation());
+        let (danger, area, fit) = letters::age_words(st, &mind, time.delta_secs(), still, tan, eye, scr);
+        let on_page = if st.pass { cam } else { None };
+        let mut out = letters::ui_words(st, fit, still || st.pass, muted, cam, scr, ry, &mut words, &palette);
+        if let (Some((c, g)), false) = (on_page, still) {
+            let rd = page::Reader { cam: c, at: g, tan, scr, ry, night: level.is_night };
+            out = page::page_words(st, &rd, fit, muted, env.wind_at(eye), &palette, &mut frame);
+        }
+        st.cpu_ms += t0.elapsed().as_secs_f32() * 1000.0;
+        letters::publish(st, &mut mind, (danger + area * fit * fit) * 100.0, out, &mut tel);
+        tel.set("letter_marks", frame.marks.len() as f64);
+        tel.set("letter_pass_on", st.pass as u8 as f64);
+        publish_fx(st, &mut tel, st.words.iter().filter(|w| w.active).count());
+        return;
+    }
     for (slot, mut node, mut text, mut font, mut color, mut shadow, mut vis, mut tf) in &mut words {
         let Some(w) = st.words.get_mut(slot.0) else { continue };
         if w.active {
@@ -1468,6 +1560,10 @@ fn fx_words(
         }
     }
     st.cpu_ms += t0.elapsed().as_secs_f32() * 1000.0;
+    publish_fx(st, &mut tel, shown);
+}
+
+fn publish_fx(st: &FxState, tel: &mut Telemetry, shown: usize) {
     tel.set("fx_cpu_ms", st.cpu_ms as f64);
     tel.set("fx_particles_active", st.active_particles() as f64);
     tel.set("fx_words_active", shown as f64);
@@ -1533,11 +1629,14 @@ fn fx_word_ink(
         if font.font_size != f.font_size {
             font.font_size = f.font_size;
         }
-        let o = wi.1 * outline_px(f.font_size);
+        let (thick, contour) = st.words.get(wi.0).map_or((1.0, Color::BLACK), |w| if st.g1 { letters::contour(w) } else { (1.0, w.shadow) });
+        let o = wi.1 * outline_px(f.font_size) * thick;
         let (Val::Px(l), Val::Px(tp)) = (n.left, n.top) else { continue };
         node.left = Val::Px(l + o.x);
         node.top = Val::Px(tp + o.y);
-        let contour = st.words.get(wi.0).map_or(Color::BLACK, |w| w.shadow);
+        if node.width != n.width {
+            node.width = n.width;
+        }
         let want = contour.with_alpha(c.0.alpha());
         if color.0 != want {
             color.0 = want;

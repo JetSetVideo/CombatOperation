@@ -15,6 +15,7 @@
 //! Entrances (TACTICS4 runs them): 1101 rappel from the bunker roof, 1102 boiler-house door breach, 1103 van on the beach
 //! road, 1104 tower lift, 1105 parachute into the arena.
 use super::kit::*;
+use crate::grown::boats::Boat;
 use super::kit_b::{h01, rod};
 use super::kit_d::*;
 use crate::def::PropShape::*;
@@ -95,10 +96,16 @@ fn beach(k: &mut Kit) {
     whale_arch(k, v(0.0, 0.0, 47.6), 0.0, 5.0);
     // the wrecked whale catcher (cover solid + hull props) on the shingle
     k.cbx(v(18.0, 0.0, 53.0), v(28.0, 1.3, 56.0), SheetMetal, RUST, "set wreck hull");
+    let first = k.l.props.len();
     k.prop(Sphere, v(23.0, 0.7, 54.5), v(11.5, 2.6, 3.8), v(FRAC_PI_2, 0.0, 0.18), RUST, SheetMetal, "wreck hull");
     k.prop(Box, v(21.0, 2.3, 54.5), v(2.6, 1.8, 2.4), v(0.0, 0.0, 0.18), srgb(0.80, 0.78, 0.72), SheetMetal, "wreck wheelhouse");
     rod(k, v(26.5, 1.0, 54.5), v(29.5, 2.4, 54.5), 0.12, RUST, Steel, "harpoon gun");
     rod(k, v(19.0, 2.6, 54.5), v(19.4, 7.5, 54.5), 0.1, RUST, Steel, "wreck mast");
+    // wave 6 (I2): the bow half of a catcher, heeled over, 10.5 m of it; the cover solid stays
+    k.floats(first, Boat::CatcherBow, v(23.0, 0.25, 54.5), -FRAC_PI_2, 10.5);
+    if let Some((_, g)) = k.old_plants.last_mut() {
+        g.rot.z = 0.14;
+    }
     // shore cover: concrete tetrapods / mooring blocks
     for (x, z) in [(-10.0, 54.0), (8.0, 46.8), (-26.0, 51.0), (32.0, 55.0)] {
         k.cbx(v(x - 1.0, 0.0, z - 0.6), v(x + 1.0, 1.1, z + 0.6), Concrete, CONC_D, "set mooring block");
@@ -311,9 +318,23 @@ fn sub_pen(k: &mut Kit) {
     }
     // the submarine (decoration)
     let sub = [0.14, 0.15, 0.17];
+    let first = k.l.props.len();
     k.prop(Capsule, v(-20.0, 0.2, -66.5), v(3.4, 22.0, 3.4), v(FRAC_PI_2, FRAC_PI_2, 0.0), sub, Steel, "submarine hull landmark");
     k.prop(Box, v(-18.0, 2.4, -66.5), v(3.6, 2.6, 1.6), R0, sub, Steel, "submarine sail");
     k.prop(Cylinder, v(-18.0, 4.6, -66.5), v(0.15, 2.0, 0.15), R0, sub, Steel, "periscope");
+    // wave 6 (I2): Type 206A, 48.6 m, bow east, moored along the dock with four doubled lines, fenders and a brow
+    k.floats(first, Boat::Type206, v(-34.0, PEN_Y, -66.5), -FRAC_PI_2, 48.6);
+    let first = k.l.props.len();
+    for (x, bz) in [(-12.5f32, -64.0f32), (-13.5, -68.0)] {
+        for dz in [0.0f32, 0.16] {
+            rod(k, v(-5.5, 0.55, bz + dz), v(x, PEN_Y + 1.1, -66.5 + dz), 0.035, [0.72, 0.66, 0.50], Fabric, "mooring line");
+        }
+    }
+    k.prop(Box, v(-8.0, 0.42, -66.5), v(4.6, 0.10, 0.9), v(0.0, 0.0, -0.06), [0.55, 0.42, 0.26], Wood, "brow");
+    for z in [-65.2f32, -67.8] {
+        k.prop(Sphere, v(-6.3, -0.1, z), v(0.5, 0.8, 0.5), R0, [0.08, 0.08, 0.09], Rubber, "fender");
+    }
+    k.only_with_boats(first);
     // dock bollards + extraction light
     for x in [-5.5f32, 5.5] {
         for z in [-64.0f32, -68.0] {

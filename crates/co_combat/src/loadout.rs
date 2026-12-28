@@ -61,6 +61,14 @@ impl Loadout {
         Self { slots, active: 0, reserve }
     }
 
+    /// Put the dart pistol in the place of `out` with `darts` in all (one loaded). False when `out` is not carried.
+    pub fn issue_darts(&mut self, out: &str, darts: u32) -> bool {
+        let Some(i) = self.slots.iter().position(|d| d.id == out) else { return false };
+        self.slots[i] = crate::weapons::dart_pistol();
+        self.reserve[i] = darts.saturating_sub(1);
+        true
+    }
+
     pub fn from_ids(ids: &[&str]) -> Self {
         Self::new(ids.iter().filter_map(|id| crate::weapons::by_id(id)).collect())
     }

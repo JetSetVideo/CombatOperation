@@ -1,0 +1,10 @@
+[package]
+name = "dogprobe"
+version = "0.0.0"
+edition = "2021"
+[workspace]
+[dependencies]
+co_core = { path = "/Users/macmax/Desktop/CombatOperation/crates/co_core" }
+co_motion = { path = "/Users/macmax/Desktop/CombatOperation/crates/co_motion" }
+co_world = { path = "/Users/macmax/Desktop/CombatOperation/crates/co_world" }
+glam = "*"

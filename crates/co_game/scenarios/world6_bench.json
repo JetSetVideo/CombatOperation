@@ -1,0 +1,83 @@
+{
+ "duration": 9,
+ "shot_every": 0,
+ "mission": 0,
+ "night": true,
+ "god": true,
+ "shots_at": [
+  2.5,
+  4.5,
+  6.5,
+  8.2
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "cam": {
+    "pos": [
+     35,
+     6.5,
+     33
+    ],
+    "look_at": [
+     35,
+     1.5,
+     5
+    ],
+    "fov": 60
+   },
+   "label": "bench: whole wall, three lamps"
+  },
+  {
+   "t": 3.2,
+   "cam": {
+    "pos": [
+     20.5,
+     1.7,
+     12.5
+    ],
+    "look_at": [
+     24.4,
+     1.3,
+     6.4
+    ],
+    "fov": 45
+   },
+   "label": "Recruit lane 24"
+  },
+  {
+   "t": 5.2,
+   "cam": {
+    "pos": [
+     31.5,
+     1.7,
+     12.5
+    ],
+    "look_at": [
+     35.4,
+     1.3,
+     6.4
+    ],
+    "fov": 45
+   },
+   "label": "Regular lane 35"
+  },
+  {
+   "t": 7.2,
+   "cam": {
+    "pos": [
+     42.5,
+     1.7,
+     12.5
+    ],
+    "look_at": [
+     46.4,
+     1.3,
+     6.4
+    ],
+    "fov": 45
+   },
+   "label": "Veteran lane 46"
+  }
+ ]
+}

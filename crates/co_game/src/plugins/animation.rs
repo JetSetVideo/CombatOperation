@@ -45,6 +45,9 @@ pub struct MotionC {
     pub rag_age: f32,
     /// MOTION3: (seconds since the BodyHit reached this actor, chest flinch peak so far m, done).
     pub hit_clock: Option<(f32, f32, bool)>,
+    /// MOTION7: the aim yaw the body draws (rate-limited) and last frame's `AimState.yaw`.
+    pub drawn_aim: Option<f32>,
+    pub last_aim: Option<f32>,
 }
 
 /// Level surface info the footstep sounds need (cached per mission id).
@@ -112,7 +115,7 @@ fn attach_motion(
         let mut state = MotionState::new(props);
         // MOTION3: de-synchronised idles (golden-ratio hash of the actor id).
         state.idle_seed = (actor.map_or(0, |a| a.id.0) as f32 * 0.618_034).fract();
-        ec.insert(MotionC { state, ragdoll: None, last_hit: None, windup: 0.0, footfall_buf: Vec::with_capacity(8), rag_ground_t: 0.0, rag_age: 0.0, hit_clock: None });
+        ec.insert(MotionC { state, ragdoll: None, last_hit: None, windup: 0.0, footfall_buf: Vec::with_capacity(8), rag_ground_t: 0.0, rag_age: 0.0, hit_clock: None, drawn_aim: None, last_aim: None });
         if !has_pose {
             ec.insert(PoseC::default());
         }
@@ -213,8 +216,11 @@ fn animate(
         Option<&WeaponGrip>,
         Has<Player>,
         Option<&super::player::Controller>,
+        Option<&RankC>,
+        Has<Bot>,
     )>,
     mut m6_clock: Local<f32>,
+    (mut test_raise, mut joints): (Local<Option<Option<[f32; 3]>>>, Local<Option<bool>>),
 ) {
     let t0 = std::time::Instant::now();
     *frame_no += 1;
@@ -292,7 +298,8 @@ fn animate(
     let (mut rag_h_max, mut rag_ground_min, mut n_old) = (0.0f32, f32::MAX, 0u32);
     let (mut idle_cm_max, mut n_idle_shift) = (0.0f32, 0u32);
     let (mut bot_flinch_max, mut n_bot_react) = (0.0f32, 0u32);
-    for (tf, mut k, mut mc, mut pc, aim, lo, hp, actor, props, grip, is_player, ctl) in &mut q {
+    let (mut m7_bot_girdle, mut m7_bot_rate, mut m7_raising, mut m7_holding) = (0.0f32, 0.0f32, 0u32, 0u32);
+    for (tf, mut k, mut mc, mut pc, aim, lo, hp, actor, props, grip, is_player, ctl, rank, is_bot) in &mut q {
         n += 1;
         let mc = &mut *mc;
         if let Some(p) = props {
@@ -417,7 +424,7 @@ fn animate(
                 charge = (1.0 - mc.windup / co_motion::JUMP_WINDUP).clamp(0.0, 1.0);
             }
         }
-        let (mut aim_yaw, mut aim_pitch, ads) = aim.map_or((k.body_yaw, 0.0, 0.0), |a| (a.yaw, a.pitch, a.ads));
+        let (mut aim_yaw, mut aim_pitch, mut ads) = aim.map_or((k.body_yaw, 0.0, 0.0), |a| (a.yaw, a.pitch, a.ads));
         // Same convergence as GEAR's held placement (player): the bore bends onto the reticle's
         // world point when it is > 2.5 m away and within ~20 deg, so hands and weapon agree.
         if let (true, Some(a)) = (is_player, aim) {
@@ -428,6 +435,34 @@ fn animate(
                 let n = to_t.normalize();
                 aim_yaw = (-n.x).atan2(-n.z);
                 aim_pitch = n.y.clamp(-1.0, 1.0).asin();
+            }
+        }
+        // QA hook `CO_MOTION7_TEST_RAISE=<t0>,<hold s>[,<rank 0..2>]`: every bot raises and holds (drawn pose only).
+        let mut rank = rank.map(|r| r.0).unwrap_or_default();
+        if let (true, Some([t0, hold, r])) = (is_bot, *test_raise.get_or_insert_with(|| {
+            let v = std::env::var("CO_MOTION7_TEST_RAISE").ok()?;
+            let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            Some([*n.first()?, *n.get(1)?, n.get(2).copied().unwrap_or(1.0)])
+        })) {
+            rank = [co_core::Rank::Recruit, co_core::Rank::Regular, co_core::Rank::Elite][(r as usize).min(2)];
+            let up = co_motion::raise::raise_s(rank);
+            ads = ((m6_t - t0) / up).min((t0 + up + hold + co_motion::raise::LOWER_S - m6_t) / co_motion::raise::LOWER_S).clamp(0.0, 1.0);
+        }
+        // MOTION7: the body follows the aim at a human rate, never in one frame. Aiming or firing is fast enough to stay on
+        // the reticle; bots are limited again here in case their driver still jumps.
+        let raw_yaw = aim_yaw;
+        if !super::player::old_strafe() {
+            if let (true, Some(a), Some(y)) = (is_player, aim, ctl.and_then(|c| c.drawn_aim)) {
+                aim_yaw += co_motion::ang_diff(y, a.yaw); // the controller has limited it, hips included
+            } else if !is_player {
+                let rate = if is_bot { co_motion::turn::GIRDLE_DEG_S } else { co_motion::turn::AIMING_DEG_S };
+                aim_yaw = mc.drawn_aim.map_or(aim_yaw, |y| co_motion::track(y, aim_yaw, rate, dt));
+                mc.drawn_aim = Some(aim_yaw);
+            }
+        }
+        if let (true, Some(a)) = (is_bot, aim) {
+            if let Some(last) = mc.last_aim.replace(a.yaw) {
+                m7_bot_rate = m7_bot_rate.max(co_motion::ang_diff(a.yaw, last).abs().to_degrees() / dt);
             }
         }
         let (mults, mut limp) = load_mults(lo);
@@ -445,7 +480,7 @@ fn animate(
         let spec = gun_key.and_then(|k| models.get(k));
         mc.state.set_gun(spec);
         let grip_in = match grip {
-            Some(g) => Some(GripInput { held: g.held, two_handed: g.two_handed, length_m: g.length_m, grip_from_butt: g.grip_from_butt, foregrip_from_butt: g.foregrip_from_butt }),
+            Some(g) => Some(super::player::grip_input(g)),
             None => fake,
         };
         let input = MotionInput {
@@ -464,7 +499,7 @@ fn animate(
             loadout_bulk: lo.map_or(0.0, |l| l.bulk),
             landing_speed: k.landing_speed,
             ground: &ground,
-            extra: MotionExtra { mults, limp, grip: grip_in, npc: !is_player },
+            extra: MotionExtra { mults, limp, grip: grip_in, npc: !is_player, rank, old_twist: super::player::old_strafe(), joints: *joints.get_or_insert_with(|| !w6_off("B1")), ..Default::default() },
         };
         // Long frames (load): substeps of <= 0.05 s with the root interpolated along the frame's
         // motion, so the gait clock keeps pace with the controller (BUG-011) and every foot plant
@@ -487,6 +522,8 @@ fn animate(
             if (sub.position - root).length() > 2.0 {
                 sub.position = root; // teleport: no interpolation
             }
+            // MOTION7: the controller's roll clock is at the end of this frame.
+            sub.extra.roll = ctl.and_then(|c| c.roll).map(|r| (r.t - dt * (1.0 - (i + 1) as f32 / n_sub as f32)).max(0.0));
             pose = co_motion::step(&mut mc.state, &sub, dt / n_sub as f32);
             falls.extend(mc.state.footfalls.iter().copied());
             if ctl.is_some() {
@@ -522,6 +559,9 @@ fn animate(
             if mc.state.react_hold >= 0.25 {
                 n_bot_react += 1;
             }
+            m7_bot_girdle = m7_bot_girdle.max(mc.state.girdle.abs().to_degrees());
+            m7_raising += (mc.state.raise.port > 0.05) as u32;
+            m7_holding += (ads > 0.99) as u32;
             let cm = (mc.state.idle_side * 4.5 * mc.state.idle_w).abs();
             idle_cm_max = idle_cm_max.max(cm);
             if cm > 2.0 {
@@ -530,6 +570,13 @@ fn animate(
         }
         k.foot_contact = mc.state.foot_contact;
         k.balance = mc.state.balance;
+        if let Some(c) = ctl {
+            // The aim cone stays wide until 0.95 s after the roll began (0.3 s after its end).
+            let since_end = co_motion::roll::NEXT_S - c.roll_wait;
+            if c.roll.is_some() || c.roll_wait > 0.0 && since_end < co_motion::roll::SPREAD_UNTIL_S - co_motion::roll::TOTAL_S {
+                k.balance = k.balance.min(0.2);
+            }
+        }
         // ---- footfalls -> Noise (AI hearing, FXHUD TAP TAP) -------------------------------
         let src = actor.map_or(co_core::EntityId(0), |a| a.id);
         let st = &mc.state;
@@ -596,6 +643,31 @@ fn animate(
             tele.set("motion3.arm_ext_r", sk_ext(co_body::Joint::ShoulderR, co_body::Joint::WristR) as f64);
             tele.set("motion3.arm_ext_l", sk_ext(co_body::Joint::ShoulderL, co_body::Joint::WristL) as f64);
             tele.set("motion3.shoulder", st.shoulder as f64);
+            if let Some(r) = ctl.and_then(|c| c.roll) {
+                let (_, top) = co_motion::fold::extent(p, &st.props);
+                tele.set("motion7.roll_t", r.t as f64);
+                if (co_motion::roll::LOW_S[0]..=co_motion::roll::LOW_S[1]).contains(&r.t) {
+                    let m = tele.counters.get("motion7.roll_top_m").copied().unwrap_or(0.0);
+                    tele.set("motion7.roll_top_m", m.max(top as f64));
+                }
+            } else {
+                tele.set("motion7.roll_t", -1.0);
+            }
+            // MOTION7 (ANIM-1) joint angles of the drawn pose, degrees.
+            let an = co_motion::limits::measure(p);
+            tele.set("motion7.girdle_pelvis_deg", an.girdle as f64);
+            tele.set("motion7.lumbar_deg", (st.girdle.to_degrees() * co_motion::turn::TWIST_SHARE[0]) as f64);
+            tele.set("motion7.pelvis_feet_deg", st.pel_yaw.to_degrees() as f64);
+            tele.set("motion7.aim_lag_deg", co_motion::ang_diff(raw_yaw, aim_yaw).to_degrees() as f64);
+            tele.set("motion7.body_aim_deg", co_motion::ang_diff(k.body_yaw, raw_yaw).to_degrees() as f64);
+            let gm = tele.counters.get("motion7.girdle_max_deg").copied().unwrap_or(0.0);
+            tele.set("motion7.girdle_max_deg", gm.max(st.girdle.abs().to_degrees() as f64));
+            if st.girdle.abs().to_degrees() > co_motion::turn::GIRDLE_MAX_DEG + 1.0 {
+                tele.add("motion7.limit_hits", 1.0);
+            }
+            for (key, v) in [("motion7.knee_l_deg", an.knee[0]), ("motion7.knee_r_deg", an.knee[1]), ("motion7.ankle_l_deg", an.ankle[0]), ("motion7.ankle_r_deg", an.ankle[1])] {
+                tele.set(key, v as f64);
+            }
             tele.set("motion3.recoil", st.recoil.x as f64);
             tele.set("motion3.flinch", st.hits.flinch as f64);
             tele.set("motion3.sprint", st.sprint as f64);
@@ -709,6 +781,12 @@ fn animate(
         }
     }
     tele.set("motion.actors", n as f64);
+    tele.set("motion7.bot_girdle_deg", m7_bot_girdle as f64);
+    tele.set("motion7.bot_aim_deg_s", m7_bot_rate as f64);
+    let m = tele.counters.get("motion7.bot_aim_max_deg_s").copied().unwrap_or(0.0);
+    tele.set("motion7.bot_aim_max_deg_s", m.max(m7_bot_rate as f64));
+    tele.set("motion7.bots_port_arms", m7_raising as f64);
+    tele.set("motion7.bots_holding", m7_holding as f64);
     tele.set("motion.ragdolls", n_rag as f64);
     tele.set("motion.ragdolls_resting", n_rest as f64);
     tele.set("motion2.steps_this_frame", n_steps as f64);

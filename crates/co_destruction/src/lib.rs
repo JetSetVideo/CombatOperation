@@ -11,7 +11,9 @@
 //! an exact pairwise solver; flammable cells ignite at `ignition_temp`, burn
 //! down and lick their neighbours. Power flows generator -> cable/switch ->
 //! lamp/alarm; cuts, wrecks and water shorts turn things off downstream.
+pub mod bomb;
 pub mod debris;
+pub mod drums;
 pub mod merge;
 pub mod power;
 pub mod props;

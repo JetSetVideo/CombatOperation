@@ -4,6 +4,7 @@
 //! MAPS owns `maps/` + `analysis.rs`; MISSIONS owns `missions.rs` + `scoring.rs`.
 pub mod analysis;
 pub mod def;
+pub mod grown;
 pub mod maps;
 pub mod missions;
 pub mod scoring;

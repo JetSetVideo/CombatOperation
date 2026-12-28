@@ -83,11 +83,11 @@ fn rigid_pieces_are_closed_and_hide_the_cuts() {
     for s in &ALL {
       for round in [0.0, 0.35, 0.65, 0.78] {
         let all = pieces(s, round);
-        assert_eq!(all.len(), 9);
+        assert_eq!(all.len(), 10);
         let mut tris = 0;
         for (p, m) in &all {
             good(&format!("{:?} {p:?}", s.morph), m);
-            tris += m.check().tris * if matches!(p, Piece::Pelvis | Piece::Belly | Piece::Ribs | Piece::Chest) { 1 } else { 2 };
+            tris += m.check().tris * if matches!(p, Piece::Pelvis | Piece::Belly | Piece::Ribs | Piece::Chest | Piece::Neck) { 1 } else { 2 };
         }
         // Step between two torso pieces when 40 deg of twist are shared over the three cuts, 16 deg at most.
         let mut worst = 0.0f32;
@@ -128,6 +128,38 @@ fn rigid_pieces_are_closed_and_hide_the_cuts() {
             assert!(worst < 0.03 && bend < 20.0 && tris <= 4000, "{worst} {bend} {tris}");
         }
       }
+    }
+}
+
+#[test]
+fn one_buffer_per_colour_keeps_every_triangle() {
+    for (p, m) in pieces(&STOCKY, 0.0) {
+        let (all, cut) = (m.bake(), m.bake_by_tag());
+        assert_eq!(cut.iter().map(|c| c.1.idx.len()).sum::<usize>(), all.idx.len(), "{p:?}");
+        assert!(cut.windows(2).all(|w| w[0].0 < w[1].0));
+        for (tag, b) in &cut {
+            assert!(b.idx.iter().all(|i| (*i as usize) < b.pos.len()) && b.pos.len() == b.nrm.len(), "{p:?} {tag}");
+            // Same triangles: each corner still finds its own position and normal in the whole bake.
+            assert!((0..b.pos.len()).all(|i| (0..all.pos.len()).any(|k| all.pos[k] == b.pos[i] && all.nrm[k] == b.nrm[i])));
+        }
+    }
+    let tags: Vec<u8> = pieces(&LEAN, 0.0)[0].1.bake_by_tag().iter().map(|c| c.0).collect();
+    assert_eq!(tags, [JACKET, TROUSERS, BELT]);
+}
+
+#[test]
+fn garments_clear_the_body() {
+    for s in &ALL {
+        for (y0, y1, ease, flare) in [(1.05, 1.3, 0.02, 0.0), (0.7, 1.0, 0.015, 0.03)] {
+            let (k, g) = (s.props[0] / 1.85, garment(s, y0 * s.props[0] / 1.85, y1 * s.props[0] / 1.85, ease, flare));
+            good("garment", &g);
+            let y = (y0 * 0.4 + y1 * 0.6) * k;
+            let r = torso_at(s, y.max(s.torso[1].0 * 0.01));
+            for a in 0..16 {
+                let p = r.point(a as f32 * 0.3927);
+                assert!(g.winding(glam::Vec3::new(p.x, y, p.z)) > 0.9, "{:?} {p}", s.morph);
+            }
+        }
     }
 }
 

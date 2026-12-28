@@ -26,15 +26,25 @@ use co_body::{hitboxes_into, pose_is_valid, rest_pose, Archetype, BodyDims, Body
 use co_combat as cc;
 use std::collections::HashMap;
 
+/// Wave 6: rank blocks on the upper arms (row D3).
+mod rank;
+/// Wave 6: the agent's knife in hand and on the belt (row E1).
+pub mod knife;
+/// Wave 6: guns as targets and guns on the floor (row E3).
+pub mod ground;
+/// Wave 6: the syringe that stays in a man (row E6).
+mod dart;
+
 pub struct GearPlugin;
 
 impl Plugin for GearPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(GearActive)
+        app.add_plugins((rank::plugin, knife::plugin, ground::plugin, dart::plugin))
+            .insert_resource(GearActive)
             .init_resource::<GearCost>()
             .add_systems(Startup, init_gear_assets)
             .add_systems(PostStartup, gun_rack)
-            .add_systems(Update, (attach_gear, write_grips).chain().in_set(CoSet::Movement))
+            .add_systems(Update, (attach_gear, refit_gear, write_grips).chain().in_set(CoSet::Movement))
             .init_resource::<MagDrops>()
             .add_systems(Update, (place_gear, barrel_glow, mag_drops).chain().in_set(CoSet::Rig));
     }
@@ -239,7 +249,8 @@ fn init_gear_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mu
     let mut models = Vec::new();
     let (mut by_id, mut by_name, mut names) = (HashMap::new(), HashMap::new(), Vec::new());
     let mut tris = 0usize;
-    for d in cc::catalogue() {
+    // The dart pistol is issued, not chosen: ARMS keeps it out of `catalogue()`.
+    for d in cc::catalogue().into_iter().chain([cc::weapons::dart_pistol()]) {
         let fam = family_of(&d);
         // The crossbow's "suppressed" flag means quiet, not a can.
         let can = d.suppressed && fam != GunFamily::Crossbow;
@@ -351,7 +362,12 @@ fn player_loadout(level: Option<&LevelInfo>) -> Vec<&'static str> {
         .and_then(|l| co_world::missions::missions().into_iter().find(|m| m.id == l.mission_id))
         .map(|m| m.loadout.iter().filter_map(|n| cc::weapons::by_name(n)).map(|d| d.id).collect::<Vec<_>>())
         .filter(|v| v.len() == 5);
-    from_mission.unwrap_or_else(|| cc::era_loadout(year).to_vec())
+    let mut v = from_mission.unwrap_or_else(|| cc::era_loadout(year).to_vec());
+    // Wave 6 (E6): the dart pistol sits where the louder sidearm was (`combat.rs::equip_player`).
+    if let (false, Some((gone, _))) = (w6_off("E6"), level.and_then(|l| cc::dart::issue(l.mission_id))) {
+        v.iter_mut().filter(|id| **id == gone).for_each(|id| *id = cc::weapons::DART_ID);
+    }
+    v
 }
 
 /// Bot weapon model: bots.rs arms bot `i` (Actor.id = 100 + i) with `bot_weapon(i)`;
@@ -415,8 +431,6 @@ fn attach_gear(
             let (h, b, cast) = nr.map(|n| (n.height, n.build, n.archetype)).unwrap_or((1.8, 0.5, None));
             Archetype::derive_cast(h, b, cast, actor.id.0, is_player).2
         });
-        let d = BodyDims::from(&props);
-        let g = Girth::from(&props);
         let s = props.height / 1.8;
         let mut n_long = 0;
         let spots: Vec<CarrySpot> = loadout
@@ -452,9 +466,9 @@ fn attach_gear(
                 current,
                 rest: rest_pose(&props),
                 s,
-                hip_half: d.hip_half + 0.072 * s * g.torso,
-                chest_depth: 0.122 * s * g.torso,
-                belly_depth: 0.12 * s * g.torso,
+                hip_half: girths(&props).0,
+                chest_depth: girths(&props).1,
+                belly_depth: girths(&props).2,
                 drop: None,
                 props,
                 strap,
@@ -467,14 +481,34 @@ fn attach_gear(
     cost.us = t0.elapsed().as_secs_f64() * 1e6;
 }
 
+/// (hips half width, chest depth, belly depth) where gear hangs: the wave 5 numbers, or BODY's table where that is wider.
+fn girths(p: &Proportions) -> (f32, f32, f32) {
+    let (d, g, s, m) = (BodyDims::from(p), Girth::from(p), p.height / 1.8, co_body::bodies::measures(p));
+    ((d.hip_half + 0.072 * s * g.torso).max(m.hip_half), (0.122 * s * g.torso).max(m.chest_back.max(m.chest_front)), (0.12 * s * g.torso).max(m.belly_front))
+}
+
+/// BODY gives a bot his body after GEAR has met him: hang everything again.
+fn refit_gear(mut q: Query<(&mut Gear, &ProportionsC), Changed<ProportionsC>>) {
+    for (mut g, p) in &mut q {
+        if g.props != p.0 {
+            (g.hip_half, g.chest_depth, g.belly_depth) = girths(&p.0);
+            (g.s, g.rest, g.props) = (p.0.height / 1.8, rest_pose(&p.0), p.0);
+        }
+    }
+}
+
 fn write_grips(
     assets: Option<Res<GearAssets>>,
-    mut q: Query<(&mut Gear, &mut WeaponGrip, Option<&LoadoutView>, Option<&Health>, Option<&PoseC>)>,
+    mut q: Query<(&mut Gear, &mut WeaponGrip, Option<&LoadoutView>, Option<&Health>, Option<&PoseC>, Option<&ConditionC>, Has<ground::EmptyHands>)>,
     mut cost: ResMut<GearCost>,
 ) {
     let t0 = std::time::Instant::now();
     let Some(a) = assets else { return };
-    for (mut gear, mut grip, lo, hp, pose) in &mut q {
+    for (mut gear, mut grip, lo, hp, pose, cond, empty) in &mut q {
+        if empty {
+            grip.held = false;
+            continue;
+        }
         // Player: COMBAT's LoadoutView; bots: the name AI2 seeded (may change at runtime).
         let wanted = match lo {
             Some(lo) => a.lookup(lo.weapon_name.as_str()),
@@ -487,7 +521,7 @@ fn write_grips(
         let spec = &model.spec;
         let alive = hp.is_none_or(|h| h.alive) && !pose.is_some_and(|p| p.ragdoll);
         let (phase, prog) = lo.map(|l| (l.switch_phase, l.switch_progress)).unwrap_or((0, 0.0));
-        grip.held = alive && cg::held_in_switch(phase, prog);
+        grip.held = alive && cg::held_in_switch(phase, prog) && !is_held(cond);
         grip.two_handed = spec.two_handed;
         grip.length_m = spec.length;
         grip.grip_from_butt = spec.grip_from_butt;
@@ -505,6 +539,11 @@ fn write_grips(
 }
 
 // --- systems: Rig -------------------------------------------------------------------------
+
+/// Somebody holds this man (row E1): his hands are off his gun.
+fn is_held(c: Option<&ConditionC>) -> bool {
+    c.is_some_and(|c| c.kind == CondKind::Held)
+}
 
 fn frame_rot(f: &BodyFrame) -> Quat {
     Quat::from_mat3(&Mat3::from_cols(f.right, f.up, -f.fwd)).normalize()
@@ -553,7 +592,7 @@ fn place_gear(
     time: Res<Time>,
     assets: Option<Res<GearAssets>>,
     solids: Res<WorldSolids>,
-    mut actors: Query<(&Transform, &mut Gear, &mut WeaponGrip, Option<&PoseC>, Option<&AimState>, Option<&LoadoutView>, Option<&Health>, Has<Player>, Option<&Kinematics>), Without<GearItem>>,
+    mut actors: Query<(&Transform, &mut Gear, &mut WeaponGrip, Option<&PoseC>, Option<&AimState>, Option<&LoadoutView>, Option<&Health>, Has<Player>, Option<&Kinematics>, Option<&ConditionC>, Has<ground::EmptyHands>), Without<GearItem>>,
     mut items: Query<(&mut Transform, &mut GearItem, &mut Visibility), (Without<Gear>, Without<GearMesh>)>,
     mut parts: Query<(&mut Mesh3d, &mut Visibility), (With<GearMesh>, Without<GearItem>)>,
     mut straps: Query<(&mut Transform, &mut Visibility), (With<StrapPiece>, Without<GearItem>, Without<Gear>, Without<GearMesh>)>,
@@ -569,7 +608,7 @@ fn place_gear(
     let (mut n_items, mut n_held, mut n_drop) = (0u32, 0u32, 0u32);
     // CHAR4 (H7 "AK support hand"): bots' left palm vs their long gun's fore-grip (max / mean over bots).
     let (mut bot_fore_max, mut bot_fore_sum, mut n_bot_long, mut bot_worst_gait) = (0.0f32, 0.0f32, 0u32, -1.0f32);
-    for (tf, mut gear, mut grip, pose_c, aim, lo, hp, is_player, kin) in &mut actors {
+    for (tf, mut gear, mut grip, pose_c, aim, lo, hp, is_player, kin, cond, empty) in &mut actors {
         // 1. World-space pose (stack copy, no allocation).
         let (src, world) = match pose_c {
             Some(pc) if pose_is_valid(&pc.pose) => (&pc.pose, pc.ragdoll),
@@ -642,6 +681,10 @@ fn place_gear(
             2 => cg::blend_via(carry_world(cur, cur_spot), held, prog * 2.0, via, half_len),
             _ => held,
         };
+        // Wave 6 (E1): a hostage's gun hangs across his CHEST; on his back it would stand in the agent holding him.
+        if is_held(cond) {
+            place = to_world(chest, cg::chest_sling_local(spec, s, chest_depth));
+        }
 
         // 3. Death: the weapon leaves the hands, falls, bounces, rests on its side.
         // QA hook: `CO_GEAR_TEST_DROP=<s>` drops the player's weapon after s seconds (visual test only).
@@ -674,7 +717,8 @@ fn place_gear(
         let cur_spot_raw = cur_slot.map(|i| gear.spots[i]).unwrap_or(cur_spot);
         let spot_hidden = !matches!(cur_spot_raw, CarrySpot::Stowed) && !cg::body_shows(gear.policy, cur_spot_raw, false)
             || matches!(cur_spot_raw, CarrySpot::Stowed) && gear.policy != CarryPolicy::Military;
-        let hand_shown = dead || phase == 0 || grip.held || !spot_hidden;
+        // Wave 6 (E1): while the knife is in the right palm the gun is not.
+        let hand_shown = (dead || phase == 0 || grip.held || !spot_hidden) && !(is_player && !dead && knife::hands_busy(&tel)) && !empty;
         if let Ok((mut t, mut item, mut vis)) = items.get_mut(gear.hand) {
             set_model(&mut item, cur, &a, &mut parts);
             t.translation = place.0;

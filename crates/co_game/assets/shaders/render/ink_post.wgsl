@@ -46,7 +46,7 @@ struct InkSettings {
     h: vec4<f32>,
     // FX6 (E2/E3): x impact-frame ink inversion 0..1, y heat shimmer 0..1, zw impact point (uv)
     i: vec4<f32>,
-    // wave 6 seat (LETTER-16): x hand-drawn accidents 0 clean, 1 hand, 1.4 lavish; yzw reserved; unread until lane FX draws them
+    // wave 6 seat (LETTER-16): x hand-drawn accidents (row I4, lane FX) 0 clean, 1 hand, 1.4 lavish; yzw reserved
     j: vec4<f32>,
 }
 @group(0) @binding(4) var<uniform> s: InkSettings;
@@ -190,8 +190,23 @@ fn dots(uv: vec2<f32>, cell: f32, cov: f32, aa: f32) -> f32 {
     return mix(m, c, smoothstep(0.12, 0.3, aa));
 }
 
+// Row I4 (LETTER-16): how far the hand may err on this surface: s.j.x on flat walls and floors, 0 on anything curved (people).
+var<private> hand: f32 = 0.0;
+
 // Broken, tapered hatch strokes along `dir` (plane coordinates, metres). width = ink fraction of the spacing.
-fn hatch(uv: vec2<f32>, dir: vec2<f32>, cell: f32, width: f32, aa: f32, seed: f32) -> f32 {
+fn hatch(uv: vec2<f32>, dir_in: vec2<f32>, cell_in: f32, width: f32, aa: f32, seed: f32) -> f32 {
+    var dir = dir_in;
+    var cell = cell_in;
+    var miss = 1.0;
+    if (hand > 0.0) {
+        // the hand moves on every 2.5 m: another angle (+-5 degrees) and another spacing (+-18 %), the same tomorrow
+        let patch_id = floor(uv / 2.5);
+        let a = (hash21(patch_id + 3.7) - 0.5) * 0.1745 * hand;
+        dir = vec2<f32>(dir_in.x - dir_in.y * a, dir_in.y + dir_in.x * a);
+        cell = cell_in * (1.0 + (hash21(patch_id + 11.3) - 0.5) * 0.36 * hand);
+        // 7 strokes in 100 were forgotten
+        miss = step(0.07 * hand, hash21(vec2<f32>(floor(dot(uv, vec2<f32>(-dir.y, dir.x)) / cell), seed + 29.0)));
+    }
     let h = dot(uv, vec2<f32>(-dir.y, dir.x)) / cell;
     let li = floor(h);
     let r1 = hash21(vec2<f32>(li, seed));
@@ -200,7 +215,7 @@ fn hatch(uv: vec2<f32>, dir: vec2<f32>, cell: f32, width: f32, aa: f32, seed: f3
     let sp = fract(dot(uv, dir) / (cell * (5.0 + 6.0 * r1)) + r2 * 7.31);
     let tp = smoothstep(0.0, 0.18, sp) * (1.0 - smoothstep(0.80, 0.96, sp));
     let wd = min(width, 0.9) * tp * (0.375 + 0.25 * r2);
-    return 1.0 - smoothstep(wd - aa, wd + aa, abs(h - li - 0.5));
+    return (1.0 - smoothstep(wd - aa, wd + aa, abs(h - li - 0.5))) * miss;
 }
 // the parts of a hatch that do not vary along it: cells under ~3 px print the mean tone, faint hatches fade in
 fn hatch_tone(m: f32, width: f32, aa: f32) -> f32 {
@@ -375,12 +390,22 @@ fn lines(px: vec2<f32>, wob: vec2<f32>, sky: bool, scale: f32, dims: vec2<i32>, 
     let nu = nrm(oi - vec2<i32>(0, ri), dims);
     let nd = nrm(oi + vec2<i32>(0, ri), dims);
     let gn = max(length(nr - nl), length(nd - nu));
-    let crease = smoothstep(0.35, 0.6, gn);
+    // row I4: 6 % of the INTERIOR line is not there (gaps of 5 to 16 px), on flat surfaces beyond arm's length only. A silhouette
+    // is never broken, and a round body (a guard) never qualifies.
+    var kept = 1.0;
+    if (s.j.x > 0.0) {
+        let flat_k = step(0.99, max(abs(nf.x), max(abs(nf.y), abs(nf.z)))) * smoothstep(3.0, 5.0, o.zf);
+        let per_m = 1.0 / max(o.zf * 0.012, 0.03);
+        let oct = exp2(floor(log2(per_m)));
+        let v = vnoise(vec2<f32>(dot(wpf, vec3<f32>(1.0, 0.37, 0.61)), dot(wpf, vec3<f32>(-0.53, 1.0, 0.29))) * oct);
+        kept = 1.0 - flat_k * min(s.j.x, 1.0) * (1.0 - smoothstep(0.13, 0.17, v));
+    }
+    let crease = smoothstep(0.35, 0.6, gn) * kept;
     let ml = colr(oi - vec2<i32>(ri, 0), dims);
     let mr = colr(oi + vec2<i32>(ri, 0), dims);
     let mu = colr(oi - vec2<i32>(0, ri), dims);
     let md = colr(oi + vec2<i32>(0, ri), dims);
-    let mat = max(mat_edge(ml, mr), mat_edge(mu, md)) * select(1.0, 0.0, sky);
+    let mat = max(mat_edge(ml, mr), mat_edge(mu, md)) * select(1.0, 0.0, sky) * kept;
 
     // brush pressure varies along the stroke; far lines lighten a little
     let pressure = mix(0.8, 1.0, wob.x + 0.5);
@@ -469,6 +494,7 @@ fn tones(wp: vec3<f32>, w3: vec3<f32>, gdir: vec2<f32>, per: f32, foot: f32, cov
     let xm = w3.x >= w3.z;
     let uv = select(select(wp.xy, wp.zy, xm), wp.xz, ym);
     let m = max(w3.y, max(w3.x, w3.z));
+    hand = select(0.0, s.j.x, m >= 0.98);
     var sum = m * tone_plane(uv, select(wdir, gdir, ym), ca, 0.8 * foot / ca, fr, cov, w1, w2);
     if (m < 0.98) {
         if (w3.x > 0.02 && (ym || !xm)) { sum += w3.x * tone_plane(wp.zy, wdir, ca, 0.8 * foot / ca, fr, cov, w1, w2); }

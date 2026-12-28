@@ -20,6 +20,8 @@
 //! QA hooks: `CO_PROPS_TESTBED=1` (glass pane, 2 barrels, ammo crate, fuel tank, kick barrel, a lone ammo crate to shoot for
 //! its spill, in front of the spawn),
 //! `CO_PROPS_TEST_KICK=<s>` (a real `KickHit` on the kick barrel at sim time s).
+mod drums;
+
 use crate::cli::Args;
 use crate::state::*;
 use bevy::prelude::*;
@@ -49,6 +51,10 @@ impl Plugin for PropsPlugin {
             return;
         }
         app.add_systems(Startup, spawn_props).add_systems(Update, (test_kick, props_sim, props_draw).chain().in_set(CoSet::Destruction));
+        if !w6_off("E2") {
+            app.add_systems(Update, adopt_barrels.in_set(CoSet::Destruction).after(props_sim));
+            drums::plugin(app);
+        }
     }
 }
 
@@ -184,6 +190,8 @@ struct PropsRt {
     fx: bool,
     kick_at: Option<f32>,
     kick_barrel: Option<usize>,
+    /// E2: the level's own barrels (`InteractiveKind::ExplosiveBarrel`), id -> prop.
+    level_barrels: HashMap<u32, usize>,
     events_out: HashMap<&'static str, u32>,
     us: f32,
     t: f32,
@@ -252,6 +260,16 @@ fn spawn_props(
     mut solids: ResMut<WorldSolids>,
 ) {
     let mut defs: Vec<PhysPropDef> = co_world::maps::level(args.mission).or_else(|| co_world::maps::level(0)).map(|l| l.phys_props).unwrap_or_default();
+    // E2: one owner of barrels. With the row off DESTRUCTION simulates the level's own ones, as before.
+    let mut level_barrels = HashMap::new();
+    if !w6_off("E2") {
+        for i in co_world::maps::level(args.mission).or_else(|| co_world::maps::level(0)).map(|l| l.interactives).unwrap_or_default() {
+            if i.kind == co_world::InteractiveKind::ExplosiveBarrel {
+                level_barrels.insert(i.id, defs.len());
+                defs.push(PhysPropDef { kind: PropKind::ExplosiveBarrel, pos: i.center - Vec3::Y * i.size.y * 0.5, yaw: 0.0, size: i.size, tag: format!("level barrel {}", i.id) });
+            }
+        }
+    }
     let testbed_on = env_on("CO_PROPS_TESTBED");
     if testbed_on {
         defs.extend(testbed(spawns.player, spawns.player_yaw));
@@ -451,6 +469,7 @@ fn spawn_props(
         fx: (env_on("CO_FX6_OFF") || env_on("CO_PROPS_FX")) && !env_on("CO_PROPS_FX_OFF"),
         kick_at,
         kick_barrel,
+        level_barrels,
         events_out: HashMap::new(),
         us: 0.0,
         t: 0.0,
@@ -679,6 +698,19 @@ fn props_sim(
         }
     }
     rt.us = t0.elapsed().as_secs_f32() * 1.0e6;
+}
+
+/// The level's `InteractiveC` of a barrel stays the thing missions read: hidden, and off once the barrel is gone.
+fn adopt_barrels(mut commands: Commands, rt: Res<PropsRt>, mut all: Query<(Entity, &mut InteractiveC)>) {
+    for (e, mut ic) in &mut all {
+        let Some(&i) = rt.level_barrels.get(&ic.id) else { continue };
+        if ic.is_added() {
+            commands.entity(e).insert(Visibility::Hidden);
+        }
+        if ic.on && rt.sim.props[i].dead {
+            (ic.on, ic.hp) = (false, 0.0);
+        }
+    }
 }
 
 fn spawn_puff(rt: &mut PropsRt, pos: Vec3, vel: Vec3, size: f32) {

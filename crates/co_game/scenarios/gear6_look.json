@@ -1,0 +1,15 @@
+{
+ "duration": 4.7,
+ "shot_every": 1000,
+ "shots_at": [
+  4.2
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "look",
+   "slot": 0,
+   "god": true
+  }
+ ]
+}

@@ -727,6 +727,9 @@ mod tests {
             height_patches: vec![],
             phys_props: vec![],
             entrances: vec![],
+            scenes: Vec::new(),
+                drum_ramps: Vec::new(),
+                grown: Vec::new(),
         };
         apply_specs(&mut lvl);
         assert_eq!(lvl.objectives.len(), objective_specs(4).len());

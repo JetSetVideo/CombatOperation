@@ -1,0 +1,43 @@
+{
+ "_comment": "The agent stays at the spawn, the camera looks over M0. With CO_W6_CONDITION=asleep@4,60 CO_W6_ON=E6 (body finding) or CO_GEAR6_DISARM=3 CO_W6_ON=E3,E4.",
+ "duration": 48,
+ "shot_every": 2.0,
+ "mission": 0,
+ "god": true,
+ "keys": [
+  {
+   "t": 0,
+   "cam": {
+    "pos": [
+     9,
+     11,
+     -38
+    ],
+    "look_at": [
+     4,
+     6.6,
+     -45.5
+    ],
+    "fov": 50
+   },
+   "label": "watch"
+  },
+  {
+   "t": 47,
+   "cam": {
+    "pos": [
+     9,
+     11,
+     -38
+    ],
+    "look_at": [
+     4,
+     6.6,
+     -45.5
+    ],
+    "fov": 50
+   },
+   "label": "end"
+  }
+ ]
+}

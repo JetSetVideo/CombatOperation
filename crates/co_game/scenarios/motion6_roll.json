@@ -1,0 +1,339 @@
+{
+ "duration": 20.6,
+ "mission": 0,
+ "god": true,
+ "shots_at": [
+  1.56,
+  1.64,
+  1.72,
+  1.8,
+  1.88,
+  1.96,
+  2.04,
+  2.12,
+  2.25,
+  3.46,
+  3.54,
+  3.62,
+  3.7,
+  3.78,
+  3.86,
+  3.94,
+  4.02,
+  4.15
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "label": "idle",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "slot": 1
+  },
+  {
+   "t": 1.0,
+   "label": "run fwd",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "slot": 1
+  },
+  {
+   "t": 1.5,
+   "label": "roll fwd",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "crouch": true,
+   "slot": 1
+  },
+  {
+   "t": 2.3,
+   "label": "up",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "jump": true,
+   "slot": 1
+  },
+  {
+   "t": 2.9,
+   "label": "run left",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    -1,
+    0
+   ],
+   "sprint": true,
+   "slot": 1
+  },
+  {
+   "t": 3.4,
+   "label": "roll left",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    -1,
+    0
+   ],
+   "sprint": true,
+   "crouch": true,
+   "slot": 1
+  },
+  {
+   "t": 4.2,
+   "label": "up",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "jump": true,
+   "slot": 1
+  },
+  {
+   "t": 4.8,
+   "label": "run right",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    1,
+    0
+   ],
+   "sprint": true,
+   "slot": 1
+  },
+  {
+   "t": 5.3,
+   "label": "roll right",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    1,
+    0
+   ],
+   "sprint": true,
+   "crouch": true,
+   "slot": 1
+  },
+  {
+   "t": 6.1,
+   "label": "up",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "jump": true,
+   "slot": 1
+  },
+  {
+   "t": 6.7,
+   "label": "run fwd right",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    0.7,
+    0.7
+   ],
+   "sprint": true,
+   "slot": 1
+  },
+  {
+   "t": 7.2,
+   "label": "roll fwd right",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    0.7,
+    0.7
+   ],
+   "sprint": true,
+   "crouch": true,
+   "slot": 1
+  },
+  {
+   "t": 8.0,
+   "label": "up",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "jump": true,
+   "slot": 1
+  },
+  {
+   "t": 8.6,
+   "label": "run fwd left",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    -0.7,
+    0.7
+   ],
+   "sprint": true,
+   "slot": 1
+  },
+  {
+   "t": 9.1,
+   "label": "roll fwd left",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    -0.7,
+    0.7
+   ],
+   "sprint": true,
+   "crouch": true,
+   "slot": 1
+  },
+  {
+   "t": 9.9,
+   "label": "up",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "jump": true,
+   "slot": 1
+  },
+  {
+   "t": 10.5,
+   "label": "run fwd",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "slot": 1
+  },
+  {
+   "t": 11.0,
+   "label": "roll fwd",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    0,
+    1
+   ],
+   "sprint": true,
+   "crouch": true,
+   "slot": 1
+  },
+  {
+   "t": 11.8,
+   "label": "up",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "jump": true,
+   "slot": 1
+  },
+  {
+   "t": 12.4,
+   "label": "run left",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    -1,
+    0
+   ],
+   "sprint": true,
+   "slot": 1
+  },
+  {
+   "t": 12.9,
+   "label": "roll left",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    -1,
+    0
+   ],
+   "sprint": true,
+   "crouch": true,
+   "slot": 1
+  },
+  {
+   "t": 13.7,
+   "label": "up",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "jump": true,
+   "slot": 1
+  },
+  {
+   "t": 14.3,
+   "label": "run right",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    1,
+    0
+   ],
+   "sprint": true,
+   "slot": 1
+  },
+  {
+   "t": 14.8,
+   "label": "roll right",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    1,
+    0
+   ],
+   "sprint": true,
+   "crouch": true,
+   "slot": 1
+  },
+  {
+   "t": 15.6,
+   "label": "up",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "jump": true,
+   "slot": 1
+  },
+  {
+   "t": 16.2,
+   "label": "run fwd right",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    0.7,
+    0.7
+   ],
+   "sprint": true,
+   "slot": 1
+  },
+  {
+   "t": 16.7,
+   "label": "roll fwd right",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    0.7,
+    0.7
+   ],
+   "sprint": true,
+   "crouch": true,
+   "slot": 1
+  },
+  {
+   "t": 17.5,
+   "label": "up",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "jump": true,
+   "slot": 1
+  },
+  {
+   "t": 18.1,
+   "label": "run fwd left",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    -0.7,
+    0.7
+   ],
+   "sprint": true,
+   "slot": 1
+  },
+  {
+   "t": 18.6,
+   "label": "roll fwd left",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    -0.7,
+    0.7
+   ],
+   "sprint": true,
+   "crouch": true,
+   "slot": 1
+  },
+  {
+   "t": 19.4,
+   "label": "up",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "jump": true,
+   "slot": 1
+  },
+  {
+   "t": 20.0,
+   "label": "end",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "slot": 1
+  }
+ ]
+}

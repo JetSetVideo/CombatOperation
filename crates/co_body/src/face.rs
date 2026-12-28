@@ -16,6 +16,16 @@ pub const EYE_UP: f32 = 0.124;
 /// Front surface of the face at the eye line (head-local -Z distance), reference body.
 pub const EYE_FWD: f32 = 0.09;
 
+/// The drawn head without hair and hat: egg shapes (centre, half size) in the head frame of the 1.8 m reference body, scaled
+/// with height and `head_scale`. Skull, jaw, nose, ears. Shared with the test that lays the hit boxes over the drawing.
+pub const SKULL: [([f32; 3], [f32; 3]); 5] = [
+    ([0.0, 0.125, 0.005], [0.08, 0.1, 0.095]),
+    ([0.0, 0.055, -0.03], [0.062, 0.05, 0.062]),
+    ([0.0, 0.098, -0.094], [0.014, 0.028, 0.022]),
+    ([-0.08, 0.112, 0.005], [0.014, 0.028, 0.02]),
+    ([0.08, 0.112, 0.005], [0.014, 0.028, 0.02]),
+];
+
 /// Yaw of a direction (0 = -Z, + = toward -X, matching `Quat::from_rotation_y`).
 fn yaw_of(d: Vec3) -> f32 {
     (-d.x).atan2(-d.z)

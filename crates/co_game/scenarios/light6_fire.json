@@ -1,0 +1,2 @@
+{"duration": 6.0, "shot_every": 0, "shots_at": [2.0, 3.0, 3.03, 3.06, 3.5, 4.1, 4.7], "god": true,
+ "keys": [{"t": 0.0, "slot": 0, "aim": true, "label": "aim"}, {"t": 2.5, "slot": 0, "aim": true, "fire": true, "label": "fire"}, {"t": 3.2, "slot": 0, "aim": true, "label": "after"}]}

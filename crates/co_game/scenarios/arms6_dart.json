@@ -1,0 +1,53 @@
+{
+ "duration": 15,
+ "shot_every": 0,
+ "mission": 0,
+ "night": false,
+ "god": true,
+ "shots_at": [
+  4,
+  5,
+  8.5,
+  10.2,
+  10.6,
+  11.0,
+  11.6,
+  12.4,
+  14.5
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "weapon_key": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "dart pistol, 9 m behind him"
+  },
+  {
+   "t": 3,
+   "fire": true,
+   "weapon_key": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "label": "ONE PRESS of fire"
+  },
+  {
+   "t": 3.2,
+   "weapon_key": 1,
+   "cam": {
+    "pos": [
+     35,
+     13,
+     21
+    ],
+    "look_at": [
+     35,
+     0,
+     9
+    ],
+    "fov": 70
+   },
+   "label": "sleeps 6 to 8 s later"
+  }
+ ]
+}

@@ -26,13 +26,21 @@ pub enum Activity {
     Flee,
     /// No cover: stand and shoot.
     Engage,
-    /// "HALT!": weapon up, no shot yet (gate 6.2; the published state stays Searching). Nothing chooses it before.
+    /// "HALT!": weapon up, no shot yet (D2; the published state stays Searching). Also: gun on the corner he left by.
     Challenge,
+    /// Threat budget: go round to where the agent will leave, then hold that corner.
+    Flank,
+    /// A recruit stays with an armed man instead of thinking for himself.
+    Follow,
+    /// Walk to a man on the ground, kneel, check him, wake him.
+    CheckBody,
+    /// No weapon in his hands: `disarm::choose` decides.
+    Disarmed,
 }
 
 impl Activity {
     /// Number of activities (length of every per-activity table).
-    pub const COUNT: usize = Activity::Challenge as usize + 1;
+    pub const COUNT: usize = Activity::Disarmed as usize + 1;
 }
 
 impl Activity {
@@ -49,6 +57,10 @@ impl Activity {
             Activity::Flee => "flee",
             Activity::Engage => "engage",
             Activity::Challenge => "challenge",
+            Activity::Flank => "flank",
+            Activity::Follow => "follow",
+            Activity::CheckBody => "check_body",
+            Activity::Disarmed => "disarmed",
         }
     }
 }

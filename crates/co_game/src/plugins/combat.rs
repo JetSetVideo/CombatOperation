@@ -148,8 +148,17 @@ fn equip_player(
         .filter(|v| v.len() == 5);
     let used_mission = from_mission.is_some();
     let defs = from_mission.unwrap_or_else(|| cc::era_loadout(year).iter().filter_map(|id| cc::by_id(id)).collect());
-    let mags: Vec<u32> = defs.iter().map(|d| d.mag).collect();
     let mut loadout = Loadout::new(defs);
+    // E6: the dart pistol takes the place of the louder sidearm on M4, M5 and M10.
+    // QA: `CO_ARMS6_DARTS=<weapon id it replaces>,<darts>` issues it anywhere.
+    let test = std::env::var("CO_ARMS6_DARTS").ok();
+    let test = test.as_ref().and_then(|v| v.split_once(',')).and_then(|(id, n)| Some((id, n.trim().parse::<u32>().ok()?)));
+    if let (false, Some((out, n))) = (w6_off("E6"), test.or(mission.and_then(cc::dart::issue))) {
+        let ok = loadout.issue_darts(out, n);
+        tset(&mut tel, "arms6_darts_issued", if ok { n as f64 } else { -1.0 });
+    }
+    // After the darts: the pistol they replace must not leave its magazine behind.
+    let mags: Vec<u32> = loadout.slots.iter().map(|d| d.mag).collect();
     loadout.active = 1.min(loadout.slots.len().saturating_sub(1));
     tset(&mut tel, "loadout_from_mission", if used_mission { 1.0 } else { 0.0 });
     tset(&mut tel, "loadout_mass_kg", loadout.total_mass() as f64);
@@ -369,8 +378,10 @@ fn fire(
     mut events: EventWriter<SimEvent>,
     mut drive: ResMut<PlayerFxDrive>,
     mut throws: ResMut<Throws>,
+    mut darts: ResMut<super::ballistics::darts::Darts>,
+    mut cues: EventWriter<SoundCue>,
     mut tel: ResMut<Telemetry>,
-    others: Query<(&HitboxSet, &Health), Without<Player>>,
+    others: Query<(&HitboxSet, &Health, Option<&Puppet>, Option<&super::gear::ground::WeaponBox>), Without<Player>>,
 ) {
     let _span = Span::start();
     let Ok((actor, tf, mut w, mut aim, hp, k, body)) = q.single_mut() else { return };
@@ -387,9 +398,17 @@ fn fire(
     // put the target point on the wall/ground behind him, and the round fired from the shoulder
     // converged there and passed beside him (third-person parallax): 0 hits on 13-35 pistol shots
     // on M3/M6/M9 in jury V2+V3, most rounds landing in dirt.
-    for (hb, ohp) in &others {
-        if !ohp.alive {
+    let guns = !w6_off("E3");
+    for (hb, ohp, puppet, gun) in &others {
+        // The man held as a shield is not what the reticle is on.
+        if !ohp.alive || puppet.is_some_and(|p| p.by == PuppetBy::Hostage) {
             continue;
+        }
+        // E3: aiming at a gun means the gun, not the scenery behind it (same parallax as for bodies).
+        if let Some(t) = gun.filter(|g| guns && g.on).and_then(|g| g.shape.hit(ray.origin, ray.dir, t_hit)) {
+            if t > 0.5 {
+                t_hit = t;
+            }
         }
         for (_, cap) in &hb.parts {
             if let Some(h) = cap.ray(&ray, t_hit) {
@@ -425,6 +444,13 @@ fn fire(
         tadd(&mut tel, "throws", 1.0);
         return;
     }
+    if def.is_dart() {
+        darts.0.push(co_ballistics::dart::Dart::new(actor.id, muzzle, to_target));
+        events.write(SimEvent(GameEvent::Noise { pos: muzzle, loudness: def.loudness(), kind: NoiseKind::Impact, source: actor.id }));
+        cues.write(SoundCue { cue: co_core::CueId::SoftShot, pos: muzzle, normal: None, vel: Vec3::ZERO, loud: def.loudness(), dur_s: 0.0, surface: co_core::Surface::Stone, source: actor.id, hold: None });
+        tadd(&mut tel, "arms6_darts_fired", 1.0);
+        return;
+    }
     let Some(caliber) = def.caliber else { return };
     // Cone sample (spread) + current sway offset.
     let r = rng.0.f32().sqrt() * aim.spread_deg.to_radians();
@@ -441,6 +467,10 @@ fn fire(
     tset(&mut tel, "recoil_kick_last", dv as f64);
 }
 
+/// Hand grenade as a charge for the one blast path: a little more than the 40 mm round, same 7 m as before.
+const FRAG_TNT_KG: f32 = 0.06;
+const FRAG_RADIUS_M: f32 = 7.0;
+
 /// Thrown objects: simple arc, stop on the ground, effect on fuse.
 fn throws(
     time: Res<Time>,
@@ -448,6 +478,7 @@ fn throws(
     mut list: ResMut<Throws>,
     actors: Query<(&Actor, &GlobalTransform, &Health)>,
     mut events: EventWriter<SimEvent>,
+    mut booms: EventWriter<Explosion>,
     mut tel: ResMut<Telemetry>,
 ) {
     if list.0.is_empty() {
@@ -486,6 +517,12 @@ fn throws(
             Throwable::Frag => {
                 events.write(SimEvent(GameEvent::Noise { pos: t.pos, loudness: 1.5, kind: NoiseKind::Explosion, source: t.owner }));
                 events.write(SimEvent(GameEvent::Flash { pos: t.pos, intensity: 0.6 }));
+                tadd(&mut tel, "frag_detonations", 1.0);
+                if !w6_off("B3") {
+                    // One blast path (ARCH-7): the damage and the push are `launcher.rs::blasts`.
+                    booms.write(Explosion { pos: t.pos, radius: FRAG_RADIUS_M, energy_j: FRAG_TNT_KG * co_ballistics::blast::TNT_J_PER_KG, source: ExplosionSource::Grenade, by: t.owner });
+                    continue;
+                }
                 for (a, gt, hp) in &actors {
                     if !hp.alive {
                         continue;
@@ -507,7 +544,6 @@ fn throws(
                         events.write(SimEvent(GameEvent::NearMiss { victim: a.id, shooter: t.owner, distance: d - 7.0, pos: t.pos }));
                     }
                 }
-                tadd(&mut tel, "frag_detonations", 1.0);
             }
             Throwable::Flash => {
                 events.write(SimEvent(GameEvent::Noise { pos: t.pos, loudness: 1.2, kind: NoiseKind::Explosion, source: t.owner }));
@@ -744,5 +780,17 @@ fn weapon_prop(
     ptf.rotation = hr.slerp(cr, e);
     if mesh.0 != wp.meshes[slot] {
         mesh.0 = wp.meshes[slot].clone();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn systems_have_no_conflicts() {
+        let mut w = World::new();
+        macro_rules! ok { ($($s:expr),*) => { $( IntoSystem::into_system($s).initialize(&mut w); )* } }
+        ok!(equip_player, weapons, fire, throws, apply_damage);
     }
 }

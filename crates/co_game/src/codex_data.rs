@@ -105,18 +105,34 @@ pub fn weapon_blurb(id: &str) -> Option<&'static str> {
         "xbow" => "Silent, old-fashioned and deeply unsporting. The bolt lands before anyone hears a thing.",
         "frag" => "Pull the pin, count to three, throw. In that order. Always in that order.",
         "flash" => "A second sun in a small room: everybody forgets what they were doing.",
+        // MIL-3 / MIL-15: this sentence is the reason the gun may stay in a historical game.
+        "dart" => "The one invention in this book: no such gun ever put a man to sleep in seconds. Real darts needed minutes, and in 1975 the CIA told the Senate that its version for people never succeeded.",
         "smoke" => "Instant fog bank. Walk through it like you own the weather.",
         _ => return None,
     })
 }
 
+/// Wave 6: the three knives (MIL-12): codex id, a mission that carries it, name, year of the type, missions, blurb.
+pub const KNIVES: [(&str, u32, &str, u32, &str, &str); 3] = [
+    ("knife_dagger", 1, "Commando dagger", 1954, "0, 1, 3, 4", "Two edges, one argument. Drawn in 1941 by two men who had policed a very rough harbour, and never improved since."),
+    ("knife_utility", 5, "Field utility knife", 1959, "5, 7, 11", "Opens crates, cuts wire, spreads margarine. The sort of tool a soldier forgets he is wearing until he needs it."),
+    ("knife_folder", 6, "Folding pocket knife", 1954, "2, 6, 8, 9, 10", "Every docker owns one, so nobody remembers yours. In the tower it was a brass letter opener that filled the post."),
+];
+
 /// Catalogue id -> display name (falls back to the id).
 pub fn weapon_name(id: &str) -> String {
-    co_combat::weapons::catalogue().into_iter().find(|w| w.id == id).map_or_else(|| id.to_string(), |w| w.name.to_string())
+    co_combat::weapons::by_id(id).map_or_else(|| id.to_string(), |w| w.name.to_string())
 }
 
 fn concept(id: &str) -> String {
     format!("concept/{id}.png")
+}
+
+/// How to read a guard's upper arm. The marks are invented (MIL-11): only the railway police wore documented shoulder cords.
+fn rank_line(mission: u32) -> String {
+    let what = co_body::props6::rank_style(mission).what;
+    let true_part = if mission == 5 { "; the real ones wore shoulder cords" } else { "" };
+    format!("upper arm, {what}: none = recruit, one = regular, two = veteran (invented for this book{true_part})")
 }
 
 /// The full table, built from the game's own data. Ordered: agents, factions, weapons, robot, props.
@@ -163,12 +179,13 @@ pub fn entries() -> Vec<CodexEntry> {
                     ("Turf".into(), canon.map_or(String::new(), |c| format!("{}, {}", c.3, c.4))),
                     ("Hideout".into(), canon.map_or(String::new(), |c| c.2.to_string())),
                     ("Uniform".into(), co_body::wardrobe::look_name(look).to_string()),
+                    ("Rank marks".into(), rank_line(mid)),
                 ]
             },
             model: CodexModel::Character { archetype: Archetype::Guard, sex: Sex::Male, mission: mid },
         });
     }
-    for w in co_combat::weapons::catalogue() {
+    for w in co_combat::weapons::catalogue().into_iter().chain([co_combat::weapons::dart_pistol()]) {
         let id = format!("weapon_{}", w.id);
         let mut stats = vec![("Class".into(), format!("{:?}", w.class)), ("In service".into(), format!("from {}", w.era_from)), ("Mass".into(), format!("{:.2} kg", w.mass_kg)), ("Length".into(), format!("{:.2} m", w.length_m))];
         if w.mag > 0 && w.caliber.is_some() {
@@ -193,6 +210,25 @@ pub fn entries() -> Vec<CodexEntry> {
             blurb: weapon_blurb(w.id).map_or_else(|| format!("{}: in service from {}. Handle with the respect it demands.", w.name, w.era_from), str::to_string),
             stats,
             model: CodexModel::Weapon { id: w.id.into() },
+        });
+    }
+    for (id, mission, name, era, missions, blurb) in KNIVES {
+        let k = co_body::props6::knife::knife(mission);
+        out.push(CodexEntry {
+            concept: concept(id),
+            id: id.into(),
+            kind: CodexKind::Weapon,
+            name: name.into(),
+            faction: "Armoury".into(),
+            era,
+            blurb: blurb.into(),
+            stats: vec![
+                ("Class".into(), "Knife".into()),
+                ("Length".into(), format!("{:.0} cm", (k.tip - k.pommel) * 100.0)),
+                ("Missions".into(), missions.into()),
+                ("Use".into(), "from behind; also cuts ropes and lifts covers".into()),
+            ],
+            model: CodexModel::Weapon { id: id.into() },
         });
     }
     let total_hp: f32 = co_core::RobotPart::ALL.iter().map(|p| p.base_hp()).sum();
@@ -246,7 +282,13 @@ mod tests {
         let n = |k: CodexKind| e.iter().filter(|x| x.kind == k).count();
         assert_eq!(n(CodexKind::Agent), CANON.len());
         assert_eq!(n(CodexKind::Faction), CANON.len());
-        assert_eq!(n(CodexKind::Weapon), co_combat::weapons::catalogue().len());
+        // The dart pistol is issued, not in the catalogue; three knives.
+        assert_eq!(n(CodexKind::Weapon), co_combat::weapons::catalogue().len() + 1 + KNIVES.len());
+        for (_, m, _, _, missions, _) in KNIVES {
+            for x in missions.split(", ") {
+                assert_eq!(co_body::props6::knife::KnifeKind::of_mission(x.parse().unwrap()), co_body::props6::knife::KnifeKind::of_mission(m), "mission {x}");
+            }
+        }
         assert_eq!(n(CodexKind::Robot), 1);
         assert_eq!(n(CodexKind::Prop), PropKind::ALL.len());
         let mut ids: Vec<&str> = e.iter().map(|x| x.id.as_str()).collect();

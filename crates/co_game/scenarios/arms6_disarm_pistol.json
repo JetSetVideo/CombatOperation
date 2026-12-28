@@ -1,0 +1,70 @@
+{
+ "duration": 7,
+ "shot_every": 0,
+ "mission": 0,
+ "night": false,
+ "god": true,
+ "shots_at": [
+  2.5,
+  2.8,
+  3.0,
+  3.15,
+  3.3,
+  3.6,
+  4.2,
+  5,
+  6.5
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "weapon_key": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_hand",
+   "label": "aim at the gun hand"
+  },
+  {
+   "t": 2.6,
+   "fire": true,
+   "weapon_key": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_hand",
+   "label": "ONE PRESS of fire"
+  },
+  {
+   "t": 2.66,
+   "weapon_key": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_hand",
+   "label": "after"
+  },
+  {
+   "t": 2.85,
+   "fire": true,
+   "weapon_key": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_hand",
+   "label": "second press"
+  },
+  {
+   "t": 2.95,
+   "weapon_key": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_hand",
+   "cam": {
+    "pos": [
+     36.6,
+     1.5,
+     4.9
+    ],
+    "look_at": [
+     35,
+     1.15,
+     7.0
+    ],
+    "fov": 45
+   },
+   "label": "after"
+  }
+ ]
+}

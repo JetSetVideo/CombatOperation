@@ -1,0 +1,77 @@
+{
+ "duration": 6.5,
+ "shot_every": 1000,
+ "shots_at": [
+  3.0,
+  4.4,
+  5.8
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "briefing",
+   "god": true,
+   "slot": 1
+  },
+  {
+   "t": 1.5,
+   "label": "hand front 3.6 m",
+   "god": true,
+   "cam": {
+    "pos": [
+     2.35,
+     1.05,
+     22.55
+    ],
+    "look_at": [
+     4.0,
+     0.85,
+     21.25
+    ],
+    "fov": 16
+   },
+   "aim_at": "point:-12.00,1.40,22.00",
+   "slot": 1
+  },
+  {
+   "t": 3.4,
+   "label": "hand side",
+   "god": true,
+   "cam": {
+    "pos": [
+     4.0,
+     1.0,
+     19.2
+    ],
+    "look_at": [
+     4.0,
+     0.82,
+     20.9
+    ],
+    "fov": 16
+   },
+   "aim_at": "point:-12.00,1.40,22.00",
+   "slot": 1
+  },
+  {
+   "t": 4.8,
+   "label": "three men",
+   "god": true,
+   "cam": {
+    "pos": [
+     0.55,
+     1.25,
+     22.0
+    ],
+    "look_at": [
+     4.0,
+     0.95,
+     22.0
+    ],
+    "fov": 46
+   },
+   "aim_at": "point:-12.00,1.40,22.00",
+   "slot": 1
+  }
+ ]
+}

@@ -207,6 +207,10 @@ pub fn hitboxes_into(pose: &Pose, p: &Proportions, out: &mut Vec<(BodyPart, Caps
         out.push((*l, ll[i]));
         out.push((*r, lr[i]));
     }
+    if let Some((i, k)) = crate::bodies::index_of(p) {
+        // A soldier: everything but the hands comes from the ring table he is drawn from (wave 6, A2).
+        crate::soldier_boxes::fill(i, k, pose, p, out);
+    }
     debug_assert_eq!(out.len(), BodyPart::COUNT);
     // Pushed in BodyPart::ALL order (index == part.index()); no sort => no allocation.
     debug_assert!(out.iter().enumerate().all(|(i, (bp, _))| bp.index() == i));

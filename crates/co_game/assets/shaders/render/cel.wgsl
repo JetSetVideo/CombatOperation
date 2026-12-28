@@ -38,6 +38,9 @@ struct CelParams {
     // RENDER3 (G4): x = enemy actor (0/1), y = enemy rim strength outside night, z = pool halftone dot cell (cm),
     // w = RENDER4 (H8) enemy distance-contrast strength
     p3: vec4<f32>,
+    // wave 6 (F1): x breakup of the specular stamp (0 = off; wet stone, metal, ice only), y wet film 0..1 on faces that
+    // look up, z night sky dome 0..1 (walls darker than slopes and roofs; 0 = off), w reserved
+    p4: vec4<f32>,
 }
 
 @group(2) @binding(100) var<uniform> cel: CelParams;
@@ -52,6 +55,21 @@ fn lum(c: vec3<f32>) -> f32 {
 fn hard(t: f32, edge: f32) -> f32 {
     let w = max(fwidth(t) * 0.75, 0.003);
     return smoothstep(edge - w, edge + w, t);
+}
+
+fn n3h(p: vec3<f32>) -> f32 {
+    var q = fract(p * vec3<f32>(0.1031, 0.1030, 0.0973));
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+// World-anchored value noise, 0..1.
+fn n3(p: vec3<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = mix(mix(n3h(i), n3h(i + vec3<f32>(1., 0., 0.)), u.x), mix(n3h(i + vec3<f32>(0., 1., 0.)), n3h(i + vec3<f32>(1., 1., 0.)), u.x), u.y);
+    let b = mix(mix(n3h(i + vec3<f32>(0., 0., 1.)), n3h(i + vec3<f32>(1., 0., 1.)), u.x), mix(n3h(i + vec3<f32>(0., 1., 1.)), n3h(i + vec3<f32>(1., 1., 1.)), u.x), u.y);
+    return mix(a, b, u.z);
 }
 
 // Same tone ladder as `render::cel_tone` in render.rs (unit tested there).
@@ -232,12 +250,28 @@ fn fragment(
         }
     }
 
+    // M11 (gate 6.1): under a closed storm sky the moon separates nothing. What a surface sees of the sky does: walls print
+    // darkest, slopes in the middle, roofs and ground full. Three flat steps, never on lamp pools or figures.
+    if (cel.p4.z > 0.0 && cel.p1.w > 0.5 && cel.p2.x < 0.5) {
+        let dome = 0.30 + 0.45 * hard(N.y, 0.15) + 0.25 * hard(N.y, 0.80);
+        col *= mix(1.0, dome, cel.p4.z * (1.0 - pool));
+    }
+
     // stamped specular blob (hard-edged, only in lit areas)
-    let rough = pbr_input.material.perceptual_roughness;
+    var rough = pbr_input.material.perceptual_roughness;
     let H = normalize(sun + V);
+    // F1: roughness that varies in the world breaks the stamp into pencil-like islands. The lit area keeps its value: the
+    // noise only moves the stamp's own edge. Matte stone, cloth and plaster have p4 = 0 and pay one compare.
+    var cut = 0.55;
+    if (cel.p4.x > 0.0) {
+        let film = cel.p4.y * smoothstep(0.6, 0.9, N.y);
+        rough = mix(rough, 0.25, film);
+        let v = 0.65 * n3(wp / 0.8) + 0.35 * n3(wp / 0.15);
+        cut = 0.55 + cel.p4.x * (v - 0.5);
+    }
     let shin = mix(10.0, 90.0, 1.0 - rough);
     let s = pow(max(dot(N, H), 0.0), shin);
-    let stamp = hard(s, 0.55) * hard(t, 0.5) * cel.p0.y * (1.0 - 0.7 * rough);
+    let stamp = hard(s, cut) * hard(t, 0.5) * cel.p0.y * (1.0 - 0.7 * rough);
     col += vec3<f32>(stamp) * key * 0.8;
 
     // rim line: thin bright edge on the lit side of silhouettes

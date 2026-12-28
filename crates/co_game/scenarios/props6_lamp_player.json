@@ -1,0 +1,42 @@
+{
+ "mission": 0,
+ "night": true,
+ "god": true,
+ "shot_every": 0.5,
+ "duration": 9,
+ "keys": [
+  {
+   "t": 0,
+   "label": "under the spawn lamp",
+   "goto": [
+    0,
+    0,
+    9
+   ],
+   "wait": true,
+   "wait_max": 15
+  },
+  {
+   "t": 0.6,
+   "label": "before",
+   "aim_at": "point:0.0,3.0,4.0",
+   "aim": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 2.2,
+   "label": "shot",
+   "aim_at": "point:0.0,3.0,4.0",
+   "aim": true,
+   "fire": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 2.35,
+   "label": "after",
+   "aim_at": "point:0.0,3.0,4.0",
+   "aim": true,
+   "weapon_key": 1
+  }
+ ]
+}

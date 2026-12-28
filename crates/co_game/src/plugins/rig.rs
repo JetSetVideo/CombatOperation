@@ -18,6 +18,11 @@ use co_body::{
 use co_core::{BodyPart, BodyRegion, Capsule};
 use std::collections::HashMap;
 
+mod hands;
+mod heads;
+pub(super) mod soldier;
+use soldier::Cut;
+
 pub struct RigPlugin;
 
 impl Plugin for RigPlugin {
@@ -25,7 +30,11 @@ impl Plugin for RigPlugin {
         app.init_resource::<RigDebug>()
             .init_gizmo_group::<HitboxGizmos>()
             .add_systems(Startup, init_rig_assets)
-            .add_systems(PostStartup, wardrobe_lineup)
+            .add_systems(PostStartup, (wardrobe_lineup, soldier::lineup))
+            // Bodies are cast before anybody reads them; squads that arrive later pass here one frame after they spawn.
+            .init_resource::<heads::Heads>()
+            .add_systems(Update, heads::act.after(update_rigs).in_set(CoSet::Rig))
+            .add_systems(Update, soldier::cast_soldiers.after(CoSet::Script).before(CoSet::Movement))
             .add_systems(Update, (build_rigs, update_rigs, toggle_debug, draw_hitboxes).chain().in_set(CoSet::Rig));
     }
 }
@@ -102,6 +111,8 @@ pub enum Attach {
     Seg { a: Joint, b: Joint, r: f32, ext: f32 },
     /// Sphere of radius `r` on a joint.
     Ball { j: Joint, r: f32 },
+    /// Rigid piece on a bone of a drawn soldier (LEAN, STOCKY, BIG), scaled by `k`.
+    Bone { b: co_body::bodies::Bone, k: f32 },
     /// Rigid piece in a body frame.
     Framed { f: Frame, t: Transform },
     /// Segment `node`..`node+1` of cloth chain `chain`. `w > 0` = flat ribbon strip
@@ -122,6 +133,8 @@ pub struct RigPiece(pub Attach);
 pub struct RigHand {
     pub left: bool,
     pub shape: u8,
+    /// Row A1: pose and the way to it.
+    turning: hands::Turning,
 }
 
 pub const HAND_GRIP: u8 = 0;
@@ -158,6 +171,10 @@ pub struct RigAssets {
     /// Cloth band of the peaked cap (accent colour), head-local.
     pub cap_band: Handle<Mesh>,
     pub mats: HashMap<u32, Handle<StandardMaterial>>,
+    /// By `co_body::bodies::index_of`.
+    soldiers: Vec<soldier::SoldierMeshes>,
+    /// Row A1; `None` = the wave 5 hands.
+    hands6: Option<hands::Hands>,
 }
 
 pub const TAPERS: [f32; 5] = [1.0, 0.86, 0.74, 0.62, 0.5];
@@ -263,13 +280,7 @@ fn merged(parts: Vec<Mesh>) -> Mesh {
 /// Head-local (origin = `Joint::Head`, +Y up the skull, -Z face): skull, jaw,
 /// nose and ear hints, sized for a 1.8 m reference body.
 fn head_mesh() -> Mesh {
-    merged(vec![
-        ellipsoid(Vec3::new(0.0, 0.125, 0.005), Vec3::new(0.08, 0.1, 0.095)),
-        ellipsoid(Vec3::new(0.0, 0.055, -0.03), Vec3::new(0.062, 0.05, 0.062)),
-        ellipsoid(Vec3::new(0.0, 0.098, -0.094), Vec3::new(0.014, 0.028, 0.022)),
-        ellipsoid(Vec3::new(-0.08, 0.112, 0.005), Vec3::new(0.014, 0.028, 0.02)),
-        ellipsoid(Vec3::new(0.08, 0.112, 0.005), Vec3::new(0.014, 0.028, 0.02)),
-    ])
+    merged(co_body::face::SKULL.iter().map(|(c, r)| ellipsoid(Vec3::from(*c), Vec3::from(*r))).collect())
 }
 
 /// Front surface depth (head-local z, -Z = forward) of skull + jaw at (x, y).
@@ -551,7 +562,11 @@ fn headgear_mesh(h: Headgear) -> Option<Mesh> {
     })
 }
 
-fn init_rig_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
+fn init_rig_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut tele: ResMut<Telemetry>) {
+    let t0 = std::time::Instant::now();
+    let soldiers = soldier::build(&mut meshes);
+    let hands6 = (!w6_off("A1")).then(|| hands::build(&mut meshes));
+    tele.set("body6_mesh_build_ms", t0.elapsed().as_secs_f64() * 1e3);
     let mut hair = HashMap::new();
     for s in [HairStyle::Crew, HairStyle::Slick, HairStyle::Short, HairStyle::Ponytail, HairStyle::Long, HairStyle::Bun] {
         if let Some(m) = hair_mesh(s) {
@@ -599,6 +614,8 @@ fn init_rig_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
         headgear,
         cap_band: meshes.add(disc(Vec3::new(0.0, 0.192, 0.006), Vec3::new(0.091, 0.026, 0.103), Quat::IDENTITY)),
         mats: HashMap::new(),
+        soldiers,
+        hands6,
     });
 }
 
@@ -682,6 +699,7 @@ fn build_rigs(
     q: Query<(Entity, &NeedsRig, Option<&ProportionsC>, Option<&Player>, Option<&Actor>), Added<NeedsRig>>,
     assets: Option<ResMut<RigAssets>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
+    (mut meshes, mut heads): (ResMut<Assets<Mesh>>, ResMut<heads::Heads>),
     level: Option<Res<LevelInfo>>,
     mut seq: Local<u32>,
     mut tele: ResMut<Telemetry>,
@@ -706,7 +724,6 @@ fn build_rigs(
         looks.insert(outfit.look);
         tele.set("rig_looks", looks.len() as f64);
         let rest = rest_pose(&props);
-        let d = BodyDims::from(&props);
         let g = Girth::from(&props);
         let s = g.s;
         let hs = props.head_scale;
@@ -750,21 +767,75 @@ fn build_rigs(
         let mut pieces: Vec<(Attach, Handle<Mesh>, Handle<StandardMaterial>)> = Vec::with_capacity(96);
         let framed = |f: Frame, c: Vec3, rot: Quat, sc: Vec3| Attach::Framed { f, t: Transform { translation: c, rotation: rot, scale: sc } };
 
+        // A soldier's girth comes from the ring table his pieces and his hit boxes are made of.
+        let sol = co_body::bodies::index_of(&props);
+        let ms = co_body::bodies::measures(&props);
+        let rest_y = |j: Joint| rest.get(j).y;
+        // Front of the trunk at a height over the chest joint: where pockets, ties and buttons lie.
+        let front = |y: f32| match co_body::bodies::shape_of(&props) {
+            Some((sh, k)) => co_body::bodies::trunk_at(sh, k, rest_y(Joint::Chest) + y).1,
+            None => 0.122 * s * g.torso,
+        };
+        let cut = |pieces: &mut Vec<(Attach, Handle<Mesh>, Handle<StandardMaterial>)>, c: Cut, m: &Handle<StandardMaterial>| {
+            if let Some((b, mesh)) = sol.and_then(|(i, _)| assets.soldiers[i].cuts.get(&c)) {
+                pieces.push((Attach::Bone { b: *b, k: sol.map_or(1.0, |x| x.1) }, mesh.clone(), m.clone()));
+            }
+        };
+
         // Torso: chest (wide at the shoulders), abdomen, trousers seat, belt.
-        let chest_w = d.shoulder_half * 0.9;
-        let depth = 0.122 * s * g.torso;
+        let chest_w = ms.chest_half;
+        let depth = ms.chest_front;
         let c_bot = local_in(Frame::Chest, rest.get(Joint::SpineMid)).y;
         let c_top = local_in(Frame::Chest, rest.get(Joint::Neck)).y - 0.012 * s;
         let ny = local_in(Frame::Chest, rest.get(Joint::Neck)).y;
-        pieces.push((framed(Frame::Chest, Vec3::new(0.0, (c_bot + c_top) * 0.5, 0.008 * s), flip, Vec3::new(chest_w, c_top - c_bot, depth)), fr_t(0.74), m_jacket.clone()));
         let a_top = local_in(Frame::Pelvis, rest.get(Joint::SpineMid)).y + 0.02 * s;
         let a_bot = -0.03 * s;
-        let waist_r = chest_w * 0.86;
-        pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, (a_top + a_bot) * 0.5, 0.008 * s), Quat::IDENTITY, Vec3::new(waist_r, a_top - a_bot, depth * 0.95)), fr_t(0.86), m_jacket.clone()));
-        let hip_rx = d.hip_half + 0.072 * s * g.torso;
-        pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, -0.05 * s, 0.01 * s), Quat::IDENTITY, Vec3::new(hip_rx, 0.1 * s, 0.112 * s * g.torso)), assets.sphere.clone(), m_trousers.clone()));
-        if !matches!(outfit.jacket, Jacket::Dress | Jacket::Robe) {
-            pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, -0.005 * s, 0.008 * s), Quat::IDENTITY, Vec3::new(waist_r * 1.0, 0.032 * s, depth * 0.97)), fr_t(1.0), m_boots.clone()));
+        let waist_r = ms.belly_half;
+        let hip_rx = ms.hip_half;
+        let skinned = sol.filter(|_| super::skin::skin_on());
+        if let Some((shape, k)) = skinned {
+            use co_body::co_mesh::figure::{BELT, BOOTS, JACKET, NECK, TROUSERS};
+            use co_body::skin::{FOREARM, SHOE, UPPER_ARM};
+            let boots = outfit.feet == Feet::Boots;
+            let sleeve = |bare: bool| if bare { m_skin.clone() } else { m_jacket.clone() };
+            let mut mats = vec![
+                (JACKET, m_jacket.clone()),
+                (TROUSERS, m_legs.clone()),
+                (BELT, m_boots.clone()),
+                (BOOTS, if boots { m_boots.clone() } else { m_legs.clone() }),
+                (NECK, sleeve(outfit.jacket != Jacket::Turtleneck)),
+                (UPPER_ARM, sleeve(matches!(outfit.sleeves, Sleeves::Short | Sleeves::Bare))),
+                (FOREARM, sleeve(outfit.sleeves != Sleeves::Long)),
+            ];
+            if boots {
+                mats.push((SHOE, m_boots.clone()));
+            }
+            commands.entity(e).insert(super::skin::SkinOf { shape, k, mats });
+        } else if let Some((i, k)) = sol {
+            for (b, piece, tag, mesh) in &assets.soldiers[i].pieces {
+                use co_body::co_mesh::figure::{Piece as P, BELT, BOOTS, NECK, TROUSERS};
+                let bare = |under: bool| if under { m_skin.clone() } else { m_jacket.clone() };
+                let mat = match (piece, *tag) {
+                    // Low shoes keep their own mesh; the trousers go on to the ankle.
+                    (P::Boot, _) if outfit.feet != Feet::Boots => continue,
+                    (P::Shin, BOOTS) if outfit.feet != Feet::Boots => m_legs.clone(),
+                    (P::UpperArm, _) => bare(matches!(outfit.sleeves, Sleeves::Short | Sleeves::Bare)),
+                    (P::Forearm, _) => bare(outfit.sleeves != Sleeves::Long),
+                    (P::Neck, _) if matches!(outfit.jacket, Jacket::Turtleneck) => m_jacket.clone(),
+                    (_, TROUSERS) => m_legs.clone(),
+                    (_, BELT | BOOTS) => m_boots.clone(),
+                    (_, NECK) => m_skin.clone(),
+                    _ => m_jacket.clone(),
+                };
+                pieces.push((Attach::Bone { b: *b, k }, mesh.clone(), mat));
+            }
+        } else {
+            pieces.push((framed(Frame::Chest, Vec3::new(0.0, (c_bot + c_top) * 0.5, 0.008 * s), flip, Vec3::new(chest_w, c_top - c_bot, depth)), fr_t(0.74), m_jacket.clone()));
+            pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, (a_top + a_bot) * 0.5, 0.008 * s), Quat::IDENTITY, Vec3::new(waist_r, a_top - a_bot, depth * 0.95)), fr_t(0.86), m_jacket.clone()));
+            pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, -0.05 * s, 0.01 * s), Quat::IDENTITY, Vec3::new(hip_rx, 0.1 * s, 0.112 * s * g.torso)), assets.sphere.clone(), m_trousers.clone()));
+            if !matches!(outfit.jacket, Jacket::Dress | Jacket::Robe) {
+                pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, -0.005 * s, 0.008 * s), Quat::IDENTITY, Vec3::new(waist_r * 1.0, 0.032 * s, depth * 0.97)), fr_t(1.0), m_boots.clone()));
+            }
         }
 
         // Skirts, coat skirts and jacket hems.
@@ -799,27 +870,34 @@ fn build_rigs(
                     pieces.push((framed(Frame::Pelvis, Vec3::new(sx * 0.035 * s, 0.015 * s, depth + 0.02 * s), Quat::from_rotation_z(sx * 0.5), Vec3::new(0.045 * s, 0.028 * s, 0.03 * s)), assets.sphere.clone(), m_ink.clone()));
                 }
             }
+            (Lower::Robe, _) if sol.is_some() => cut(&mut pieces, Cut::Robe, &m_jacket),
             (Lower::Robe, _) => {
                 // Djellaba: straight robe body, narrow enough for hands hanging at the sides.
                 pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, -0.16 * s, 0.01 * s), Quat::IDENTITY, Vec3::new(hip_rx * ROBE_FLARE, 0.32 * s, 0.15 * s * g.torso)), fr_t(0.86), m_jacket.clone()));
             }
             (_, Jacket::Trenchcoat) => {
                 // Flared skirt (wide at the bottom) down to mid-thigh; tails continue below.
-                pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, -0.16 * s, 0.01 * s), Quat::IDENTITY, Vec3::new(hip_rx * 1.22, 0.32 * s, 0.15 * s * g.torso)), fr_t(0.86), m_jacket.clone()));
+                cut(&mut pieces, Cut::Coat, &m_jacket);
+                if sol.is_none() {
+                    pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, -0.16 * s, 0.01 * s), Quat::IDENTITY, Vec3::new(hip_rx * 1.22, 0.32 * s, 0.15 * s * g.torso)), fr_t(0.86), m_jacket.clone()));
+                }
                 // Greatcoat front (CHAR3, M5 VoPo): double-breasted, two rows of 3 bright buttons.
                 for sx in [-1.0f32, 1.0] {
                     for k in 0..3 {
                         let y = c_top - (0.07 + 0.075 * k as f32) * s;
-                        pieces.push((framed(Frame::Chest, Vec3::new(sx * 0.055 * s, y, -depth * 0.98 - 0.006 * s), Quat::IDENTITY, Vec3::splat(0.012 * s)), assets.sphere.clone(), m_white.clone()));
+                        pieces.push((framed(Frame::Chest, Vec3::new(sx * 0.055 * s, y, -front(y) * 0.98 - 0.006 * s), Quat::IDENTITY, Vec3::splat(0.012 * s)), assets.sphere.clone(), m_white.clone()));
                     }
                 }
             }
+            (_, Jacket::Parka) if sol.is_some() => cut(&mut pieces, Cut::Parka, &m_jacket),
             (_, Jacket::Parka) => {
                 pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, -0.1 * s, 0.01 * s), Quat::IDENTITY, Vec3::new(hip_rx * 1.16, 0.2 * s, 0.13 * s * g.torso)), fr_t(0.86), m_jacket.clone()));
             }
+            (_, Jacket::Suit | Jacket::Leather | Jacket::FieldJacket) if sol.is_some() => cut(&mut pieces, Cut::Hem, &m_jacket),
             (_, Jacket::Suit | Jacket::Leather | Jacket::FieldJacket) => {
                 pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, -0.07 * s, 0.01 * s), Quat::IDENTITY, Vec3::new(hip_rx * 1.12, 0.13 * s, 0.125 * s * g.torso)), fr_t(0.86), m_jacket.clone()));
             }
+            (_, Jacket::Hoodie | Jacket::Sweater) if sol.is_some() => cut(&mut pieces, Cut::Rib, &m_jacket_dk),
             (_, Jacket::Hoodie | Jacket::Sweater) => {
                 // Ribbed waistband.
                 pieces.push((framed(Frame::Pelvis, Vec3::new(0.0, -0.03 * s, 0.01 * s), Quat::IDENTITY, Vec3::new(hip_rx * 1.06, 0.05 * s, 0.12 * s * g.torso)), fr_t(1.0), m_jacket_dk.clone()));
@@ -829,21 +907,21 @@ fn build_rigs(
         // Shirt front (suits, open leather jackets) + lapels, tie knot, bow tie.
         let open_front = matches!(outfit.jacket, Jacket::Suit | Jacket::Leather);
         if open_front || outfit.tie {
-            pieces.push((framed(Frame::Chest, Vec3::new(0.0, c_top - 0.065 * s, -depth * 0.93), Quat::from_rotation_x(0.25), Vec3::new(0.075 * s, 0.11 * s, 0.03 * s)), assets.cube.clone(), m_shirt.clone()));
+            pieces.push((framed(Frame::Chest, Vec3::new(0.0, c_top - 0.065 * s, -front(c_top - 0.065 * s) * 0.93), Quat::from_rotation_x(0.25), Vec3::new(0.075 * s, 0.11 * s, 0.03 * s)), assets.cube.clone(), m_shirt.clone()));
         }
         if open_front {
             for sx in [-1.0f32, 1.0] {
-                pieces.push((framed(Frame::Chest, Vec3::new(sx * 0.05 * s, c_top - 0.085 * s, -depth * 0.97), Quat::from_rotation_z(sx * 0.32), Vec3::new(0.028 * s, 0.15 * s, 0.022 * s)), assets.cube.clone(), m_jacket_dk.clone()));
+                pieces.push((framed(Frame::Chest, Vec3::new(sx * 0.05 * s, c_top - 0.085 * s, -front(c_top - 0.085 * s) * 0.97), Quat::from_rotation_z(sx * 0.32), Vec3::new(0.028 * s, 0.15 * s, 0.022 * s)), assets.cube.clone(), m_jacket_dk.clone()));
             }
         }
         if outfit.bow_tie {
             for sx in [-1.0f32, 1.0] {
-                pieces.push((framed(Frame::Chest, Vec3::new(sx * 0.017 * s, c_top - 0.02 * s, -depth - 0.006 * s), Quat::from_rotation_z(sx * 0.45), Vec3::new(0.032 * s, 0.022 * s, 0.014 * s)), assets.cube.clone(), m_accent.clone()));
+                pieces.push((framed(Frame::Chest, Vec3::new(sx * 0.017 * s, c_top - 0.02 * s, -front(c_top - 0.02 * s) - 0.006 * s), Quat::from_rotation_z(sx * 0.45), Vec3::new(0.032 * s, 0.022 * s, 0.014 * s)), assets.cube.clone(), m_accent.clone()));
             }
         }
         if outfit.pockets && matches!(outfit.jacket, Jacket::FieldJacket | Jacket::Shirt | Jacket::Parka | Jacket::Sweater) || matches!(outfit.jacket, Jacket::FieldJacket) {
             for sx in [-1.0, 1.0] {
-                pieces.push((framed(Frame::Chest, Vec3::new(sx * chest_w * 0.42, c_top - 0.11 * s, -depth * 0.96), Quat::IDENTITY, Vec3::new(0.07 * s, 0.075 * s, 0.025 * s)), assets.cube.clone(), m_jacket_dk.clone()));
+                pieces.push((framed(Frame::Chest, Vec3::new(sx * chest_w * 0.42, c_top - 0.11 * s, -front(c_top - 0.11 * s) * 0.96), Quat::IDENTITY, Vec3::new(0.07 * s, 0.075 * s, 0.025 * s)), assets.cube.clone(), m_jacket_dk.clone()));
             }
         }
         if matches!(outfit.jacket, Jacket::Overalls | Jacket::Parka) {
@@ -852,23 +930,32 @@ fn build_rigs(
         }
         if matches!(outfit.jacket, Jacket::Hoodie) {
             // Kangaroo pocket + drawstrings.
-            pieces.push((framed(Frame::Chest, Vec3::new(0.0, c_bot + 0.02 * s, -depth * 0.97), Quat::IDENTITY, Vec3::new(0.17 * s, 0.075 * s, 0.024 * s)), assets.cube.clone(), m_jacket_dk.clone()));
+            pieces.push((framed(Frame::Chest, Vec3::new(0.0, c_bot + 0.02 * s, -front(c_bot + 0.02 * s) * 0.97), Quat::IDENTITY, Vec3::new(0.17 * s, 0.075 * s, 0.024 * s)), assets.cube.clone(), m_jacket_dk.clone()));
             for sx in [-1.0f32, 1.0] {
-                pieces.push((framed(Frame::Chest, Vec3::new(sx * 0.025 * s, c_top - 0.07 * s, -depth - 0.004 * s), Quat::IDENTITY, Vec3::new(0.007 * s, 0.085 * s, 0.007 * s)), assets.cube.clone(), m_white.clone()));
+                pieces.push((framed(Frame::Chest, Vec3::new(sx * 0.025 * s, c_top - 0.07 * s, -front(c_top - 0.07 * s) - 0.004 * s), Quat::IDENTITY, Vec3::new(0.007 * s, 0.085 * s, 0.007 * s)), assets.cube.clone(), m_white.clone()));
             }
         }
         if outfit.hood && outfit.headgear != Headgear::Hood {
             // Hood hanging down the back of the neck.
-            pieces.push((framed(Frame::Chest, Vec3::new(0.0, ny - 0.02 * s, depth * 0.9), Quat::from_rotation_x(0.35), Vec3::new(0.105 * s, 0.075 * s, 0.065 * s)), assets.sphere.clone(), m_jacket_dk.clone()));
+            pieces.push((framed(Frame::Chest, Vec3::new(0.0, ny - 0.02 * s, if sol.is_some() { ms.chest_back * 0.8 } else { depth * 0.9 }), Quat::from_rotation_x(0.35), Vec3::new(0.105 * s, 0.075 * s, 0.065 * s)), assets.sphere.clone(), m_jacket_dk.clone()));
         }
         if outfit.vest || matches!(outfit.jacket, Jacket::TacticalVest) {
-            pieces.push((framed(Frame::Chest, Vec3::new(0.0, (c_bot + c_top) * 0.5 - 0.02 * s, 0.008 * s), Quat::IDENTITY, Vec3::new(chest_w * 1.75, (c_top - c_bot) * 0.78, depth * 2.25)), assets.cube.clone(), m_vest.clone()));
+            cut(&mut pieces, Cut::Vest, &m_vest);
+            if sol.is_none() {
+                pieces.push((framed(Frame::Chest, Vec3::new(0.0, (c_bot + c_top) * 0.5 - 0.02 * s, 0.008 * s), Quat::IDENTITY, Vec3::new(chest_w * 1.75, (c_top - c_bot) * 0.78, depth * 2.25)), assets.cube.clone(), m_vest.clone()));
+            }
+            let pouch_z = if sol.is_some() { front(c_bot + 0.03 * s) + 0.03 * s } else { depth * 1.2 };
             for sx in [-1.0, 0.0, 1.0] {
-                pieces.push((framed(Frame::Chest, Vec3::new(sx * chest_w * 0.5, c_bot + 0.03 * s, -depth * 1.2), Quat::IDENTITY, Vec3::new(0.065 * s, 0.085 * s, 0.04 * s)), assets.cube.clone(), m_vest.clone()));
+                pieces.push((framed(Frame::Chest, Vec3::new(sx * chest_w * 0.5, c_bot + 0.03 * s, -pouch_z), Quat::IDENTITY, Vec3::new(0.065 * s, 0.085 * s, 0.04 * s)), assets.cube.clone(), m_vest.clone()));
             }
         }
         // Torso camouflage: tilted stripes (tiger) or blotches (ERDL / print shirt).
         match outfit.camo {
+            Camo::TigerStripe if sol.is_some() => {
+                for n in 0..4 {
+                    cut(&mut pieces, Cut::Stripe(n), &m_camo[n as usize % 2]);
+                }
+            }
             Camo::TigerStripe => {
                 for (k, u) in [0.22f32, 0.5, 0.8].iter().enumerate() {
                     let f = 0.74 + 0.26 * u;
@@ -882,16 +969,18 @@ fn build_rigs(
                 for (k, (x, u, z)) in [(-0.45f32, 0.7f32, -1.0f32), (0.4, 0.35, -1.0), (0.1, 0.85, -1.0), (-0.3, 0.3, 1.0), (0.45, 0.75, 1.0), (0.0, 0.5, 1.0)].iter().enumerate() {
                     let y = c_bot + (c_top - c_bot) * u;
                     let f = 0.74 + 0.26 * u;
-                    pieces.push((framed(Frame::Chest, Vec3::new(x * chest_w * f, y, z * depth * 0.93), Quat::from_rotation_z(0.5 * k as f32), Vec3::new(0.07 * s, 0.045 * s, 0.03 * s)), assets.sphere.clone(), m_camo[k % 2].clone()));
+                    pieces.push((framed(Frame::Chest, Vec3::new(x * chest_w * f, y, if sol.is_some() { z * front(y) * 0.86 } else { z * depth * 0.93 }), Quat::from_rotation_z(0.5 * k as f32), Vec3::new(0.07 * s, 0.045 * s, 0.03 * s)), assets.sphere.clone(), m_camo[k % 2].clone()));
                 }
             }
             Camo::None => {}
         }
+        // Inner radius of a collar, around the neck.
+        let neck_r = co_body::bodies::shape_of(&props).map(|(sh, k)| sh.torso[14].1 * 0.011 * k);
         let collar_m = if outfit.scarf { m_accent.clone() } else { m_jacket.clone() };
         if matches!(outfit.jacket, Jacket::Turtleneck) && !outfit.scarf {
-            pieces.push((framed(Frame::Chest, Vec3::new(0.0, ny + 0.025 * s, 0.006 * s), Quat::IDENTITY, Vec3::new(0.068 * s * g.torso, 0.085 * s, 0.068 * s * g.torso)), fr_t(0.86), m_jacket.clone()));
+            pieces.push((framed(Frame::Chest, Vec3::new(0.0, ny + 0.025 * s, 0.006 * s), Quat::IDENTITY, { let r = neck_r.unwrap_or(0.068 * s * g.torso); Vec3::new(r, 0.085 * s, r) }), fr_t(0.86), m_jacket.clone()));
         } else if outfit.scarf || matches!(outfit.jacket, Jacket::Trenchcoat | Jacket::Sweater | Jacket::Leather | Jacket::Suit | Jacket::Polo | Jacket::Shirt | Jacket::Parka | Jacket::Hoodie | Jacket::Overalls) {
-            pieces.push((framed(Frame::Chest, Vec3::new(0.0, ny + 0.01 * s, 0.006 * s), Quat::IDENTITY, Vec3::new(0.075 * s * g.torso, 0.055 * s, 0.075 * s * g.torso)), fr_t(0.86), collar_m));
+            pieces.push((framed(Frame::Chest, Vec3::new(0.0, ny + 0.01 * s, 0.006 * s), Quat::IDENTITY, { let r = neck_r.map_or(0.075 * s * g.torso, |r| r * 1.12); Vec3::new(r, 0.055 * s, r) }), fr_t(0.86), collar_m));
         }
         if outfit.necklace {
             for i in 0..9 {
@@ -902,15 +991,30 @@ fn build_rigs(
         }
 
         // Neck + head + face + hair + headgear.
-        pieces.push((Attach::Seg { a: Joint::Neck, b: Joint::Head, r: 0.05 * s * g.torso, ext: 0.025 * s }, fr_t(0.86), m_skin.clone()));
+        if sol.is_none() {
+            pieces.push((Attach::Seg { a: Joint::Neck, b: Joint::Head, r: 0.05 * s * g.torso, ext: 0.025 * s }, fr_t(0.86), m_skin.clone()));
+        }
         let head_sc = Vec3::splat(s * hs);
         let head_at = |m: Handle<Mesh>| (Attach::Framed { f: Frame::Head, t: Transform { scale: head_sc, ..default() } }, m);
-        let (pa, pm) = head_at(assets.head.clone());
-        pieces.push((pa, pm, m_skin.clone()));
-        let (pa, pm) = head_at(assets.eyes_white.clone());
-        pieces.push((pa, pm, m_white.clone()));
-        let (pa, pm) = head_at(if female { assets.face_f.clone() } else { assets.face.clone() });
-        pieces.push((pa, pm, m_ink.clone()));
+        // A soldier's own head (row A1); women, civilians and the agent keep the wave 5 face.
+        let man = sol.filter(|(i, _)| *i < 3 && !w6_off("A1")).map(|(i, _)| co_body::heads::HeadLook::new(i, seed));
+        let mut face_idx = None;
+        if let Some(l) = man {
+            let [ink, white] = heads.face(l, default(), &mut meshes);
+            let skull = heads.skull(l, &mut meshes);
+            face_idx = Some((pieces.len() + 1, l));
+            for (m, mat) in [(skull, &m_skin), (ink, &m_ink), (white, &m_white)] {
+                let (pa, pm) = head_at(m);
+                pieces.push((pa, pm, mat.clone()));
+            }
+        } else {
+            let (pa, pm) = head_at(assets.head.clone());
+            pieces.push((pa, pm, m_skin.clone()));
+            let (pa, pm) = head_at(assets.eyes_white.clone());
+            pieces.push((pa, pm, m_white.clone()));
+            let (pa, pm) = head_at(if female { assets.face_f.clone() } else { assets.face.clone() });
+            pieces.push((pa, pm, m_ink.clone()));
+        }
         if female {
             let (pa, pm) = head_at(assets.lips.clone());
             pieces.push((pa, pm, m_lips.clone()));
@@ -963,11 +1067,16 @@ fn build_rigs(
         };
         let delt_k = if outfit.shoulder_pads { 1.3 } else { 1.0 };
         for (sh, el, wr) in [(Joint::ShoulderL, Joint::ElbowL, Joint::WristL), (Joint::ShoulderR, Joint::ElbowR, Joint::WristR)] {
-            let (ru, rf) = (0.06 * s * g.limb, 0.052 * s * g.limb);
-            pieces.push((Attach::Ball { j: sh, r: 0.07 * s * g.limb * delt_k }, assets.sphere.clone(), m_delt.clone()));
-            pieces.push((Attach::Seg { a: sh, b: el, r: ru, ext: 0.0 }, fr_t(0.86), m_upper.clone()));
-            pieces.push((Attach::Ball { j: el, r: 0.051 * s * g.limb }, assets.sphere.clone(), if outfit.sleeves == Sleeves::Long || outfit.sleeves == Sleeves::Rolled { m_jacket.clone() } else { m_skin.clone() }));
-            pieces.push((Attach::Seg { a: el, b: wr, r: rf, ext: 0.0 }, fr_t(0.74), m_fore.clone()));
+            let (ru, rf, tu, tf) = match co_body::bodies::shape_of(&props) {
+                Some((sh, k)) => (sh.arm[1] * 0.0101 * k, sh.arm[5] * 0.0101 * k, sh.arm[5] / sh.arm[1], sh.arm[9] / sh.arm[5]),
+                None => (0.06 * s * g.limb, 0.052 * s * g.limb, 0.86, 0.74),
+            };
+            if sol.is_none() {
+                pieces.push((Attach::Ball { j: sh, r: 0.07 * s * g.limb * delt_k }, assets.sphere.clone(), m_delt.clone()));
+                pieces.push((Attach::Seg { a: sh, b: el, r: ru, ext: 0.0 }, fr_t(0.86), m_upper.clone()));
+                pieces.push((Attach::Ball { j: el, r: 0.051 * s * g.limb }, assets.sphere.clone(), if outfit.sleeves == Sleeves::Long || outfit.sleeves == Sleeves::Rolled { m_jacket.clone() } else { m_skin.clone() }));
+                pieces.push((Attach::Seg { a: el, b: wr, r: rf, ext: 0.0 }, fr_t(0.74), m_fore.clone()));
+            }
             pieces.push((Attach::Ball { j: wr, r: 0.03 * s }, assets.sphere.clone(), m_hand.clone()));
             if outfit.gloves && outfit.jacket == Jacket::Dress {
                 // Evening glove cuff over the lower forearm: the glove edge reads against the bare arm.
@@ -980,25 +1089,37 @@ fn build_rigs(
                 _ => {}
             }
             if outfit.sleeves != Sleeves::Bare {
-                camo_on(&mut pieces, sh, el, ru, 0.86, 0);
+                camo_on(&mut pieces, sh, el, ru, tu, 0);
             }
             if outfit.sleeves == Sleeves::Long {
-                camo_on(&mut pieces, el, wr, rf, 0.74, 1);
+                camo_on(&mut pieces, el, wr, rf, tf, 1);
             }
         }
         let hand_idx = [pieces.len(), pieces.len() + 1];
-        pieces.push((framed(Frame::HandL, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(s * HAND_K)), assets.hands[0][HAND_RELAXED as usize].clone(), m_hand.clone()));
-        pieces.push((framed(Frame::HandR, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(s * HAND_K)), assets.hands[1][HAND_RELAXED as usize].clone(), m_hand.clone()));
-        // Ink lines: black on skin / brown gloves; a light line on black gloves would be wrong, so dark always.
-        pieces.push((framed(Frame::HandL, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(s * HAND_K)), assets.hand_ink[0].clone(), m_ink.clone()));
-        pieces.push((framed(Frame::HandR, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(s * HAND_K)), assets.hand_ink[1].clone(), m_ink.clone()));
+        // The eight hands (A1) are modelled at their final size and carry their own finger lines.
+        let new_hands = assets.hands6.is_some();
+        let hand_k = Vec3::splat(if new_hands { s } else { s * HAND_K });
+        for (side, f) in [Frame::HandL, Frame::HandR].into_iter().enumerate() {
+            let mesh = assets.hands6.as_ref().map_or(&assets.hands[side][HAND_RELAXED as usize], |h| h.mesh(side == 1, default()));
+            pieces.push((framed(f, Vec3::ZERO, Quat::IDENTITY, hand_k), mesh.clone(), m_hand.clone()));
+        }
+        if !new_hands {
+            // Ink lines: black on skin / brown gloves; a light line on black gloves would be wrong, so dark always.
+            pieces.push((framed(Frame::HandL, Vec3::ZERO, Quat::IDENTITY, hand_k), assets.hand_ink[0].clone(), m_ink.clone()));
+            pieces.push((framed(Frame::HandR, Vec3::ZERO, Quat::IDENTITY, hand_k), assets.hand_ink[1].clone(), m_ink.clone()));
+        }
 
         // Legs: tapered thigh/shin, knee, footwear by wardrobe; flares, cargo pockets, camo.
         for (side, (hp, kn, an)) in [(-1.0f32, (Joint::HipL, Joint::KneeL, Joint::AnkleL)), (1.0, (Joint::HipR, Joint::KneeR, Joint::AnkleR))] {
-            let (rt, rs) = (0.088 * s * g.limb, 0.064 * s * g.limb);
-            pieces.push((Attach::Seg { a: hp, b: kn, r: rt, ext: 0.03 * s }, fr_t(0.74), m_legs.clone()));
-            pieces.push((Attach::Ball { j: kn, r: 0.062 * s * g.limb }, assets.sphere.clone(), m_legs.clone()));
-            pieces.push((Attach::Seg { a: kn, b: an, r: rs, ext: 0.0 }, fr_t(0.74), m_legs.clone()));
+            let (rt, rs, tt, ts) = match co_body::bodies::shape_of(&props) {
+                Some((sh, k)) => (sh.leg[0].1 * 0.0105 * k, sh.leg[3].1 * 0.0108 * k, sh.leg[3].1 / sh.leg[0].1, sh.leg[6].1 / sh.leg[3].1),
+                None => (0.088 * s * g.limb, 0.064 * s * g.limb, 0.74, 0.74),
+            };
+            if sol.is_none() {
+                pieces.push((Attach::Seg { a: hp, b: kn, r: rt, ext: 0.03 * s }, fr_t(0.74), m_legs.clone()));
+                pieces.push((Attach::Ball { j: kn, r: 0.062 * s * g.limb }, assets.sphere.clone(), m_legs.clone()));
+                pieces.push((Attach::Seg { a: kn, b: an, r: rs, ext: 0.0 }, fr_t(0.74), m_legs.clone()));
+            }
             if outfit.lower == Lower::Flares {
                 // Bell-bottom: a cone opening toward the ankle.
                 pieces.push((Attach::Band { a: an, b: kn, t0: -0.06, t1: 0.5, r: rs * 1.45 }, fr_t(0.62), m_trousers.clone()));
@@ -1007,8 +1128,8 @@ fn build_rigs(
                 pieces.push((Attach::SegBox { a: hp, b: kn, t: 0.55, off: Vec3::new(side * rt * 0.82, 0.0, 0.0), size: Vec3::new(0.035, 0.12, 0.1) * s }, assets.cube.clone(), m_jacket_dk.clone()));
             }
             if !matches!(outfit.lower, Lower::Skirt | Lower::Robe) {
-                camo_on(&mut pieces, hp, kn, rt, 0.74, 1);
-                camo_on(&mut pieces, kn, an, rs, 0.74, 0);
+                camo_on(&mut pieces, hp, kn, rt, tt, 1);
+                camo_on(&mut pieces, kn, an, rs, ts, 0);
             }
         }
         let (foot_mesh, m_foot) = match outfit.feet {
@@ -1017,8 +1138,10 @@ fn build_rigs(
             Feet::Heels => (assets.heel.clone(), m_boots.clone()),
             Feet::Bare => (assets.bare_foot.clone(), m_skin.clone()),
         };
-        pieces.push((framed(Frame::FootL, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(s)), foot_mesh.clone(), m_foot.clone()));
-        pieces.push((framed(Frame::FootR, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(s)), foot_mesh, m_foot));
+        if sol.is_none() || outfit.feet != Feet::Boots {
+            pieces.push((framed(Frame::FootL, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(s)), foot_mesh.clone(), m_foot.clone()));
+            pieces.push((framed(Frame::FootR, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(s)), foot_mesh, m_foot));
+        }
 
         // Cloth + hair chains (anchors in frame-local space).
         // (chain, thickness-or-radius, ribbon width (0 = round), material)
@@ -1036,7 +1159,7 @@ fn build_rigs(
             c
         };
         if outfit.tie {
-            chains.push((mk(Frame::Chest, Vec3::new(0.0, c_top - 0.03 * s, -depth - 0.012 * s), Vec3::new(0.0, -1.0, -0.12), 5, 0.06 * s, ChainParams::TIE), 0.009 * s, 0.05 * s, m_accent.clone()));
+            chains.push((mk(Frame::Chest, Vec3::new(0.0, c_top - 0.03 * s, -front(c_top - 0.03 * s) - 0.012 * s), Vec3::new(0.0, -1.0, -0.12), 5, 0.06 * s, ChainParams::TIE), 0.009 * s, 0.05 * s, m_accent.clone()));
         }
         if outfit.scarf {
             chains.push((mk(Frame::Chest, Vec3::new(0.05 * s, c_top - 0.005 * s, depth * 0.75), Vec3::new(0.15, -1.0, 0.45), 6, 0.055 * s, ChainParams::SCARF), 0.012 * s, 0.075 * s, m_accent.clone()));
@@ -1050,7 +1173,7 @@ fn build_rigs(
                 Lower::Robe => (-0.30 * s, 7, 0.088 * s, ROBE_FLARE),
                 _ => (-0.30 * s, 4, 0.085 * s, 1.22),
             };
-            let (rx, rz) = (hip_rx * kx * 0.85, 0.15 * s * g.torso * 0.85);
+            let (rx, rz) = if sol.is_some() { (hip_rx + 0.035 * s, ms.hip_back + 0.03 * s) } else { (hip_rx * kx * 0.85, 0.15 * s * g.torso * 0.85) };
             for (x, z) in [(-0.38, 0.92), (0.38, 0.92), (-0.93, 0.35), (0.93, 0.35), (-0.38, -0.92), (0.38, -0.92)] {
                 // Long garments close at the front too (skirt, robe); coats stay open at the front.
                 if z < 0.0 && !matches!(outfit.lower, Lower::Skirt | Lower::Robe) {
@@ -1102,7 +1225,10 @@ fn build_rigs(
                 for (i, (att, mesh, mat)) in pieces.into_iter().enumerate() {
                     let mut ec = p.spawn((Mesh3d(mesh), MeshMaterial3d(mat), Transform::default(), RigPiece(att)));
                     if let Some(k) = hand_idx.iter().position(|&h| h == i) {
-                        ec.insert(RigHand { left: k == 0, shape: HAND_RELAXED });
+                        ec.insert(RigHand { left: k == 0, shape: HAND_RELAXED, turning: default() });
+                    }
+                    if let Some((at, look)) = face_idx.filter(|(at, _)| i == *at || i == at + 1) {
+                        ec.insert(heads::FacePart { look, mood: default(), white: i > at });
                     }
                 }
             });
@@ -1159,9 +1285,9 @@ const CLOTH_COLLIDERS: [BodyPart; 15] = [
 ];
 
 #[allow(clippy::type_complexity)]
-fn update_rigs(
+pub(super) fn update_rigs(
     time: Res<Time>,
-    mut actors: Query<(&Transform, &mut RigState, &mut HitboxSet, Option<&PoseC>, &mut RigCloth, &Children, Option<&AimState>, Option<&WeaponGrip>)>,
+    mut actors: Query<(&Transform, &mut RigState, &mut HitboxSet, Option<&PoseC>, &mut RigCloth, &Children, Option<&AimState>, Option<&WeaponGrip>, Has<Player>, Option<&PoseTwistC>)>,
     mut pieces: Query<(&RigPiece, &mut Transform, Option<&mut RigHand>, &mut Mesh3d), Without<RigState>>,
     assets: Option<Res<RigAssets>>,
     solids: Option<Res<WorldSolids>>,
@@ -1177,7 +1303,7 @@ fn update_rigs(
     // CHAR4 (H7): drawn-body settle for ragdolls; `CO_CHAR4_NO_SETTLE=1` = A/B off switch.
     let settle_on = !*no_settle.get_or_insert_with(|| std::env::var("CO_CHAR4_NO_SETTLE").is_ok_and(|v| v == "1"));
     let (mut rag_sink, mut rag_after, mut n_settled) = (0.0f32, 0.0f32, 0u32);
-    for (tf, mut rs, mut hb, pose_c, mut cloth, children, aim, grip) in &mut actors {
+    for (tf, mut rs, mut hb, pose_c, mut cloth, children, aim, grip, is_player, twist) in &mut actors {
         n_actors += 1;
         let m = tf.compute_matrix();
         let inv = m.inverse();
@@ -1194,7 +1320,6 @@ fn update_rigs(
                     // lift each drawn joint out of the support by the rig's girth (max 8 cm) so thighs, skull,
                     // helmet and boots stop sinking into the ground or the crate (hit boxes keep the physics pose).
                     if let Some(sol) = solids.as_deref() {
-                        let k = props.height / 1.8;
                         // Supports near this body only (the body spans < 2.2 m): same rule as
                         // `WorldSolids::ground_height`, limited to tops at most 12 cm above the joint (a body
                         // under a desk is not lifted onto it).
@@ -1205,8 +1330,8 @@ fn update_rigs(
                             near.iter().filter(|b| p.x >= b.min.x && p.x <= b.max.x && p.z >= b.min.z && p.z <= b.max.z && b.max.y <= p.y + 0.12).fold(0.0f32, |g, b| g.max(b.max.y))
                         };
                         let mut tmp = l.clone();
-                        let sink = co_body::settle::settle(&mut tmp, k, 0.08, ground);
-                        rag_after = rag_after.max(co_body::settle::settle(&mut tmp.clone(), k, 0.08, ground));
+                        let sink = co_body::settle::settle(&mut tmp, &props, 0.08, ground);
+                        rag_after = rag_after.max(co_body::settle::settle(&mut tmp.clone(), &props, 0.08, ground));
                         rag_sink = rag_sink.max(sink);
                         if settle_on {
                             l = tmp;
@@ -1236,6 +1361,7 @@ fn update_rigs(
         }
         n_parts += hb.parts.len() as u32;
         let mut frames = compute_frames(&local);
+        let bones = co_body::bodies::index_of(&props).map(|_| co_body::bodies::bones_turned(&local, &twist.map(|t| t.0).unwrap_or_default(), 0.5));
         // Head look: the skull turns toward the aim on its own (yaw +-63 deg, pitch
         // +-30 deg relative to where the neck points), the chest keeps MOTION's pose.
         if let (false, Some(aim)) = (ragdoll, aim) {
@@ -1266,12 +1392,14 @@ fn update_rigs(
         cloth.initialized = true;
         // Hand shapes (F8): closed on the gun while held; the support hand cups a two-handed
         // pistol (gun < 0.4 m); relaxed when empty-handed, holstered or ragdolled.
+        // Cup only when the left palm really is at the firing hand (MOTION3's one-handed pistol low ready leaves it
+        // hanging ~50 cm away).
+        let palm = |w: Joint, t: Joint| local.get(w) + (local.get(t) - local.get(w)) * 0.42;
+        let together = (palm(Joint::WristL, Joint::FingerTipL) - palm(Joint::WristR, Joint::FingerTipR)).length() < 0.15 * props.height / 1.8;
+        let knife = is_player && tele.counters.get("arms6_knife01").is_some_and(|v| *v > 0.5);
+        let want6 = hands::wanted(grip, ragdoll, knife, together);
         let (shape_l, shape_r) = match grip {
             Some(g) if g.held && !ragdoll => {
-                // Cup only when the left palm really is at the firing hand (MOTION3's one-handed pistol
-                // low ready leaves it hanging ~50 cm away).
-                let palm = |w: Joint, t: Joint| local.get(w) + (local.get(t) - local.get(w)) * 0.42;
-                let together = (palm(Joint::WristL, Joint::FingerTipL) - palm(Joint::WristR, Joint::FingerTipR)).length() < 0.15 * props.height / 1.8;
                 if g.two_handed && g.length_m < 0.4 && !together {
                     (HAND_RELAXED, HAND_GRIP)
                 } else if g.two_handed && g.length_m < 0.4 {
@@ -1291,15 +1419,28 @@ fn update_rigs(
         for child in children.iter() {
             let Ok((piece, mut t, hand, mut mesh)) = pieces.get_mut(child) else { continue };
             if let Some(mut h) = hand {
-                let want = if h.left { shape_l } else { shape_r };
-                if h.shape != want {
-                    h.shape = want;
-                    mesh.0 = assets.hands[usize::from(!h.left)][want as usize].clone();
+                if let Some(set) = assets.hands6.as_ref() {
+                    let before = h.turning;
+                    let want = if h.left { want6.0 } else { want6.1 };
+                    h.turning.follow(want, dt);
+                    if h.turning != before {
+                        mesh.0 = set.mesh(!h.left, h.turning).clone();
+                    }
+                } else {
+                    let want = if h.left { shape_l } else { shape_r };
+                    if h.shape != want {
+                        h.shape = want;
+                        mesh.0 = assets.hands[usize::from(!h.left)][want as usize].clone();
+                    }
                 }
             }
             *t = match piece.0 {
                 Attach::Seg { a, b, r, ext } => seg_tf(local.get(a), local.get(b), r, ext),
                 Attach::Ball { j, r } => Transform { translation: local.get(j), scale: Vec3::splat(r), ..default() },
+                Attach::Bone { b, k } => {
+                    let Some((o, r)) = bones.as_ref().map(|x| x[b as usize]) else { continue };
+                    Transform { translation: o, rotation: r, scale: Vec3::splat(k) }
+                }
                 Attach::Framed { f, t: lt } => {
                     let (o, r) = frames[frame_idx(f)];
                     Transform { translation: o + r * lt.translation, rotation: r * lt.rotation, scale: lt.scale }

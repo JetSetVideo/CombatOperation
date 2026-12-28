@@ -13,6 +13,14 @@ pub mod kit_c;
 pub mod kit_d;
 pub mod palette;
 
+/// Wave 6: rank of every guard, and the M0 test bench (`CO_W6_BENCH=1`).
+mod banks;
+pub mod bench;
+pub mod ramps;
+pub mod ranks;
+/// Wave 6: the directed idle scenes (H1).
+pub mod scenes;
+
 mod l00_proving;
 mod l01_castle;
 mod l02_villa;
@@ -62,7 +70,24 @@ pub fn climate(mission_id: u32) -> (f32, f32) {
     }
 }
 
+/// Wave 6 rows whose level content is switched off (`w6_off` in co_game): bit 0 = H1 (scenes and their set pieces),
+/// bit 1 = E2 (drum ramps),
+/// bit 2 = I3 (grown plants), bit 3 = I2 (lofted boats),
+/// bit 4 = I1 (far landscape). Pure crates and their tests see everything.
+static ROWS_OFF: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// The game calls this once, before the first `level()` (`MissionPlugin::build`).
+pub fn switch_rows_off(h1: bool, e2: bool, i3: bool, i2: bool, i1: bool) {
+    ROWS_OFF.store(h1 as u8 | (e2 as u8) << 1 | (i3 as u8) << 2 | (i2 as u8) << 3 | (i1 as u8) << 4, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub fn level(mission_id: u32) -> Option<LevelDef> {
+    let off = ROWS_OFF.load(std::sync::atomic::Ordering::Relaxed);
+    level_with(mission_id, off & 1 == 0, off & 2 == 0, off & 4 == 0, off & 8 == 0, off & 16 == 0)
+}
+
+/// `level` with the H1, E2, I3, I2 and I1 content chosen by the caller.
+pub fn level_with(mission_id: u32, h1: bool, e2: bool, i3: bool, i2: bool, i1: bool) -> Option<LevelDef> {
     let mut k = match mission_id {
         0 => l00_proving::build(),
         1 => l01_castle::build(),
@@ -83,8 +108,22 @@ pub fn level(mission_id: u32) -> Option<LevelDef> {
     if mission_id != 0 && mission_id != crate::def::RANGE_LEVEL_ID {
         palette::apply_canon(&mut k);
     }
+    k.grow(i1, i2, i3);
+    ranks::apply(&mut k.l);
+    if h1 {
+        scenes::add(&mut k);
+    }
+    if e2 {
+        ramps::add(&mut k);
+    }
+    if i3 {
+        banks::add(&mut k);
+    }
+    if mission_id == 0 {
+        bench::apply(&mut k);
+    }
     Some(k.finish())
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -1,0 +1,257 @@
+{"t":0.201,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Stone","loud":0.0299,"floor":0.0200,"q":0.000,"k":0.000,"d":50.64,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":0.224,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.0228,"floor":0.0200,"q":0.000,"k":0.000,"d":36.92,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":0.260,"cue":"Some(Step)","text":"tap tap","own":false,"src":101,"surface":"Mud","loud":0.0385,"floor":0.0200,"q":0.000,"k":0.000,"d":48.49,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":0.527,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0075,"floor":0.0200,"q":0.000,"k":0.000,"d":63.31,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":0.685,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Stone","loud":0.0491,"floor":0.0200,"q":0.000,"k":0.000,"d":51.97,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":0.752,"cue":"Some(Step)","text":"tap tap","own":false,"src":101,"surface":"Mud","loud":0.0385,"floor":0.0200,"q":0.000,"k":0.000,"d":48.14,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":0.797,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0075,"floor":0.0200,"q":0.000,"k":0.000,"d":63.47,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":0.813,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.0075,"floor":0.0200,"q":0.000,"k":0.000,"d":38.08,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":1.141,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.0075,"floor":0.0200,"q":0.000,"k":0.000,"d":37.94,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":1.194,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Stone","loud":0.0491,"floor":0.0200,"q":0.000,"k":0.000,"d":52.35,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":1.260,"cue":"Some(Step)","text":"toc toc","own":false,"src":101,"surface":"Mud","loud":0.0385,"floor":0.0200,"q":0.000,"k":0.000,"d":47.54,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":1.383,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.0075,"floor":0.0200,"q":0.000,"k":0.000,"d":38.03,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":1.729,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.0075,"floor":0.0200,"q":0.000,"k":0.000,"d":37.97,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":1.729,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Stone","loud":0.0491,"floor":0.0200,"q":0.000,"k":0.000,"d":52.95,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":1.756,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.0256,"floor":0.0200,"q":0.000,"k":0.000,"d":63.53,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":1.918,"cue":"Some(Step)","text":"tap tap","own":false,"src":101,"surface":"Mud","loud":0.0075,"floor":0.0200,"q":0.000,"k":0.000,"d":47.44,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":1.952,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.0075,"floor":0.0200,"q":0.000,"k":0.000,"d":37.97,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":2.043,"cue":"Some(Step)","text":"FLOOTCH","own":false,"src":4000000,"surface":"Mud","loud":0.3000,"floor":0.0200,"q":1.257,"k":0.950,"d":4.79,"cap1080":32.3,"heard":false,"why":"drawn"}
+{"t":2.154,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Stone","loud":0.0100,"floor":0.0200,"q":0.000,"k":0.000,"d":52.58,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":2.211,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0403,"floor":0.0200,"q":0.000,"k":0.000,"d":64.13,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":2.424,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Stone","loud":0.0100,"floor":0.0200,"q":0.000,"k":0.000,"d":52.67,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":2.511,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Stone","loud":0.0297,"floor":0.0200,"q":0.000,"k":0.000,"d":52.60,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":2.704,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0403,"floor":0.0200,"q":0.000,"k":0.000,"d":64.12,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":3.000,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Stone","loud":0.0491,"floor":0.0200,"q":0.000,"k":0.000,"d":52.06,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":3.211,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.0403,"floor":0.0200,"q":0.000,"k":0.000,"d":64.50,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":3.513,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Stone","loud":0.0491,"floor":0.0200,"q":0.000,"k":0.000,"d":51.53,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":3.513,"cue":"Some(Step)","text":"SKWEELCH","own":false,"src":4000000,"surface":"Mud","loud":0.3000,"floor":0.0200,"q":1.257,"k":0.950,"d":4.78,"cap1080":32.3,"heard":false,"why":"drawn"}
+{"t":3.699,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.0403,"floor":0.0200,"q":0.000,"k":0.000,"d":64.48,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":4.026,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Stone","loud":0.0491,"floor":0.0200,"q":0.000,"k":0.000,"d":51.34,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":4.194,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.0403,"floor":0.0200,"q":0.000,"k":0.000,"d":64.88,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":4.534,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Stone","loud":0.0491,"floor":0.0200,"q":0.000,"k":0.000,"d":50.81,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":4.671,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.0403,"floor":0.0200,"q":0.000,"k":0.000,"d":64.92,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":5.020,"cue":"Some(Step)","text":"FLOOTCH","own":false,"src":4000000,"surface":"Mud","loud":0.3000,"floor":0.0200,"q":1.257,"k":0.950,"d":4.80,"cap1080":32.2,"heard":false,"why":"drawn"}
+{"t":5.048,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Stone","loud":0.0491,"floor":0.0200,"q":0.000,"k":0.000,"d":50.61,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":5.217,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0403,"floor":0.0200,"q":0.000,"k":0.000,"d":65.33,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":5.554,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Stone","loud":0.0491,"floor":0.0200,"q":0.000,"k":0.000,"d":50.08,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":5.827,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0075,"floor":0.0200,"q":0.000,"k":0.000,"d":65.12,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.014,"cue":"Some(Shot)","text":"TAC!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":0.3650,"q":1.257,"k":0.950,"d":4.09,"cap1080":46.5,"heard":false,"why":"drawn"}
+{"t":6.022,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.0292,"floor":0.3639,"q":0.000,"k":0.000,"d":37.70,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.090,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":0.6997,"q":0.000,"k":0.000,"d":4.06,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":6.100,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0075,"floor":0.6971,"q":0.000,"k":0.000,"d":65.24,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.167,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.0242,"q":0.000,"k":0.000,"d":4.07,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":6.263,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Stone","loud":0.0100,"floor":1.2200,"q":0.000,"k":0.000,"d":50.04,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.263,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.09,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":6.340,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.03,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":6.373,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0075,"floor":1.2042,"q":0.000,"k":0.000,"d":65.11,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.422,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.07,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":6.493,"cue":"Some(Thud)","text":"CRAC!","own":false,"src":4294967295,"surface":"Stone","loud":0.3545,"floor":1.1865,"q":0.000,"k":0.000,"d":31.32,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.500,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.0403,"floor":1.2200,"q":0.000,"k":0.000,"d":37.99,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.500,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.05,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":6.506,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Stone","loud":0.0253,"floor":1.2168,"q":0.000,"k":0.000,"d":49.97,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.506,"cue":"Some(Step)","text":"SKW(E)LCH","own":false,"src":4000000,"surface":"Mud","loud":0.3000,"floor":1.2168,"q":0.000,"k":0.000,"d":4.74,"cap1080":0.0,"heard":false,"why":"covered"}
+{"t":6.574,"cue":"Some(Thud)","text":"TOC!","own":false,"src":4294967295,"surface":"Stone","loud":0.3541,"floor":1.1849,"q":0.000,"k":0.000,"d":31.37,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.581,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.01,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":6.588,"cue":"Some(Thud)","text":"FLOP","own":false,"src":4294967295,"surface":"Stone","loud":0.3100,"floor":1.2167,"q":0.000,"k":0.000,"d":35.79,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.588,"cue":"Some(Ricochet)","text":"PIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.2167,"q":0.000,"k":0.000,"d":35.79,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.603,"cue":"Some(BodyHit)","text":"VLAN!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.2094,"q":0.000,"k":0.000,"d":65.08,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.611,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.0863,"floor":1.2060,"q":0.000,"k":0.000,"d":65.09,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.658,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Stone","loud":0.1037,"floor":1.2200,"q":0.000,"k":0.000,"d":49.61,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.658,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.00,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":6.736,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":3.98,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":6.751,"cue":"Some(Metal)","text":"DING!","own":false,"src":4294967295,"surface":"Stone","loud":0.2500,"floor":1.2130,"q":0.000,"k":0.000,"d":65.13,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.771,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.0990,"floor":1.2035,"q":0.000,"k":0.000,"d":37.79,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.771,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.0257,"floor":1.2035,"q":0.000,"k":0.000,"d":65.09,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.785,"cue":"Some(Thud)","text":"POC!","own":false,"src":4294967295,"surface":"Stone","loud":0.3577,"floor":1.1971,"q":0.000,"k":0.000,"d":23.32,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.798,"cue":"Some(Step)","text":"toc toc","own":false,"src":103,"surface":"Wood","loud":0.1296,"floor":1.1910,"q":0.000,"k":0.000,"d":70.67,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.818,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.04,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":6.890,"cue":"Some(Thud)","text":"CRAC!","own":false,"src":4294967295,"surface":"Stone","loud":0.3543,"floor":1.1857,"q":0.000,"k":0.000,"d":31.36,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.897,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":3.98,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":6.937,"cue":"Some(Ricochet)","text":"PIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.2011,"q":0.000,"k":0.000,"d":271.29,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.943,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":1.1980,"q":0.000,"k":0.000,"d":39.22,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.943,"cue":"Some(Ricochet)","text":"PIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.1980,"q":0.000,"k":0.000,"d":146.04,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.951,"cue":"Some(Thud)","text":"POC!","own":false,"src":4294967295,"surface":"Stone","loud":0.3571,"floor":1.1946,"q":0.000,"k":0.000,"d":23.32,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.958,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.1590,"floor":1.1910,"q":0.000,"k":0.000,"d":66.03,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":6.978,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.03,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":7.049,"cue":"Some(Thud)","text":"TOC!","own":false,"src":4294967295,"surface":"Stone","loud":0.3546,"floor":1.1862,"q":0.000,"k":0.000,"d":31.41,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.056,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":3.97,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":7.084,"cue":"Some(Thud)","text":"FLOP","own":false,"src":4294967295,"surface":"Stone","loud":0.3081,"floor":1.2066,"q":0.000,"k":0.000,"d":41.30,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.084,"cue":"Some(Ricochet)","text":"PIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.2066,"q":0.000,"k":0.000,"d":41.30,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.090,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Stone","loud":0.1088,"floor":1.2034,"q":0.000,"k":0.000,"d":49.94,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.105,"cue":"Some(Thud)","text":"TCHAK","own":false,"src":4294967295,"surface":"Stone","loud":0.3578,"floor":1.1967,"q":0.000,"k":0.000,"d":23.34,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.131,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.01,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":7.194,"cue":"Some(Thud)","text":"FLOP","own":false,"src":4294967295,"surface":"Stone","loud":0.3557,"floor":1.1899,"q":0.000,"k":0.000,"d":28.14,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.194,"cue":"Some(Ricochet)","text":"PIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.1899,"q":0.000,"k":0.000,"d":28.14,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.209,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.06,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":7.216,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.2079,"floor":1.2166,"q":0.000,"k":0.000,"d":67.37,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.245,"cue":"Some(Step)","text":"tap tap","own":false,"src":103,"surface":"Metal","loud":0.1660,"floor":1.2032,"q":0.000,"k":0.000,"d":69.66,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.266,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":1.1931,"q":0.000,"k":0.000,"d":40.53,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.273,"cue":"Some(Thud)","text":"POC","own":false,"src":4294967295,"surface":"Stone","loud":0.3554,"floor":1.1897,"q":0.000,"k":0.000,"d":29.39,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.287,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.06,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":7.361,"cue":"Some(Thud)","text":"FLOP","own":false,"src":4294967295,"surface":"Stone","loud":0.3541,"floor":1.1852,"q":0.000,"k":0.000,"d":30.76,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.368,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":3.99,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":7.420,"cue":"Some(Thud)","text":"TCHAK","own":false,"src":4294967295,"surface":"Stone","loud":0.3579,"floor":1.1954,"q":0.000,"k":0.000,"d":23.31,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.449,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.02,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":7.449,"cue":"Some(Ricochet)","text":"TCHIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.2200,"q":0.000,"k":0.000,"d":206.90,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.524,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Stone","loud":0.1088,"floor":1.1846,"q":0.000,"k":0.000,"d":49.64,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.564,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.2079,"floor":1.2200,"q":0.000,"k":0.000,"d":68.68,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.564,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.04,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":7.564,"cue":"Some(Ricochet)","text":"PIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.2200,"q":0.000,"k":0.000,"d":362.94,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.564,"cue":"Some(Thud)","text":"FLOP","own":false,"src":4294967295,"surface":"Stone","loud":0.3528,"floor":1.2200,"q":0.000,"k":0.000,"d":35.42,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.564,"cue":"Some(Ricochet)","text":"TCHIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.2200,"q":0.000,"k":0.000,"d":35.42,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.589,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":1.2081,"q":0.000,"k":0.000,"d":41.70,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.602,"cue":"Some(Thud)","text":"CRAC!","own":false,"src":4294967295,"surface":"Stone","loud":0.3544,"floor":1.2017,"q":0.000,"k":0.000,"d":31.36,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.602,"cue":"Some(Tear)","text":"SHRAACK","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.2017,"q":1.257,"k":0.950,"d":31.57,"cap1080":24.7,"heard":true,"why":"drawn"}
+{"t":7.645,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.01,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":7.709,"cue":"Some(Step)","text":"tap tap","own":false,"src":103,"surface":"Metal","loud":0.1659,"floor":1.1896,"q":0.000,"k":0.000,"d":68.60,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.725,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.04,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":7.725,"cue":"Some(Ricochet)","text":"PIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.2200,"q":0.000,"k":0.000,"d":224.97,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.773,"cue":"Some(Ricochet)","text":"TCHIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.1971,"q":0.000,"k":0.000,"d":486.03,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.782,"cue":"Some(Thud)","text":"FLOP","own":false,"src":4294967295,"surface":"Stone","loud":0.3571,"floor":1.1928,"q":0.000,"k":0.000,"d":25.10,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.804,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":3.98,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":7.861,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.2079,"floor":1.1933,"q":0.000,"k":0.000,"d":70.06,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.879,"cue":"Some(Ricochet)","text":"PIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.1848,"q":0.000,"k":0.000,"d":230.61,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.885,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.04,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":7.885,"cue":"Some(Ricochet)","text":"PIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.2200,"q":0.000,"k":0.000,"d":387.65,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.912,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":1.2072,"q":0.000,"k":0.000,"d":42.83,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.958,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Stone","loud":0.1088,"floor":1.1854,"q":0.000,"k":0.000,"d":49.66,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.958,"cue":"Some(Ricochet)","text":"TCHIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.1854,"q":0.000,"k":0.000,"d":182.67,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":7.965,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.06,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":7.965,"cue":"Some(Ricochet)","text":"TCHIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.2200,"q":0.000,"k":0.000,"d":232.44,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.003,"cue":"Some(Step)","text":"SKW(E)LCH","own":false,"src":4000000,"surface":"Mud","loud":0.3000,"floor":1.2016,"q":0.000,"k":0.000,"d":4.73,"cap1080":0.0,"heard":false,"why":"covered"}
+{"t":8.046,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.01,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":8.054,"cue":"Some(Metal)","text":"DING!","own":false,"src":4294967295,"surface":"Stone","loud":0.3408,"floor":1.2163,"q":0.000,"k":0.000,"d":65.16,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.124,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":3.99,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":8.131,"cue":"Some(Step)","text":"toc toc","own":false,"src":103,"surface":"Metal","loud":0.4176,"floor":1.2168,"q":0.000,"k":0.000,"d":67.60,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.175,"cue":"Some(Thud)","text":"POC!","own":false,"src":4294967295,"surface":"Stone","loud":0.3572,"floor":1.1958,"q":0.000,"k":0.000,"d":23.75,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.188,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.2079,"floor":1.1897,"q":0.000,"k":0.000,"d":71.41,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.202,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.05,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":8.233,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":1.2050,"q":0.000,"k":0.000,"d":43.75,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.248,"cue":"Some(Ricochet)","text":"TCHIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.1981,"q":0.000,"k":0.000,"d":543.35,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.255,"cue":"Some(Thud)","text":"POC","own":false,"src":4294967295,"surface":"Stone","loud":0.3572,"floor":1.1946,"q":0.000,"k":0.000,"d":24.50,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.277,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.00,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":8.357,"cue":"Some(Shot)","text":"RA-TA-TA!","own":true,"src":1,"surface":"Stone","loud":0.7000,"floor":1.2200,"q":0.000,"k":0.000,"d":4.03,"cap1080":0.0,"heard":false,"why":"burst"}
+{"t":8.364,"cue":"Some(Thud)","text":"POC","own":false,"src":4294967295,"surface":"Stone","loud":0.3521,"floor":1.2165,"q":0.000,"k":0.000,"d":36.51,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.371,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.1691,"floor":1.2133,"q":0.000,"k":0.000,"d":71.24,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.371,"cue":"Some(Ricochet)","text":"PIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.2133,"q":0.000,"k":0.000,"d":188.99,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.391,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Stone","loud":0.1088,"floor":1.2037,"q":0.000,"k":0.000,"d":49.36,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.480,"cue":"Some(Step)","text":"tap tap","own":false,"src":103,"surface":"Metal","loud":0.4176,"floor":1.1626,"q":0.000,"k":0.000,"d":66.05,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.564,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":1.1247,"q":0.000,"k":0.000,"d":44.86,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.628,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0283,"floor":1.0966,"q":0.000,"k":0.000,"d":71.20,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.635,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0300,"floor":1.0938,"q":0.000,"k":0.000,"d":71.38,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.725,"cue":"Some(Ricochet)","text":"TCHIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":1.0559,"q":0.000,"k":0.000,"d":221.55,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.826,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Stone","loud":0.1088,"floor":1.0148,"q":0.000,"k":0.000,"d":49.39,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.874,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0404,"floor":0.9960,"q":0.000,"k":0.000,"d":70.93,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":8.888,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":0.9906,"q":0.000,"k":0.000,"d":45.80,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.036,"cue":"Some(Ricochet)","text":"TCHIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":0.9345,"q":0.000,"k":0.000,"d":237.24,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.078,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0315,"floor":0.9194,"q":0.000,"k":0.000,"d":70.94,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.085,"cue":"Some(Step)","text":"toc toc","own":false,"src":103,"surface":"Mud","loud":0.0075,"floor":0.9169,"q":0.000,"k":0.000,"d":65.09,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.085,"cue":"Some(Step)","text":"toc toc","own":false,"src":103,"surface":"Mud","loud":0.0075,"floor":0.9169,"q":0.000,"k":0.000,"d":65.13,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.147,"cue":"Some(Ricochet)","text":"PIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":0.8949,"q":0.000,"k":0.000,"d":240.37,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.209,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":0.8736,"q":0.000,"k":0.000,"d":46.98,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.209,"cue":"Some(Ricochet)","text":"PIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":0.8736,"q":0.000,"k":0.000,"d":241.34,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.267,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Mud","loud":0.0816,"floor":0.8539,"q":0.000,"k":0.000,"d":49.13,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.335,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.0211,"floor":0.8315,"q":0.000,"k":0.000,"d":70.91,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.421,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.0211,"floor":0.8041,"q":0.000,"k":0.000,"d":70.93,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.506,"cue":"Some(Step)","text":"FL(O)TCH","own":false,"src":4000000,"surface":"Mud","loud":0.3000,"floor":0.7778,"q":0.000,"k":0.000,"d":4.68,"cap1080":0.0,"heard":false,"why":"covered"}
+{"t":9.554,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":0.7636,"q":0.000,"k":0.000,"d":47.97,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.675,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.1199,"floor":0.7284,"q":0.000,"k":0.000,"d":71.05,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.702,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Stone","loud":0.1088,"floor":0.7208,"q":0.000,"k":0.000,"d":49.23,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.715,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0211,"floor":0.7170,"q":0.000,"k":0.000,"d":70.91,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.757,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0211,"floor":0.7056,"q":0.000,"k":0.000,"d":70.90,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.840,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":0.6830,"q":0.000,"k":0.000,"d":48.59,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.900,"cue":"Some(Ricochet)","text":"TCHIOU!","own":false,"src":-1,"surface":"Stone","loud":0.0000,"floor":0.6674,"q":0.000,"k":0.000,"d":442.61,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":9.997,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.1339,"floor":0.6426,"q":0.000,"k":0.000,"d":71.01,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":10.004,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0211,"floor":0.6409,"q":0.000,"k":0.000,"d":71.05,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":10.045,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0211,"floor":0.6309,"q":0.000,"k":0.000,"d":71.04,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":10.078,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0211,"floor":0.6230,"q":0.000,"k":0.000,"d":70.98,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":10.138,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Stone","loud":0.1088,"floor":0.6087,"q":0.000,"k":0.000,"d":48.99,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":10.163,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":0.6028,"q":0.000,"k":0.000,"d":48.66,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":10.355,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.1384,"floor":0.5596,"q":0.000,"k":0.000,"d":71.01,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":10.365,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.0211,"floor":0.5574,"q":0.000,"k":0.000,"d":71.01,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":10.406,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.0211,"floor":0.5488,"q":0.000,"k":0.000,"d":70.98,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":10.490,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":0.5313,"q":0.000,"k":0.000,"d":49.14,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":10.573,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Stone","loud":0.1088,"floor":0.5147,"q":0.000,"k":0.000,"d":49.16,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":10.628,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.0546,"floor":0.5039,"q":0.000,"k":0.000,"d":70.64,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":10.657,"cue":"Some(Step)","text":"tap tap","own":false,"src":103,"surface":"Mud","loud":0.0075,"floor":0.4982,"q":0.000,"k":0.000,"d":65.07,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":10.782,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":0.4749,"q":0.000,"k":0.000,"d":50.03,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":10.923,"cue":"Some(Step)","text":"tap tap","own":false,"src":103,"surface":"Mud","loud":0.0075,"floor":0.4500,"q":0.000,"k":0.000,"d":65.22,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":10.956,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Mud","loud":0.0511,"floor":0.4443,"q":0.000,"k":0.000,"d":48.55,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":10.956,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0061,"floor":0.4443,"q":0.000,"k":0.000,"d":70.71,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":11.007,"cue":"Some(Step)","text":"SKW(E)LCH","own":false,"src":4000000,"surface":"Mud","loud":0.3000,"floor":0.4358,"q":0.000,"k":0.000,"d":4.69,"cap1080":0.0,"heard":false,"why":"covered"}
+{"t":11.106,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Carpet","loud":0.1386,"floor":0.4195,"q":0.000,"k":0.000,"d":51.29,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":11.368,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Mud","loud":0.0816,"floor":0.3799,"q":0.000,"k":0.000,"d":47.51,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":11.397,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Carpet","loud":0.0172,"floor":0.3758,"q":0.000,"k":0.000,"d":51.39,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":11.446,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Carpet","loud":0.0172,"floor":0.3688,"q":0.000,"k":0.000,"d":51.67,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":11.473,"cue":"Some(Step)","text":"toc toc","own":false,"src":101,"surface":"Mud","loud":0.0921,"floor":0.3651,"q":0.000,"k":0.000,"d":47.32,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":11.580,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Mud","loud":0.1622,"floor":0.3506,"q":0.000,"k":0.000,"d":47.46,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":11.643,"cue":"Some(Step)","text":"toc toc","own":false,"src":101,"surface":"Mud","loud":0.2045,"floor":0.3424,"q":0.000,"k":0.000,"d":47.52,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":11.688,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Carpet","loud":0.0896,"floor":0.3367,"q":0.000,"k":0.000,"d":50.75,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":11.724,"cue":"Some(Step)","text":"toc toc","own":false,"src":104,"surface":"Mud","loud":0.0060,"floor":0.3321,"q":0.000,"k":0.000,"d":70.59,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":11.867,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Mud","loud":0.2012,"floor":0.3148,"q":0.000,"k":0.000,"d":49.55,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":11.904,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":0.3104,"q":0.000,"k":0.000,"d":49.67,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":11.970,"cue":"Some(Step)","text":"tap tap","own":false,"src":101,"surface":"Mud","loud":0.2045,"floor":0.3029,"q":0.000,"k":0.000,"d":47.19,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":11.990,"cue":"Some(Step)","text":"tap tap","own":false,"src":104,"surface":"Mud","loud":0.0065,"floor":0.3006,"q":0.000,"k":0.000,"d":70.70,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":12.169,"cue":"Some(Step)","text":"tap tap","own":false,"src":103,"surface":"Metal","loud":0.0160,"floor":0.2813,"q":0.000,"k":0.000,"d":65.12,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":12.203,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Mud","loud":0.2012,"floor":0.2776,"q":0.000,"k":0.000,"d":50.34,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":12.231,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":0.2748,"q":0.000,"k":0.000,"d":48.51,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":12.306,"cue":"Some(Step)","text":"tap tap","own":false,"src":101,"surface":"Mud","loud":0.2045,"floor":0.2673,"q":0.000,"k":0.000,"d":47.80,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":12.444,"cue":"Some(Step)","text":"tap tap","own":false,"src":103,"surface":"Mud","loud":0.0075,"floor":0.2540,"q":0.000,"k":0.000,"d":65.02,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":12.467,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.1889,"floor":0.2519,"q":0.000,"k":0.000,"d":48.51,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":12.513,"cue":"Some(Step)","text":"FL(O)TCH","own":false,"src":4000000,"surface":"Mud","loud":0.3000,"floor":0.2477,"q":0.000,"k":0.000,"d":5.11,"cap1080":0.0,"heard":false,"why":"covered"}
+{"t":12.539,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Mud","loud":0.2012,"floor":0.2453,"q":0.000,"k":0.000,"d":51.42,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":12.633,"cue":"Some(Step)","text":"toc toc","own":false,"src":101,"surface":"Mud","loud":0.2045,"floor":0.2369,"q":0.000,"k":0.000,"d":47.56,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":12.771,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.1193,"floor":0.2253,"q":0.000,"k":0.000,"d":48.54,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":12.771,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.1193,"floor":0.2253,"q":0.000,"k":0.000,"d":48.55,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":12.834,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Mud","loud":0.1942,"floor":0.2202,"q":0.000,"k":0.000,"d":51.55,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":12.858,"cue":"Some(Step)","text":"toc toc","own":false,"src":101,"surface":"Mud","loud":0.1244,"floor":0.2183,"q":0.000,"k":0.000,"d":47.51,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":12.907,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Mud","loud":0.0254,"floor":0.2145,"q":0.000,"k":0.000,"d":51.51,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":12.957,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":0.2106,"q":0.000,"k":0.000,"d":49.89,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":13.086,"cue":"Some(Step)","text":"tap tap","own":false,"src":101,"surface":"Mud","loud":0.2045,"floor":0.2010,"q":0.000,"k":0.000,"d":46.06,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":13.102,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Mud","loud":0.1154,"floor":0.1998,"q":0.000,"k":0.000,"d":51.29,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":13.285,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":0.1872,"q":0.000,"k":0.000,"d":51.11,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":13.302,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Mud","loud":0.2012,"floor":0.1860,"q":0.000,"k":0.000,"d":50.73,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":13.424,"cue":"Some(Step)","text":"tap tap","own":false,"src":101,"surface":"Mud","loud":0.2045,"floor":0.1781,"q":0.000,"k":0.000,"d":44.67,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":13.614,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":0.1665,"q":0.000,"k":0.000,"d":52.43,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":13.639,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Mud","loud":0.2012,"floor":0.1651,"q":0.000,"k":0.000,"d":49.80,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":13.750,"cue":"Some(Step)","text":"tap tap","own":false,"src":101,"surface":"Mud","loud":0.2045,"floor":0.1588,"q":0.000,"k":0.000,"d":43.56,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":13.942,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":0.1485,"q":0.000,"k":0.000,"d":53.95,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":13.976,"cue":"Some(Step)","text":"toc toc","own":false,"src":101,"surface":"Mud","loud":0.1321,"floor":0.1468,"q":0.000,"k":0.000,"d":43.89,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":13.976,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Mud","loud":0.2012,"floor":0.1468,"q":0.000,"k":0.000,"d":49.13,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":14.019,"cue":"Some(Step)","text":"FLOOTCH","own":false,"src":4000000,"surface":"Mud","loud":0.3000,"floor":0.1446,"q":0.767,"k":0.950,"d":4.67,"cap1080":17.4,"heard":false,"why":"drawn"}
+{"t":14.228,"cue":"Some(Step)","text":"toc toc","own":false,"src":101,"surface":"Mud","loud":0.2045,"floor":0.1346,"q":0.000,"k":0.000,"d":44.61,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":14.261,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":0.1331,"q":0.000,"k":0.000,"d":55.41,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":14.335,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Mud","loud":0.2012,"floor":0.1298,"q":0.000,"k":0.000,"d":48.28,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":14.634,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.2079,"floor":0.1174,"q":0.000,"k":0.000,"d":56.56,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":14.634,"cue":"Some(Step)","text":"toc toc","own":false,"src":101,"surface":"Mud","loud":0.2045,"floor":0.1174,"q":0.000,"k":0.000,"d":44.83,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":14.690,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Mud","loud":0.2012,"floor":0.1153,"q":0.000,"k":0.000,"d":47.96,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":14.877,"cue":"Some(Step)","text":"tap tap","own":false,"src":101,"surface":"Mud","loud":0.2045,"floor":0.1084,"q":0.000,"k":0.000,"d":45.29,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":14.921,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Mud","loud":0.1093,"floor":0.1069,"q":0.000,"k":0.000,"d":47.53,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":15.063,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.0075,"floor":0.1021,"q":0.000,"k":0.000,"d":56.37,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":15.326,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.0075,"floor":0.0939,"q":0.000,"k":0.000,"d":56.46,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":15.365,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Mud","loud":0.0075,"floor":0.0927,"q":0.000,"k":0.000,"d":47.33,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":15.419,"cue":"Some(Step)","text":"tap tap","own":false,"src":101,"surface":"Mud","loud":0.0061,"floor":0.0912,"q":0.000,"k":0.000,"d":45.42,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":15.526,"cue":"Some(Step)","text":"SKWEELCH","own":false,"src":4000000,"surface":"Mud","loud":0.3000,"floor":0.0882,"q":0.868,"k":0.950,"d":4.78,"cap1080":19.4,"heard":false,"why":"drawn"}
+{"t":15.616,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.0075,"floor":0.0858,"q":0.000,"k":0.000,"d":56.31,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":15.630,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Mud","loud":0.0075,"floor":0.0854,"q":0.000,"k":0.000,"d":47.57,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":15.681,"cue":"Some(Step)","text":"toc toc","own":false,"src":101,"surface":"Mud","loud":0.0060,"floor":0.0841,"q":0.000,"k":0.000,"d":45.37,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":15.927,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Mud","loud":0.0075,"floor":0.0781,"q":0.000,"k":0.000,"d":47.37,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":17.001,"cue":"Some(Step)","text":"FLOOTCH","own":false,"src":4000000,"surface":"Mud","loud":0.3000,"floor":0.0578,"q":0.964,"k":0.950,"d":4.78,"cap1080":21.6,"heard":false,"why":"drawn"}
+{"t":18.508,"cue":"Some(Step)","text":"SKWEELCH","own":false,"src":4000000,"surface":"Mud","loud":0.3000,"floor":0.0407,"q":1.053,"k":0.950,"d":4.80,"cap1080":24.3,"heard":false,"why":"drawn"}
+{"t":18.780,"cue":"Some(Step)","text":"toc toc","own":false,"src":101,"surface":"Mud","loud":0.0272,"floor":0.0386,"q":0.000,"k":0.000,"d":45.56,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":18.800,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.0515,"floor":0.0384,"q":0.000,"k":0.000,"d":56.04,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":19.083,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.0354,"floor":0.0364,"q":0.000,"k":0.000,"d":55.37,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":19.183,"cue":"Some(Step)","text":"toc toc","own":false,"src":101,"surface":"Mud","loud":0.0683,"floor":0.0358,"q":0.000,"k":0.000,"d":44.70,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":19.446,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.0863,"floor":0.0342,"q":0.000,"k":0.000,"d":55.04,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":19.516,"cue":"Some(Step)","text":"tap tap","own":false,"src":103,"surface":"Mud","loud":0.0075,"floor":0.0338,"q":0.000,"k":0.000,"d":65.17,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":19.624,"cue":"Some(Step)","text":"tap tap","own":false,"src":101,"surface":"Mud","loud":0.0687,"floor":0.0332,"q":0.000,"k":0.000,"d":44.58,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":19.782,"cue":"Some(Step)","text":"tap tap","own":false,"src":103,"surface":"Mud","loud":0.0075,"floor":0.0324,"q":0.000,"k":0.000,"d":65.31,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":19.858,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.0863,"floor":0.0321,"q":0.000,"k":0.000,"d":54.41,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":20.036,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Mud","loud":0.0263,"floor":0.0312,"q":0.000,"k":0.000,"d":47.24,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":20.067,"cue":"Some(Step)","text":"tap tap","own":false,"src":101,"surface":"Mud","loud":0.0688,"floor":0.0311,"q":0.000,"k":0.000,"d":44.18,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":20.270,"cue":"Some(Step)","text":"tap tap","own":false,"src":100,"surface":"Mud","loud":0.0863,"floor":0.0302,"q":0.000,"k":0.000,"d":53.63,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":20.416,"cue":"Some(Step)","text":"tap tap","own":false,"src":102,"surface":"Mud","loud":0.0228,"floor":0.0296,"q":0.000,"k":0.000,"d":46.57,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":20.513,"cue":"Some(Step)","text":"toc toc","own":false,"src":101,"surface":"Mud","loud":0.0688,"floor":0.0293,"q":0.000,"k":0.000,"d":44.13,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":20.683,"cue":"Some(Step)","text":"toc toc","own":false,"src":100,"surface":"Mud","loud":0.0863,"floor":0.0287,"q":0.000,"k":0.000,"d":52.63,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":20.902,"cue":"Some(Step)","text":"toc toc","own":false,"src":101,"surface":"Mud","loud":0.0225,"floor":0.0279,"q":0.000,"k":0.000,"d":44.33,"cap1080":0.0,"heard":false,"why":"too far"}
+{"t":20.948,"cue":"Some(Step)","text":"toc toc","own":false,"src":102,"surface":"Mud","loud":0.0189,"floor":0.0278,"q":0.000,"k":0.000,"d":46.65,"cap1080":0.0,"heard":false,"why":"too far"}

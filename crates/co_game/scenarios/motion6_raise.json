@@ -1,0 +1,22 @@
+{
+ "duration": 5.2,
+ "mission": 0,
+ "god": true,
+ "shots_at": [
+  1.9,
+  2.12,
+  2.24,
+  2.36,
+  2.6,
+  3.2,
+  4.3
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "label": "bots raise and hold",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "slot": 0
+  }
+ ]
+}

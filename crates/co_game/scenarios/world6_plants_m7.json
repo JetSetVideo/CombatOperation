@@ -1,0 +1,64 @@
+{
+ "duration": 7,
+ "shot_every": 0,
+ "mission": 7,
+ "god": true,
+ "shots_at": [
+  2.5,
+  4.5,
+  6.5
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "cam": {
+    "pos": [
+     0,
+     1.7,
+     78
+    ],
+    "look_at": [
+     0,
+     5,
+     40
+    ],
+    "fov": 60
+   },
+   "label": "trail"
+  },
+  {
+   "t": 3.2,
+   "cam": {
+    "pos": [
+     54,
+     3.5,
+     -4
+    ],
+    "look_at": [
+     68,
+     3,
+     -12
+    ],
+    "fov": 60
+   },
+   "label": "depot trees"
+  },
+  {
+   "t": 5.2,
+   "cam": {
+    "pos": [
+     -30,
+     3,
+     40
+    ],
+    "look_at": [
+     -46,
+     4,
+     0
+    ],
+    "fov": 60
+   },
+   "label": "compound"
+  }
+ ]
+}

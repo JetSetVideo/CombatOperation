@@ -1,0 +1,59 @@
+{
+ "duration": 9,
+ "mission": 5,
+ "god": true,
+ "shot_every": 1.0,
+ "keys": [
+  {
+   "t": 0,
+   "cam": {
+    "pos": [
+     14.6,
+     1.5,
+     22.0
+    ],
+    "look_at": [
+     18.2,
+     0.7,
+     22.0
+    ],
+    "fov": 45
+   },
+   "label": "DOG6 pair on M5: side view, start"
+  },
+  {
+   "t": 2,
+   "cam": {
+    "pos": [
+     14.6,
+     1.3,
+     24.5
+    ],
+    "look_at": [
+     18.2,
+     0.7,
+     24.0
+    ],
+    "fov": 45
+   },
+   "label": "side view, heel"
+  },
+  {
+   "t": 5,
+   "cam": {
+    "pos": [
+     20.5,
+     1.4,
+     31.0
+    ],
+    "look_at": [
+     18.2,
+     0.6,
+     26.5
+    ],
+    "fov": 45
+   },
+   "label": "front, heel"
+  }
+ ]
+}

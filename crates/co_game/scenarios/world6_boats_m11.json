@@ -1,0 +1,64 @@
+{
+ "duration": 7,
+ "shot_every": 0,
+ "mission": 11,
+ "god": true,
+ "shots_at": [
+  2.5,
+  4.5,
+  6.5
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "cam": {
+    "pos": [
+     3,
+     2.6,
+     -62.6
+    ],
+    "look_at": [
+     -20,
+     0.8,
+     -66.5
+    ],
+    "fov": 60
+   },
+   "label": "submarine from the dock"
+  },
+  {
+   "t": 3.2,
+   "cam": {
+    "pos": [
+     -5.7,
+     1.7,
+     -69
+    ],
+    "look_at": [
+     -30,
+     1.2,
+     -66.0
+    ],
+    "fov": 60
+   },
+   "label": "along the submarine"
+  },
+  {
+   "t": 5.2,
+   "cam": {
+    "pos": [
+     8,
+     2.2,
+     60
+    ],
+    "look_at": [
+     24,
+     1.5,
+     54
+    ],
+    "fov": 60
+   },
+   "label": "catcher wreck"
+  }
+ ]
+}

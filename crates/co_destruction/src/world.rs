@@ -530,6 +530,19 @@ impl DestructionWorld {
         out.debris.push(d);
     }
 
+    /// Throw `n` loose pieces about `size` m long from `pos`, mostly along `dir` (longer = harder, 1 = falls out): glass of a lamp, stones of a blast.
+    pub fn scatter(&mut self, pos: Vec3, dir: Vec3, material: MaterialId, n: u32, size: f32) -> Diff {
+        let mut out = self.begin();
+        for _ in 0..n {
+            let j = Vec3::new(self.rng.gauss(), self.rng.gauss(), self.rng.gauss());
+            let half = (Vec3::new(self.rng.range(0.4, 1.0), self.rng.range(0.12, 0.35), self.rng.range(0.4, 1.0)) * size * 0.5).max(Vec3::splat(0.006));
+            let mut d = Debris::new(pos + j * size, dir * self.rng.range(0.8, 2.5) + j * dir.length().max(1.0), half, material);
+            d.spin = Vec3::new(self.rng.gauss(), self.rng.gauss(), self.rng.gauss()) * 8.0;
+            self.spawn_debris(d, &mut out);
+        }
+        out
+    }
+
     pub(crate) fn kill_cell(&mut self, c: usize, why: Kill, out: &mut Diff) {
         if !self.cells[c].alive {
             return;

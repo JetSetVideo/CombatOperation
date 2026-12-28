@@ -4,6 +4,7 @@
 //! yacht (hull deck 3 m, cabin + stateroom, sundeck 6 m, bridge). End at the
 //! north end of the east quay.
 use super::kit::*;
+use crate::grown::boats::Boat;
 use crate::def::*;
 use co_core::MaterialId::*;
 use std::f32::consts::PI;
@@ -155,10 +156,13 @@ fn dress(k: &mut Kit, q: f32, d: f32, sun: f32, houses: &[&House]) {
     let lm0 = k.l.props.len();
     k.sheet(-7.9, -69.9, 9.9, -10.1, d + 0.03, TEAK, Wood, "teak deck");
     // pointed bow + rounded stern (props; railings close the deck)
+    let first = k.l.props.len();
     k.prop(PropShape::Box, v(1.0, d * 0.5, -70.0), v(12.73, d, 12.73), v(std::f32::consts::FRAC_PI_4, 0.0, 0.0), HULL, SheetMetal, "bow");
     k.prop(PropShape::Box, v(1.0, d + 0.02, -70.0), v(12.6, 0.04, 12.6), v(std::f32::consts::FRAC_PI_4, 0.0, 0.0), TEAK, Wood, "bow deck");
     k.prop(PropShape::Cylinder, v(1.0, d * 0.5, -10.0), v(18.0, d, 7.0), Vec3::ZERO, HULL, SheetMetal, "stern");
     k.prop(PropShape::Cylinder, v(1.0, d + 0.02, -10.0), v(17.8, 0.04, 6.8), Vec3::ZERO, TEAK, Wood, "stern deck");
+    // wave 6 (I2): one lofted hull, bow at z -88, stern at +6; the deck solid stays the collider
+    k.floats(first, Boat::CalypsoNera, v(1.0, 0.8, -40.0), 0.0, 94.0);
     for x in [-8.04f32, 10.04] {
         k.pbx(v(x - 0.04, d - 0.45, -70.0), v(x + 0.04, d - 0.3, -10.0), GOLD, Steel, "gold stripe");
         k.pbx(v(x - 0.04, 0.8, -70.0), v(x + 0.04, 1.05, -10.0), [0.70, 0.10, 0.10], SheetMetal, "boot top");
@@ -206,11 +210,17 @@ fn dress(k: &mut Kit, q: f32, d: f32, sun: f32, houses: &[&House]) {
     }
     // wave 3 (J19): a squared transom facing the start quay with the gilt name + port of registry, and the name on
     // both bows (starboard reads from the east-quay route, port from the casino side)
+    let first = k.l.props.len();
     k.pbx(v(-4.6, 0.8, -7.4), v(6.6, d - 0.02, -6.5), HULL, SheetMetal, "transom");
     k.pbx(v(-4.6, d - 0.48, -6.49), v(6.6, d - 0.33, -6.45), GOLD, Steel, "gold stripe");
     // gold leaf catches the deck lights: a faint glow keeps the name above the night ink/halftone (3x crop read it faint)
     k.letters("CALYPSO NERA", v(1.0, 2.15, -6.47), 0.0, 0.85, GOLD, 1.3, "sign transom name");
     k.letters("MONACO", v(1.0, 1.2, -6.47), 0.0, 0.42, GOLD, 1.3, "sign transom port");
+    k.gone_with_boats(first);
+    let first = k.l.props.len();
+    k.letters("CALYPSO NERA", v(1.0, 2.65, 6.06), 0.0, 0.72, GOLD, 1.3, "sign transom name");
+    k.letters("MONACO", v(1.0, 1.75, 6.06), 0.0, 0.40, GOLD, 1.3, "sign transom port");
+    k.only_with_boats(first);
     k.letters("CALYPSO NERA", v(10.06, 1.95, -59.0), std::f32::consts::FRAC_PI_2, 0.5, GOLD, 1.3, "sign bow name");
     k.letters("CALYPSO NERA", v(-8.06, 1.95, -59.0), -std::f32::consts::FRAC_PI_2, 0.5, GOLD, 1.3, "sign bow name");
     retag(k, lm0, "landmark");
@@ -221,9 +231,11 @@ fn dress(k: &mut Kit, q: f32, d: f32, sun: f32, houses: &[&House]) {
     k.riva(-37.0, 0.8, -45.0, 0.0, 8.0); // the moored speedboat (Riva Aquarama, 1962-)
     for (i, (x, z)) in [(26.0f32, 8.0f32), (28.0, -16.0), (-24.0, -32.0), (-26.0, -60.0), (26.0, -70.0)].into_iter().enumerate() {
         let len = 10.0 + i as f32;
+        let first = k.l.props.len();
         k.prop(PropShape::Capsule, v(x, 1.1, z), v(2.8, len * 0.7, 2.0), v(0.0, std::f32::consts::FRAC_PI_2, 0.0), [0.95, 0.95, 0.93], Wood, "sailboat hull");
         k.rod(v(x, 1.5, z), v(x, 1.5 + len * 1.3, z + 0.3), 0.14, [0.80, 0.78, 0.72], Wood, "sailboat mast");
         k.rod(v(x, 3.0, z + 0.2), v(x, 3.0, z + len * 0.4), 0.1, [0.80, 0.78, 0.72], Wood, "boom");
+        k.floats(first, Boat::Sloop, v(x, 0.8, z), 0.0, 10.0 + i as f32 * 0.6);
         k.glow(PropShape::Sphere, v(x, 1.7 + len * 1.3, z + 0.3), Vec3::splat(0.25), Vec3::ZERO, [1.0, 0.95, 0.85], 3.0, "anchor light");
     }
     // ------------------------------------------------------------ quay lamps (existing posts + glow-only rows)

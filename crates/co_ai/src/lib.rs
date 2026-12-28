@@ -14,20 +14,25 @@
 use co_core::{Aabb, MaterialId, Ray, RayHit, Vec3};
 
 pub mod behaviour;
+pub mod body;
 pub mod boss;
-/// Wave 6 stubs (lanes DOG, BRAIN).
+pub mod challenge;
+pub mod disarm;
+/// Wave 6, lane DOG.
 pub mod dog;
 pub mod entrance;
 pub mod kick;
 pub mod light;
 pub mod mind;
 pub mod nav;
+pub mod rank;
 pub mod senses;
 pub mod shadow;
 pub mod skill;
 pub mod smoke;
 pub mod table;
 pub mod tactics;
+pub mod threat;
 pub mod view;
 
 pub use behaviour::{Activity, BrainIn};

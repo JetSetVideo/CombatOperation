@@ -1,0 +1,67 @@
+{
+ "mission": 5,
+ "night": false,
+ "god": true,
+ "shot_every": 0.4,
+ "duration": 7.5,
+ "keys": [
+  {
+   "t": 0,
+   "label": "before cam",
+   "weapon_key": 3,
+   "cam": {
+    "pos": [
+     -9,
+     2.4,
+     84
+    ],
+    "look_at": [
+     3,
+     5,
+     75
+    ],
+    "fov": 60
+   }
+  },
+  {
+   "t": 1.2,
+   "label": "aim",
+   "aim_at": "point:4.4,8.14,76.0",
+   "aim": true,
+   "weapon_key": 3
+  },
+  {
+   "t": 3.0,
+   "label": "shot",
+   "aim_at": "point:4.4,8.14,76.0",
+   "aim": true,
+   "fire": true,
+   "weapon_key": 3
+  },
+  {
+   "t": 3.5,
+   "label": "after",
+   "aim_at": "point:4.4,8.14,76.0",
+   "aim": true,
+   "weapon_key": 3
+  },
+  {
+   "t": 4.0,
+   "label": "after cam",
+   "weapon_key": 3,
+   "cam": {
+    "pos": [
+     -9,
+     2.4,
+     84
+    ],
+    "look_at": [
+     3,
+     5,
+     75
+    ],
+    "fov": 60
+   }
+  }
+ ]
+}

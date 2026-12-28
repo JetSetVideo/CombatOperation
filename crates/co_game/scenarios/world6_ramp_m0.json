@@ -1,0 +1,64 @@
+{
+ "duration": 7,
+ "shot_every": 0,
+ "mission": 0,
+ "god": true,
+ "shots_at": [
+  2.5,
+  4.5,
+  6.5
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "cam": {
+    "pos": [
+     2,
+     3.2,
+     -28
+    ],
+    "look_at": [
+     16,
+     1.2,
+     -37
+    ],
+    "fov": 60
+   },
+   "label": "ramp from the side of the lane"
+  },
+  {
+   "t": 3.2,
+   "cam": {
+    "pos": [
+     -4,
+     1.7,
+     -37
+    ],
+    "look_at": [
+     16,
+     1.6,
+     -37
+    ],
+    "fov": 60
+   },
+   "label": "up the lane, eye height"
+  },
+  {
+   "t": 5.2,
+   "cam": {
+    "pos": [
+     25,
+     4.5,
+     -31
+    ],
+    "look_at": [
+     14,
+     1,
+     -37
+    ],
+    "fov": 60
+   },
+   "label": "from behind the top"
+  }
+ ]
+}

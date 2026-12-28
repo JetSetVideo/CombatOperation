@@ -105,6 +105,17 @@ fn watch_cost(g: &WalkGrid, l: &co_world::LevelDef, weight: f32) -> Vec<f32> {
     out
 }
 
+/// Wave 6: `CAMPAIGN_SNIPER=<weight>` adds that much to every node a sniper can see (standing eye to a standing chest or a
+/// crouched head, any distance), so routes keep behind walls and roofs instead of only away from patrols.
+fn sniper_cost(g: &WalkGrid, l: &co_world::LevelDef, out: &mut [f32]) {
+    let Some(weight) = std::env::var("CAMPAIGN_SNIPER").ok().and_then(|v| v.parse::<f32>().ok()) else { return };
+    let eyes: Vec<Vec3> = l.bots.iter().filter(|b| b.role == "sniper").map(|b| b.pos + Vec3::Y * EYE).collect();
+    for (n, o) in out.iter_mut().enumerate() {
+        let p = g.pos(n as u32) + Vec3::Y * 1.2;
+        *o += weight * eyes.iter().filter(|e| g.visible(p, **e)).count() as f32;
+    }
+}
+
 fn astar(g: &WalkGrid, clear: &[u8], watch: &[f32], a: u32, b: u32) -> Option<(Vec<u32>, f32)> {
     #[derive(PartialEq)]
     struct S(f32, u32);
@@ -393,7 +404,8 @@ fn main() {
         let clear = clearance(&g);
         let fl = flights(&l);
         let wweight: f32 = std::env::var("CAMPAIGN_WATCH").ok().and_then(|v| v.parse().ok()).unwrap_or(8.0);
-        let watch = watch_cost(&g, &l, wweight);
+        let mut watch = watch_cost(&g, &l, wweight);
+        sniper_cost(&g, &l, &mut watch);
         let end_c = l.end_zone.center();
         // positional goals
         let mut goals: Vec<(String, Vec3, u32)> = Vec::new();
@@ -479,7 +491,7 @@ fn main() {
                             }
                         }
                         let stair = stair_pts.iter().any(|sp| sp.distance(q) < 0.01);
-                        wps.push(json!({"p": [q.x, q.y, q.z], "jump": jump, "stair": stair, "to": to, "clear": clear[g.nearest(q).unwrap_or(0) as usize] as f32 * CELL, "watch": watch[g.nearest(q).unwrap_or(0) as usize], "seen_by_m": if expo.is_finite() { json!(expo) } else { json!(null) }, "near_m": near}));
+                        wps.push(json!({"p": [q.x, q.y, q.z], "jump": jump, "stair": stair, "to": to, "clear": clear[g.nearest(q).unwrap_or(0) as usize] as f32 * CELL, "watch": watch[g.nearest(q).unwrap_or(0) as usize], "snipers": l.bots.iter().enumerate().filter(|(_, b)| b.role == "sniper" && g.visible(q + Vec3::Y * 1.2, b.pos + Vec3::Y * EYE)).map(|(i, _)| i).collect::<Vec<_>>(), "seen_by_m": if expo.is_finite() { json!(expo) } else { json!(null) }, "near_m": near}));
                     }
                 }
                 None => {

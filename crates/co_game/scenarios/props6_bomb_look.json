@@ -1,0 +1,31 @@
+{
+ "mission": 0,
+ "night": false,
+ "god": true,
+ "shot_every": 0.6,
+ "duration": 7,
+ "keys": [
+  {
+   "t": 0,
+   "label": "dial",
+   "goto": [
+    -6,
+    0,
+    16
+   ],
+   "cam": {
+    "pos": [
+     1.75,
+     0.85,
+     14.35
+    ],
+    "look_at": [
+     3,
+     0.5,
+     14.0
+    ],
+    "fov": 38
+   }
+  }
+ ]
+}

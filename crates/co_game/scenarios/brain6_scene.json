@@ -1,0 +1,43 @@
+{
+ "_comment": "H1 on M1 (two men at the brazier). Run with CO_W6_ON=H1 CO_AI_PASSIVE=1; ai_scene_rounds >= 1, ai_idle_n 2, ai_idle_miss_cm < 3.",
+ "duration": 40,
+ "shot_every": 2.0,
+ "mission": 1,
+ "god": true,
+ "keys": [
+  {
+   "t": 0,
+   "cam": {
+    "pos": [
+     -9.0,
+     1.9,
+     36.6
+    ],
+    "look_at": [
+     -11.0,
+     1.0,
+     39.2
+    ],
+    "fov": 50
+   },
+   "label": "brazier"
+  },
+  {
+   "t": 38,
+   "cam": {
+    "pos": [
+     -9.0,
+     1.9,
+     36.6
+    ],
+    "look_at": [
+     -11.0,
+     1.0,
+     39.2
+    ],
+    "fov": 50
+   },
+   "label": "end"
+  }
+ ]
+}

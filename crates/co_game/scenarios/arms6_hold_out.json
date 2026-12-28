@@ -1,0 +1,71 @@
+{
+ "duration": 20,
+ "shot_every": 0,
+ "mission": 0,
+ "night": false,
+ "god": true,
+ "shots_at": [
+  5,
+  10,
+  11.5,
+  12.5,
+  14
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "aim_at": "point:35,1.4,2",
+   "cam": {
+    "pos": [
+     38.6,
+     1.6,
+     9.4
+    ],
+    "look_at": [
+     35,
+     1.0,
+     8.6
+    ],
+    "fov": 50
+   },
+   "label": "behind him"
+  },
+  {
+   "t": 3,
+   "interact": true,
+   "aim_at": "point:35,1.4,2",
+   "cam": {
+    "pos": [
+     38.6,
+     1.6,
+     9.4
+    ],
+    "look_at": [
+     35,
+     1.0,
+     8.6
+    ],
+    "fov": 50
+   },
+   "label": "ONE PRESS of F"
+  },
+  {
+   "t": 3.3,
+   "aim_at": "point:35,1.4,2",
+   "cam": {
+    "pos": [
+     38.6,
+     1.6,
+     9.4
+    ],
+    "look_at": [
+     35,
+     1.0,
+     8.6
+    ],
+    "fov": 50
+   },
+   "label": "hold until he breaks free"
+  }
+ ]
+}

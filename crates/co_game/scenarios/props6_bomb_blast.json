@@ -1,0 +1,26 @@
+{
+ "mission": 0,
+ "night": false,
+ "god": true,
+ "shot_every": 0.5,
+ "duration": 14,
+ "keys": [
+  {
+   "t": 0,
+   "label": "near",
+   "cam": {
+    "pos": [
+     -9,
+     3.2,
+     8
+    ],
+    "look_at": [
+     3,
+     0.8,
+     14.0
+    ],
+    "fov": 50
+   }
+  }
+ ]
+}

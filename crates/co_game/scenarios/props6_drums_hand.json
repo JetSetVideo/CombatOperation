@@ -1,0 +1,58 @@
+{
+ "mission": 0,
+ "night": false,
+ "god": true,
+ "shot_every": 0.5,
+ "duration": 27,
+ "keys": [
+  {
+   "t": 0,
+   "label": "at the rope",
+   "aim_at": "point:20.47,2.51,-38.4"
+  },
+  {
+   "t": 0.8,
+   "label": "press",
+   "aim_at": "point:20.47,2.51,-38.4",
+   "interact": true
+  },
+  {
+   "t": 1.0,
+   "label": "cut",
+   "aim_at": "point:20.47,2.51,-38.4"
+  },
+  {
+   "t": 13.0,
+   "label": "walk to the oil",
+   "goto": [
+    9,
+    0,
+    -31
+   ],
+   "wait": true,
+   "wait_max": 15
+  },
+  {
+   "t": 13.6,
+   "label": "aim at the oil",
+   "aim_at": "point:7.0,0.0,-37.0",
+   "aim": true,
+   "weapon_key": 2
+  },
+  {
+   "t": 15.0,
+   "label": "shoot the oil",
+   "aim_at": "point:7.0,0.0,-37.0",
+   "aim": true,
+   "fire": true,
+   "weapon_key": 2
+  },
+  {
+   "t": 16.0,
+   "label": "after",
+   "aim_at": "point:7.0,0.0,-37.0",
+   "aim": true,
+   "weapon_key": 2
+  }
+ ]
+}

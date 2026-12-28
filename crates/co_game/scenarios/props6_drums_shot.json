@@ -1,0 +1,31 @@
+{
+ "mission": 0,
+ "night": false,
+ "god": true,
+ "shot_every": 0.3,
+ "duration": 9,
+ "keys": [
+  {
+   "t": 0,
+   "label": "aim",
+   "aim_at": "point:20.47,2.51,-37.0",
+   "aim": true,
+   "weapon_key": 2
+  },
+  {
+   "t": 1.8,
+   "label": "shoot the rope",
+   "aim_at": "point:20.47,2.51,-37.0",
+   "aim": true,
+   "fire": true,
+   "weapon_key": 2
+  },
+  {
+   "t": 3.0,
+   "label": "after",
+   "aim_at": "point:20.47,2.51,-37.0",
+   "aim": true,
+   "weapon_key": 2
+  }
+ ]
+}

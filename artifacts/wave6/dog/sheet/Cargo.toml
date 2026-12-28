@@ -1,0 +1,12 @@
+[package]
+name = "dogsheet"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[dependencies]
+glam = { version = "0.29", features = ["serde"] }
+co_mesh = { path = "../../../../crates/co_mesh" }
+co_body = { path = "../../../../crates/co_body" }
+co_motion = { path = "../../../../crates/co_motion" }

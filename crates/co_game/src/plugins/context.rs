@@ -4,7 +4,7 @@
 //! Telemetry `ctx_tag` (0 = none, else priority 1..8), `ctx_hand` (presses that hit a tag), `ctx_hand_void`.
 use crate::state::*;
 use bevy::prelude::*;
-use co_input::context::{pick, Candidate, Hand, PickState, Target, View};
+use co_input::context::{pick, Candidate, Hand, PickState, Strike, Target, View};
 
 pub struct ContextPlugin;
 
@@ -92,7 +92,13 @@ fn draw_tag(ctx: Res<ContextAction>, set: Res<SettingsView>, status: Res<Mission
         vis.set_if_neq(Visibility::Hidden);
         return;
     };
-    let want = format!("{}  {}", set.hand_label, tag.word);
+    // Both keys when both do something here: "F  GRAB   G  KNIFE".
+    let strike = if set.hand_label.chars().count() == 1 { "G" } else { "R3" };
+    let want = match (tag.hand, tag.strike) {
+        (Hand::KnifeOnly, _) => format!("{strike}  KNIFE"),
+        (_, Strike::Knife) => format!("{}  {}   {strike}  KNIFE", set.hand_label, tag.word),
+        _ => format!("{}  {}", set.hand_label, tag.word),
+    };
     if text.0 != want {
         text.0 = want;
     }

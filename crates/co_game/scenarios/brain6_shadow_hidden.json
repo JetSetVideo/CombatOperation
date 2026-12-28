@@ -1,0 +1,361 @@
+{
+ "_comment": "D1 control, same guard, same walk, shadow out of his sight: ai_cause_shadow stays 0, state 0.",
+ "duration": 34,
+ "shot_every": 1.0,
+ "mission": 0,
+ "god": true,
+ "keys": [
+  {
+   "t": 0,
+   "label": "spawn"
+  },
+  {
+   "t": 0.5,
+   "goto": [
+    9,
+    0,
+    12
+   ],
+   "wait": true,
+   "label": "round the wall, out of his sight"
+  },
+  {
+   "t": 1,
+   "goto": [
+    8.5,
+    0,
+    5
+   ],
+   "wait": true,
+   "label": "behind the wall"
+  },
+  {
+   "t": 1.5,
+   "goto": [
+    5.2,
+    0,
+    4.3
+   ],
+   "wait": true,
+   "sneak": true,
+   "label": "to the lane"
+  },
+  {
+   "t": 2.0,
+   "goto": [
+    5.2,
+    0,
+    2.4
+   ],
+   "wait": true,
+   "wait_max": 4,
+   "sneak": true,
+   "cam": {
+    "pos": [
+     -2.6,
+     4.6,
+     6.5
+    ],
+    "look_at": [
+     2.8,
+     0.4,
+     0.0
+    ],
+    "fov": 58
+   },
+   "label": "paces 1.75 m further behind: the shadow stays behind the wall"
+  },
+  {
+   "t": 2.3,
+   "goto": [
+    5.2,
+    0,
+    4.4
+   ],
+   "wait": true,
+   "wait_max": 4,
+   "sneak": true,
+   "cam": {
+    "pos": [
+     -2.6,
+     4.6,
+     6.5
+    ],
+    "look_at": [
+     2.8,
+     0.4,
+     0.0
+    ],
+    "fov": 58
+   },
+   "label": "paces 1.75 m further behind: the shadow stays behind the wall"
+  },
+  {
+   "t": 2.5999999999999996,
+   "goto": [
+    5.2,
+    0,
+    2.4
+   ],
+   "wait": true,
+   "wait_max": 4,
+   "sneak": true,
+   "cam": {
+    "pos": [
+     -2.6,
+     4.6,
+     6.5
+    ],
+    "look_at": [
+     2.8,
+     0.4,
+     0.0
+    ],
+    "fov": 58
+   },
+   "label": "paces 1.75 m further behind: the shadow stays behind the wall"
+  },
+  {
+   "t": 2.8999999999999995,
+   "goto": [
+    5.2,
+    0,
+    4.4
+   ],
+   "wait": true,
+   "wait_max": 4,
+   "sneak": true,
+   "cam": {
+    "pos": [
+     -2.6,
+     4.6,
+     6.5
+    ],
+    "look_at": [
+     2.8,
+     0.4,
+     0.0
+    ],
+    "fov": 58
+   },
+   "label": "paces 1.75 m further behind: the shadow stays behind the wall"
+  },
+  {
+   "t": 3.1999999999999993,
+   "goto": [
+    5.2,
+    0,
+    2.4
+   ],
+   "wait": true,
+   "wait_max": 4,
+   "sneak": true,
+   "cam": {
+    "pos": [
+     -2.6,
+     4.6,
+     6.5
+    ],
+    "look_at": [
+     2.8,
+     0.4,
+     0.0
+    ],
+    "fov": 58
+   },
+   "label": "paces 1.75 m further behind: the shadow stays behind the wall"
+  },
+  {
+   "t": 3.499999999999999,
+   "goto": [
+    5.2,
+    0,
+    4.4
+   ],
+   "wait": true,
+   "wait_max": 4,
+   "sneak": true,
+   "cam": {
+    "pos": [
+     -2.6,
+     4.6,
+     6.5
+    ],
+    "look_at": [
+     2.8,
+     0.4,
+     0.0
+    ],
+    "fov": 58
+   },
+   "label": "paces 1.75 m further behind: the shadow stays behind the wall"
+  },
+  {
+   "t": 3.799999999999999,
+   "goto": [
+    5.2,
+    0,
+    2.4
+   ],
+   "wait": true,
+   "wait_max": 4,
+   "sneak": true,
+   "cam": {
+    "pos": [
+     -2.6,
+     4.6,
+     6.5
+    ],
+    "look_at": [
+     2.8,
+     0.4,
+     0.0
+    ],
+    "fov": 58
+   },
+   "label": "paces 1.75 m further behind: the shadow stays behind the wall"
+  },
+  {
+   "t": 4.099999999999999,
+   "goto": [
+    5.2,
+    0,
+    4.4
+   ],
+   "wait": true,
+   "wait_max": 4,
+   "sneak": true,
+   "cam": {
+    "pos": [
+     -2.6,
+     4.6,
+     6.5
+    ],
+    "look_at": [
+     2.8,
+     0.4,
+     0.0
+    ],
+    "fov": 58
+   },
+   "label": "paces 1.75 m further behind: the shadow stays behind the wall"
+  },
+  {
+   "t": 4.399999999999999,
+   "goto": [
+    5.2,
+    0,
+    2.4
+   ],
+   "wait": true,
+   "wait_max": 4,
+   "sneak": true,
+   "cam": {
+    "pos": [
+     -2.6,
+     4.6,
+     6.5
+    ],
+    "look_at": [
+     2.8,
+     0.4,
+     0.0
+    ],
+    "fov": 58
+   },
+   "label": "paces 1.75 m further behind: the shadow stays behind the wall"
+  },
+  {
+   "t": 4.699999999999998,
+   "goto": [
+    5.2,
+    0,
+    4.4
+   ],
+   "wait": true,
+   "wait_max": 4,
+   "sneak": true,
+   "cam": {
+    "pos": [
+     -2.6,
+     4.6,
+     6.5
+    ],
+    "look_at": [
+     2.8,
+     0.4,
+     0.0
+    ],
+    "fov": 58
+   },
+   "label": "paces 1.75 m further behind: the shadow stays behind the wall"
+  },
+  {
+   "t": 4.999999999999998,
+   "goto": [
+    5.2,
+    0,
+    2.4
+   ],
+   "wait": true,
+   "wait_max": 4,
+   "sneak": true,
+   "cam": {
+    "pos": [
+     -2.6,
+     4.6,
+     6.5
+    ],
+    "look_at": [
+     2.8,
+     0.4,
+     0.0
+    ],
+    "fov": 58
+   },
+   "label": "paces 1.75 m further behind: the shadow stays behind the wall"
+  },
+  {
+   "t": 5.299999999999998,
+   "goto": [
+    5.2,
+    0,
+    4.4
+   ],
+   "wait": true,
+   "wait_max": 4,
+   "sneak": true,
+   "cam": {
+    "pos": [
+     -2.6,
+     4.6,
+     6.5
+    ],
+    "look_at": [
+     2.8,
+     0.4,
+     0.0
+    ],
+    "fov": 58
+   },
+   "label": "paces 1.75 m further behind: the shadow stays behind the wall"
+  },
+  {
+   "t": 8.599999999999998,
+   "cam": {
+    "pos": [
+     -2.6,
+     4.6,
+     6.5
+    ],
+    "look_at": [
+     2.8,
+     0.4,
+     0.0
+    ],
+    "fov": 58
+   },
+   "label": "end"
+  }
+ ]
+}

@@ -1,0 +1,85 @@
+{
+ "duration": 11.5,
+ "mission": 0,
+ "god": true,
+ "shots_at": [
+  2.0,
+  2.12,
+  2.24,
+  3.6,
+  3.72,
+  3.84,
+  5.4,
+  5.52,
+  7.0,
+  7.12,
+  8.6,
+  8.72,
+  10.3,
+  10.42
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "label": "idle",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "slot": 0
+  },
+  {
+   "t": 1.4,
+   "label": "strafe left",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    -1,
+    0
+   ]
+  },
+  {
+   "t": 3.0,
+   "label": "strafe right",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    1,
+    0
+   ]
+  },
+  {
+   "t": 4.8,
+   "label": "fwd left",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    -0.7,
+    0.7
+   ]
+  },
+  {
+   "t": 6.4,
+   "label": "back right",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    0.7,
+    -0.7
+   ]
+  },
+  {
+   "t": 8.0,
+   "label": "strafe left aiming",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    -1,
+    0
+   ],
+   "aim": true
+  },
+  {
+   "t": 9.7,
+   "label": "sprint fwd right",
+   "aim_at": "point:0.0,1.2,-40.0",
+   "move": [
+    0.6,
+    0.8
+   ],
+   "sprint": true
+  }
+ ]
+}

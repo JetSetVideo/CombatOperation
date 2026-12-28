@@ -99,7 +99,7 @@ pub struct Proportions {
     pub height: f32,
     /// 0 = slim .. 1 = heavy.
     pub build: f32,
-    /// 0 = narrow .. 1 = broad shoulders.
+    /// 0 = narrow .. 1 = broad shoulders. Down to -1 for the women of `bodies.rs`.
     pub shoulder_width: f32,
     /// Leg length as a fraction of height (~0.47..0.53).
     pub leg_ratio: f32,
@@ -120,18 +120,29 @@ impl Default for Proportions {
 // ---------------------------------------------------------------------------
 // BODY lane modules (everything below the frozen contract is lane-owned).
 pub mod archetype;
+/// Wave 6, A2: LEAN, STOCKY, BIG and the one ring table.
+pub mod bodies;
 pub mod cloth;
 /// Wave 6 stubs (DOG, GEAR).
 pub mod dog;
 pub mod face;
 pub mod gear;
+/// Wave 6, A1: eight hand poses.
+pub mod hands;
+/// Wave 6: heads and faces of the soldiers.
+pub mod heads;
 pub mod hitbox;
 pub mod props6;
 pub mod robot;
 pub mod settle;
+/// Wave 6: the one-piece skin behind `CO_RIG=skin`.
+pub mod skin;
 pub mod skeleton;
+pub mod soldier_boxes;
 pub mod wardrobe;
 
+/// Mesh operators, for every crate that already depends on co_body.
+pub use co_mesh;
 pub use archetype::{Archetype, Era, Headgear, HairStyle, Jacket, OutfitHint, Sex};
 pub use cloth::{Chain, ChainParams};
 pub use hitbox::{all_hits, first_hit, hitboxes, hitboxes_into, hitboxes_ragdoll, mirror_part, to_world, BodyFrame, Girth};

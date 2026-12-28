@@ -1,0 +1,42 @@
+{
+ "duration": 10,
+ "shot_every": 0,
+ "mission": 0,
+ "night": false,
+ "god": true,
+ "shots_at": [
+  2.8,
+  3.05,
+  3.2,
+  3.35,
+  3.5,
+  3.65,
+  3.8,
+  3.95,
+  4.1,
+  4.25,
+  4.4,
+  5.5,
+  7,
+  9
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "cam": {
+    "pos": [
+     40,
+     1.8,
+     13
+    ],
+    "look_at": [
+     35,
+     1.0,
+     7
+    ],
+    "fov": 50
+   },
+   "label": "blast near the Regular"
+  }
+ ]
+}

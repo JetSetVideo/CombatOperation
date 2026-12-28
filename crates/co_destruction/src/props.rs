@@ -435,7 +435,8 @@ impl PropSim {
         }
     }
 
-    fn ignite_prop(&mut self, i: usize) {
+    /// A flame reached this prop.
+    pub fn ignite_prop(&mut self, i: usize) {
         let Some(p) = self.props.get(i) else { return };
         if p.dead {
             return;

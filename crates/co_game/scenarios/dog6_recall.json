@@ -1,0 +1,13 @@
+{
+ "duration": 70,
+ "mission": 0,
+ "god": true,
+ "shot_every": 1.0,
+ "keys": [
+  {
+   "t": 0,
+   "aim_at": "nearest_bot_head",
+   "label": "DOG6 three bites, then the recall (CO_DOG6_YEAR=1972)"
+  }
+ ]
+}

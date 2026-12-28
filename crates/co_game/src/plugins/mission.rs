@@ -26,6 +26,8 @@ pub struct MissionPlugin;
 
 impl Plugin for MissionPlugin {
     fn build(&self, app: &mut App) {
+        // Before any `maps::level()`: those are read from Startup on.
+        maps::switch_rows_off(w6_off("H1"), w6_off("E2"), w6_off("I3"), w6_off("I2"), w6_off("I1"));
         app.init_resource::<MissionRt>()
             .init_resource::<PauseMenu>()
             .add_systems(Startup, setup_mission)

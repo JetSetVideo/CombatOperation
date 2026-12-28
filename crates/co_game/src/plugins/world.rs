@@ -7,7 +7,7 @@
 //! cost a few dozen material assets. Materials are SHARED — clone before mutating.
 use crate::cli::Args;
 use crate::state::*;
-use bevy::pbr::{CascadeShadowConfigBuilder, DistanceFog, FogFalloff};
+use bevy::pbr::{CascadeShadowConfigBuilder, DistanceFog, FogFalloff, NotShadowCaster};
 use bevy::prelude::*;
 use co_core::{Aabb, MaterialId};
 use co_world::{InteractiveKind, LevelDef, TimeOfDay, CANON};
@@ -161,7 +161,7 @@ fn quad(t: &mut Vec<Vec3>, [a, b, c, d]: [Vec3; 4]) {
 fn patch_skirt(p: &co_core::HeightPatch, t: &mut Vec<Vec3>) {
     let mut side = |a: Vec3, b: Vec3| {
         if a.y > 0.01 || b.y > 0.01 {
-            quad(t, [a, b, b.with_y(0.0), a.with_y(0.0)]);
+            quad(t, [b, a, a.with_y(0.0), b.with_y(0.0)]);
         }
     };
     for i in 0..p.nx - 1 {
@@ -185,6 +185,72 @@ fn flat_mesh(tris: &[Vec3]) -> Mesh {
         .with_inserted_indices(Indices::U32((0..tris.len() as u32).collect()))
 }
 
+/// Above this sun the lamps do not matter: no cones, no conversion, no lamp shadows.
+const DAYLIGHT_LUX: f32 = 5000.0;
+/// How far a lamp head hangs beside the solid post that would block its own light.
+const LAMP_ARM_M: f32 = 0.9;
+
+/// F2: every white or amber lamp under the open sky, 3.9 to 12 m over the floor, shines DOWN in a cone instead of all
+/// round (house lanterns hang lower: they light their wall). Its shade sends the upper half of the light down too: x 2. A head that stood on a solid post moves out on an arm with its lantern, else the post would shade its own pool.
+/// Neon, signal lights and rooms keep their omni light. Data with a `spot_dir` is left alone. Returns the number changed.
+fn hang_street_lamps(def: &mut LevelDef) -> usize {
+    let mut n = 0;
+    let centre = def.bounds.center();
+    for i in 0..def.lights.len() {
+        let l = def.lights[i].clone();
+        if l.spot_dir.is_some() || l.intensity < 25_000.0 || l.color[0] < 0.3 || l.color[1] < 0.3 {
+            continue;
+        }
+        let boxes = || def.solids.iter().map(|s| (Aabb::from_center_half(s.center, s.size * 0.5), s.size));
+        let up = co_core::Ray::new(l.pos, Vec3::Y);
+        if boxes().any(|(b, _)| b.contains(l.pos) || b.ray(&up, 40.0).is_some()) {
+            continue; // indoors
+        }
+        let down = co_core::Ray::new(l.pos, Vec3::NEG_Y);
+        let thin = |s: Vec3| s.x < 0.6 && s.z < 0.6;
+        let post = boxes().any(|(b, s)| thin(s) && b.ray(&down, 1.0).is_some());
+        let floor = boxes().filter(|(_, s)| !thin(*s)).filter_map(|(b, _)| b.ray(&down, 60.0).map(|h| h.t_enter)).fold(l.pos.y, f32::min);
+        if !(3.9..=12.0).contains(&floor) {
+            continue;
+        }
+        if post {
+            let to = centre - l.pos;
+            let out = if to.x.abs() > to.z.abs() { Vec3::X * to.x.signum() } else { Vec3::Z * to.z.signum() } * LAMP_ARM_M;
+            for p in def.props.iter_mut().filter(|p| p.center.distance(l.pos) < 0.7) {
+                p.center += out;
+            }
+            for it in def.interactives.iter_mut().filter(|it| Some(it.id) == l.powered_by) {
+                it.center += out;
+            }
+            let size = out.abs().max(Vec3::splat(0.07));
+            def.props.push(co_world::PropDef { shape: co_world::PropShape::Box, center: l.pos + out * 0.5 + Vec3::Y * 0.12, size, rot: Vec3::ZERO, color: [0.012, 0.012, 0.015], material: MaterialId::Steel, emissive: 0.0, tag: "lamp arm".into() });
+            def.lights[i].pos += out;
+        }
+        def.lights[i].spot_dir = Some(Vec3::NEG_Y);
+        def.lights[i].cone_deg = if floor < 6.0 { 50.0 } else { 45.0 };
+        def.lights[i].intensity *= 2.0;
+        n += 1;
+    }
+    n
+}
+
+/// Part of a spot lamp's own fixture: it must not shade the lamp's own cone.
+fn is_fixture(lights: &[co_world::LightDef], p: Vec3, tag: &str) -> bool {
+    lights.iter().filter(|l| l.spot_dir.is_some()).any(|l| p.distance(l.pos) < 0.9 || tag.contains("post") && (p - l.pos).with_y(0.0).length() < 0.4 && p.y < l.pos.y)
+}
+
+/// Vertex-coloured mesh of `co_world::grown`.
+fn grown_mesh(m: co_world::grown::GrownMesh) -> Mesh {
+    use bevy::render::mesh::{Indices, PrimitiveTopology};
+    let uv: Vec<[f32; 2]> = m.pos.iter().map(|p| [p[0] + p[2], p[1]]).collect();
+    Mesh::new(PrimitiveTopology::TriangleList, bevy::render::render_asset::RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, m.pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, m.nrm)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, m.rgba)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+        .with_inserted_indices(Indices::U32(m.idx))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_level(
     mut commands: Commands,
@@ -200,7 +266,7 @@ fn build_level(
     args: Res<Args>,
 ) {
     let t0 = std::time::Instant::now();
-    let def = co_world::maps::level(args.mission).or_else(|| co_world::maps::level(0)).expect("level 0 always exists");
+    let mut def = co_world::maps::level(args.mission).or_else(|| co_world::maps::level(0)).expect("level 0 always exists");
     let canon = CANON.iter().find(|c| c.0 == def.mission_id);
     let canon_night = canon.is_some_and(|c| c.6 == TimeOfDay::Night);
     let night = canon_night || args.night;
@@ -217,6 +283,14 @@ fn build_level(
 
     *env = Environment::of_level(&def, canon.map_or(co_world::Weather::Clear, |c| c.7), night);
     (solids.terrain, solids.ground_surface, solids.ground_material) = (def.terrain(), env.surface, Some(def.ground));
+
+    // Street lamps become spots with a drawn cone (F2), before anything reads the level: page, guards and props see one lamp.
+    let lamps_lit = night || def.sun_lux <= DAYLIGHT_LUX;
+    let hung = if lamps_lit && !w6_off("F2") { hang_street_lamps(&mut def) } else { 0 };
+    telemetry.set("world_lamps_hung", hung as f64);
+    for l in def.lights.iter().filter(|l| l.spot_dir.is_some()) {
+        info!("lamp cone at {:.1} {:.0} lm {:.0} deg", l.pos, l.intensity, l.cone_deg);
+    }
 
     // --- ground (rendered plane; the collider floor is y = 0 implicitly)
     let size = def.bounds.max - def.bounds.min;
@@ -320,14 +394,37 @@ fn build_level(
                 })
                 .clone();
             let rot = Quat::from_euler(EulerRot::YXZ, p.rot.x, p.rot.y, p.rot.z);
-            commands.spawn((
+            let mut ec = commands.spawn((
                 Mesh3d(mesh),
                 MeshMaterial3d(mat),
                 Transform { translation: p.center, rotation: rot, scale: p.size.max(Vec3::splat(0.001)) },
                 Name::new(format!("Prop {:?} {}", p.shape, p.tag)),
             ));
+            if is_fixture(&def.lights, p.center, &p.tag) {
+                ec.insert(NotShadowCaster);
+            }
         }
         telemetry.set("world_props", def.props.len() as f64);
+    }
+
+    // --- grown things (wave 6, I1 far ring, I2 boats, I3 plants): one mesh per kind, one white material, colours in the vertices
+    if !def.grown.is_empty() {
+        let mut m = pbr(co_core::MaterialId::Wood, Color::WHITE);
+        // Leaves carry the normal of the crown they sit on: draw both sides, never flip.
+        (m.cull_mode, m.double_sided) = (None, false);
+        let mat = mats.add(m);
+        // The far landscape (I1): flat paper tones, no fog, no shadow.
+        let far = mats.add(StandardMaterial { base_color: Color::WHITE, unlit: true, fog_enabled: false, cull_mode: None, ..default() });
+        let mut kinds: HashMap<co_world::grown::Grown, Handle<Mesh>> = HashMap::new();
+        for g in &def.grown {
+            let mesh = kinds.entry(g.what).or_insert_with(|| meshes.add(grown_mesh(g.what.mesh()))).clone();
+            let ring = matches!(g.what, co_world::grown::Grown::Ring(_));
+            let mut e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(if ring { far.clone() } else { mat.clone() }), Transform { translation: g.pos, rotation: g.quat(), scale: Vec3::splat(g.scale) }, Name::new(format!("Grown {:?}", g.what))));
+            if ring {
+                e.insert(bevy::pbr::NotShadowCaster);
+            }
+        }
+        telemetry.set("world_grown", def.grown.len() as f64);
     }
 
     // --- interactives: InteractiveC + mesh (glass panes / car bodies already render as solids)
@@ -364,18 +461,14 @@ fn build_level(
             .clone();
         let key = [(sz.x * 1000.0) as i32, (sz.y * 1000.0) as i32, (sz.z * 1000.0) as i32];
         let mesh = mesh_cache.entry(key).or_insert_with(|| meshes.add(Cuboid::new(sz.x, sz.y, sz.z))).clone();
-        commands.spawn((ic, Mesh3d(mesh), MeshMaterial3d(mat), Transform::from_translation(center), name));
+        let mut ec = commands.spawn((ic, Mesh3d(mesh), MeshMaterial3d(mat), Transform::from_translation(center), name));
+        if i.kind == InteractiveKind::Lamp {
+            ec.insert(NotShadowCaster); // the bulb sits on its own light
+        }
     }
 
-    // --- lights: point / spot; shadows only where flagged, max 1 point + 1 spot caster,
-    // and never on lamps in full daylight (cost without visible benefit).
-    let daylight = def.sun_lux > 5000.0 && !args.night;
-    // Shadow budget. Measured on maps_overview_8 (debug): 1 point caster p50 72.5 ms, 0 point + 1 spot
-    // 24.6 ms, none 19.0 ms -> point-light cube shadows are off by default (opt in with
-    // CO_MAX_POINT_SHADOWS=1), at most one spot caster (CO_MAX_SPOT_SHADOWS).
-    let cap = |k: &str, d: u32| std::env::var(k).ok().and_then(|v| v.parse::<u32>().ok()).unwrap_or(d);
-    let (max_point, max_spot) = (cap("CO_MAX_POINT_SHADOWS", 0), cap("CO_MAX_SPOT_SHADOWS", 1));
-    let (mut point_shadows, mut spot_shadows) = (0, 0);
+    // --- lights: point / spot. RENDER decides every 0.3 s which one or two spots cast (`render/lamps.rs`), the others
+    // draw an ink shadow. Point lights never cast: a shadow cube cost p50 72.5 ms against 24.6 for a spot (debug build).
     lights.lights.clear();
     for l in &def.lights {
         let col = lin(l.color);
@@ -383,23 +476,21 @@ fn build_level(
         let tag = format!("{}#{}", if l.volumetric { "LampVol" } else { "Lamp" }, l.powered_by.unwrap_or(0));
         match l.spot_dir {
             Some(dir) => {
-                let shadows = l.shadows && !daylight && spot_shadows < max_spot;
-                spot_shadows += shadows as u32;
                 let (inner, outer) = l.cone_rad();
                 wl.cone = Some(co_ai::Cone { dir: dir.normalize_or(Vec3::NEG_Y), inner, outer });
-                if shadows {
+                // F2 off = gate 6.0: the first flagged spot casts, for good
+                let old_caster = w6_off("F2") && l.shadows && lamps_lit && !lights.lights.iter().any(|w| w.draws_shadow == LampShadow::Map);
+                if old_caster {
                     wl.draws_shadow = LampShadow::Map;
                 }
                 commands.spawn((
-                    SpotLight { intensity: l.intensity, range: l.range, color: col, shadows_enabled: shadows, outer_angle: outer, inner_angle: inner, ..default() },
+                    SpotLight { intensity: l.intensity, range: l.range, color: col, shadows_enabled: old_caster, outer_angle: outer, inner_angle: inner, ..default() },
                     Transform::from_translation(l.pos).looking_to(dir, if dir.y.abs() > 0.99 { Vec3::Z } else { Vec3::Y }),
                     Name::new(tag),
                 ));
             }
             None => {
-                let shadows = l.shadows && !daylight && point_shadows < max_point;
-                point_shadows += shadows as u32;
-                commands.spawn((PointLight { intensity: l.intensity, range: l.range, color: col, shadows_enabled: shadows, ..default() }, Transform::from_translation(l.pos), Name::new(tag)));
+                commands.spawn((PointLight { intensity: l.intensity, range: l.range, color: col, shadows_enabled: false, ..default() }, Transform::from_translation(l.pos), Name::new(tag)));
             }
         }
         lights.lights.push(wl);
@@ -424,9 +515,10 @@ fn build_level(
         Name::new("Sun"),
     ));
 
-    // --- spawns
-    spawns.player = def.player_spawn;
-    spawns.player_yaw = def.player_yaw;
+    // --- spawns (`CO_LIGHT_SPAWN=x,y,z[,yaw deg]`: the agent starts under a lamp or before a wall, for captures)
+    let at: Vec<f32> = std::env::var("CO_LIGHT_SPAWN").unwrap_or_default().split(',').filter_map(|v| v.parse().ok()).collect();
+    spawns.player = if let [x, y, z, ..] = at[..] { Vec3::new(x, y, z) } else { def.player_spawn };
+    spawns.player_yaw = at.get(3).map_or(def.player_yaw, |d| d.to_radians());
     spawns.bots = def.bots.iter().map(|b| (b.pos, b.yaw, b.patrol.clone())).collect();
     let c = def.bounds.center();
     for i in 0..args.stress {
@@ -439,7 +531,7 @@ fn build_level(
     telemetry.set("world_solids", def.solids.len() as f64);
     telemetry.set("world_interactives", def.interactives.len() as f64);
     telemetry.set("world_lights", def.lights.len() as f64);
-    telemetry.set("world_shadow_casters", (point_shadows + spot_shadows + 1) as f64);
+    telemetry.set("world_shadow_casters", 1.0); // the sun; lamps: `spot_casters`
     telemetry.set("world_materials", (mat_cache.len() + kind_mats.len()) as f64);
     telemetry.set("world_build_ms", t0.elapsed().as_secs_f64() * 1000.0);
     commands.insert_resource(CurrentLevel(def));
@@ -502,6 +594,30 @@ mod tests {
             assert_eq!((m, w.solids[idx].material, w.surface_at(x, z, 6.0)), (MaterialId::Wood, MaterialId::Wood, co_core::Surface::Wood));
         }
         assert!(w.raycast(&co_core::Ray::new(Vec3::new(8.0, 3.0, 0.0), Vec3::NEG_Y), 20.0).is_none(), "the plane stays out");
+    }
+
+    /// Which lamps become cones, and that a head on a solid post moves off it together with its lantern and switch node.
+    #[test]
+    fn street_lamps_shine_down_lanterns_and_neon_do_not() {
+        let count = [(1, 2), (4, 8), (8, 4), (11, 4)];
+        for (id, want) in count {
+            let old = co_world::maps::level(id).unwrap();
+            let mut d = old.clone();
+            assert_eq!(hang_street_lamps(&mut d), want, "M{id}");
+            assert_eq!(d.lights.len(), old.lights.len());
+            for (a, b) in old.lights.iter().zip(&d.lights) {
+                if a == b {
+                    continue;
+                }
+                assert!(b.spot_dir == Some(Vec3::NEG_Y) && a.color[1] > 0.3 && a.pos.distance(b.pos) < 1.0, "M{id} {:?}", a.pos);
+                // PROPS matches the lamp's node, its light and the registry by place
+                let node = d.interactives.iter().find(|i| Some(i.id) == b.powered_by).unwrap();
+                assert!(node.center.distance(b.pos) < 0.01, "M{id} {:?} {:?}", node.center, b.pos);
+                let down = co_core::Ray::new(b.pos, Vec3::NEG_Y);
+                assert!(d.solids.iter().all(|s| Aabb::from_center_half(s.center, s.size * 0.5).ray(&down, 2.0).is_none()), "M{id}: shaded by its own post at {:?}", b.pos);
+            }
+        }
+        assert_eq!(hang_street_lamps(&mut co_world::maps::level(10).unwrap()), 0, "medina lanterns are omni");
     }
 
     /// M11 shows water and a bullet there reports Water; feet, navigation and bullets agree on the bed.

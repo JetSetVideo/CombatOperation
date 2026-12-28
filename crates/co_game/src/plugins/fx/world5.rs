@@ -13,11 +13,12 @@
 //! glass, crack, crunch, ignite, jet, robot, entrance, headshot) fire the FX handler on the aim point at app time t;
 //! `CO_FX6_TEST_HEAT=<0..1>` = player barrel heat when ARMS has not attached `WeaponHeat` yet (display only).
 use super::comic::{self, begin_impact, era_word, ComicFx, Sfx};
+use super::letters;
 use super::{emit_outlined, ink_star, rand_dir, spawn_impact, FxInk, FxRng, FxShape, FxState, ImpactKind as PKind, Particle, Word};
 use crate::state::*;
 use bevy::prelude::*;
 use co_core::events::NoiseKind;
-use co_core::{GameEvent, RobotPart, Rng};
+use co_core::{CueId, GameEvent, RobotPart, Rng};
 use co_world::{EntranceKind, Weather};
 use std::time::Instant;
 
@@ -170,7 +171,8 @@ pub struct FxWorld5 {
 fn era_say(st: &mut FxState, cx: &mut ComicFx, ev: Sfx, seed: u32, w: Word) {
     let text = era_word(cx.era, ev, seed);
     cx.era_words += 1;
-    st.say(Word { text, ..w });
+    let (cue, text) = letters::cue_of_sfx(st, ev, text, seed);
+    st.say(Word { text, cue: Some(cue), ..w });
 }
 
 pub fn fireball(st: &mut FxState, rng: &mut Rng, pos: Vec3, radius: f32, floor: f32) -> u64 {
@@ -446,7 +448,7 @@ pub fn fx_w5_events(
         let floor = solids.ground_height(pos.x, pos.z, pos.y + 0.5);
         w.fireball_particles += fireball(st, rng, pos, radius, floor);
         let k = (radius / 3.0).clamp(0.6, 2.0);
-        era_say(st, cx, Sfx::Explosion, seed, Word { pos: pos + Vec3::Y * 1.4 * k, life: 1.3, base: 84.0 * k.sqrt(), color: red, shadow: ink, tilt: rng.range(-0.15, 0.15), shooter: u32::MAX, ..default() });
+        era_say(st, cx, Sfx::Explosion, seed, Word { loud: (0.5 * radius).clamp(1.0, 3.0), dur: 0.5 + 0.12 * radius, pos: pos + Vec3::Y * 1.4 * k, life: 1.3, base: 84.0 * k.sqrt(), color: red, shadow: ink, tilt: rng.range(-0.15, 0.15), shooter: u32::MAX, ..default() });
         let s = blast_strength(pos.distance(cam_pos), radius);
         if s > 0.0 {
             emit(begin_impact(cx, &mut budget, now, ImpactKind::Explosion, s, Some(pos), panels));
@@ -495,7 +497,7 @@ pub fn fx_w5_events(
             w.glass_cracks += 1;
         } else {
             w.glass_breaks += 1;
-            era_say(st, cx, Sfx::GlassBreak, seed, Word { pos: pos + normal * 0.3, life: 0.8, base: 44.0, color: paper, shadow: ink, tilt: rng.range(-0.25, 0.25), shooter: u32::MAX, ..default() });
+            era_say(st, cx, Sfx::GlassBreak, seed, Word { loud: if size.x * size.y > 1.5 { 0.9 } else { 0.0 }, normal: Some(normal), pos: pos + normal * 0.3, life: 0.8, base: 44.0, color: paper, shadow: ink, tilt: rng.range(-0.25, 0.25), shooter: u32::MAX, ..default() });
         }
     }
     // ---- KickHit
@@ -751,7 +753,8 @@ pub fn fx_conditions(
             w.overheat_hiss += 1;
             let text = era_word(cx.era, Sfx::Hiss, 0);
             cx.era_words += 1;
-            st.say(Word { text, pos: grip.muzzle_world + Vec3::Y * 0.25, life: 0.9, base: 26.0, color: palette.paper, shadow: palette.ink, tilt: 0.15, shooter: u32::MAX, ..default() });
+            let (cue, text) = letters::cue_of_sfx(st, Sfx::Hiss, text, a.id.0);
+            st.say(Word { text, cue: Some(cue), src: Some(a.id.0), pos: grip.muzzle_world + Vec3::Y * 0.25, life: 0.9, base: 26.0, color: palette.paper, shadow: palette.ink, tilt: 0.15, shooter: u32::MAX, ..default() });
         }
         w.wisp_acc[slot].2 = over;
     }
@@ -764,7 +767,7 @@ pub fn fx_conditions(
         if p != Vec3::ZERO && p.distance(cam_pos) < 15.0 {
             let text = era_word(cx.era, Sfx::MagDrop, drops as u32);
             cx.era_words += 1;
-            st.say(Word { text, pos: p + Vec3::Y * 0.2, life: 0.5, base: 18.0, color: palette.paper, shadow: palette.ink, tilt: 0.2, shooter: u32::MAX, ..default() });
+            st.say(Word { text, cue: Some(CueId::Small), src: actors.iter().find(|a| a.5.is_some()).map(|a| a.0.id.0), pos: p + Vec3::Y * 0.2, life: 0.5, base: 18.0, color: palette.paper, shadow: palette.ink, tilt: 0.2, shooter: u32::MAX, ..default() });
             w.mag_words += 1;
         }
     }
@@ -777,7 +780,7 @@ pub fn fx_conditions(
             ink_star(st, p, 0.6, 0.35, FxInk::Spark);
             let text = era_word(cx.era, Sfx::Windup, 0);
             cx.era_words += 1;
-            st.say(Word { text, pos: p + Vec3::Y * 0.5, life: 0.9, base: 44.0, color: palette.accents[0], shadow: palette.ink, tilt: -0.15, shooter: u32::MAX, ..default() });
+            st.say(Word { text, cue: Some(CueId::Menace), pos: p + Vec3::Y * 0.5, life: 0.9, base: 44.0, color: palette.accents[0], shadow: palette.ink, tilt: -0.15, shooter: u32::MAX, ..default() });
             w.windups += 1;
         }
     }

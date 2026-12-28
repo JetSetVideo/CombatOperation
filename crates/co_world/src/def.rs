@@ -242,6 +242,148 @@ pub struct LevelDef {
     /// (`plugins/entrances.rs` runs them), FX6 (panel cut-in on `EntranceTrigger`).
     #[serde(default)]
     pub entrances: Vec<EntranceDef>,
+    /// Wave 6 (H1): small directed idle scenes. Writer: WORLD (`maps/scenes.rs`). Reader: BRAIN.
+    #[serde(default)]
+    pub scenes: Vec<SceneDef>,
+    /// Wave 6 (E2): ramps with drums behind a rope. The ramp itself is a `HeightPatch` plus solids. Writer: WORLD
+    /// (`maps/ramps.rs`). Reader: PROPS.
+    #[serde(default)]
+    pub drum_ramps: Vec<DrumRampDef>,
+    /// Wave 6 (I2, I3): boats and grown plants, drawn from `Grown::mesh`, no colliders. Writer: WORLD. Reader: `plugins/world.rs`.
+    #[serde(default)]
+    pub grown: Vec<crate::grown::GrownDef>,
+}
+
+/// Nine 200 L drums lying behind one taut rope at the top of a ramp (E2).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DrumRampDef {
+    /// mission * 10 + n.
+    pub id: u32,
+    /// Middle of the foot of the ramp, on the ground.
+    pub foot: Vec3,
+    /// Unit vector the drums roll along (level, from the top to the foot).
+    pub roll: Vec3,
+    pub width: f32,
+    /// Level length and height of the slope.
+    pub run: f32,
+    pub rise: f32,
+    /// Centres of the drums at rest. Their axis lies across `roll`; the last three rest on the six below.
+    pub drums: Vec<Vec3>,
+    /// Drum radius and length.
+    pub drum: [f32; 2],
+    /// The rope from post to post, and the point where a hand or a bullet cuts it.
+    pub rope: [Vec3; 2],
+    pub cut: Vec3,
+    /// "diesel", "lube oil": both need a flame, a bullet does not light them.
+    pub contents: String,
+    /// Clear ground past the foot, metres. The run-out must stay inside it.
+    pub lane: f32,
+}
+
+impl DrumRampDef {
+    /// Height of the slope `s` metres (level) down from the top edge.
+    pub fn slope_y(&self, s: f32) -> f32 {
+        self.rise * (1.0 - s / self.run)
+    }
+}
+
+/// What a man does in a scene: ANIM's five idle acts, the lit flame as its own act (STEALTH prices it apart), hand to a
+/// point, and the two acts that come last (`HatOff`, `Boot`; until they exist play `fallback()`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SceneAct {
+    /// Drag on a cigarette that already burns.
+    Smoke,
+    /// Match or lighter, flame up. The only act that blinds.
+    LightUp,
+    WarmHands,
+    Lean,
+    /// Speaks to, or listens to, the other actor.
+    Talk,
+    Stretch,
+    /// Palm to `SceneBeat::hand`, holding `SceneBeat::prop`.
+    HandTo,
+    /// The wind takes his hat and he goes after it (row H2).
+    HatOff,
+    /// One boot off, sand poured out.
+    Boot,
+}
+
+impl SceneAct {
+    /// What to play while the act itself has no pose.
+    pub fn fallback(self) -> SceneAct {
+        match self {
+            SceneAct::HatOff => SceneAct::Talk,
+            SceneAct::Boot => SceneAct::Lean,
+            a => a,
+        }
+    }
+}
+
+/// Where the palm goes. Body points move with the man, `At` is a world point within arm's reach of his spot.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum HandAt {
+    Belt,
+    Chest,
+    Mouth,
+    Crown,
+    At(Vec3),
+}
+
+/// Small thing in the hand during a beat.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SceneProp {
+    Cigarette,
+    Match,
+    Cigar,
+    Glass,
+    Teapot,
+    Razor,
+    Cap,
+    Magazine,
+    Notes,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SceneActor {
+    /// Index into `LevelDef::bots`.
+    pub bot: usize,
+    /// Feet, and the way he faces (forward = (-sin, 0, -cos)).
+    pub at: Vec3,
+    pub yaw: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SceneBeat {
+    /// Index into `SceneDef::actors`.
+    pub actor: usize,
+    /// Start and length, seconds from the moment every actor stands on his spot.
+    pub t: f32,
+    pub dur: f32,
+    pub act: SceneAct,
+    #[serde(default)]
+    pub hand: Option<HandAt>,
+    #[serde(default)]
+    pub prop: Option<SceneProp>,
+}
+
+/// One directed idle scene (H1). It repeats while nobody is suspicious; suspicion of any actor ends it within 0.3 s.
+/// An actor who is missing, dead or busy: the others play their own beats without him.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SceneDef {
+    /// mission * 10 + n.
+    pub id: u32,
+    pub name: String,
+    pub actors: Vec<SceneActor>,
+    pub beats: Vec<SceneBeat>,
+    /// Length of one round, then the patrol goes on for `gap_s`.
+    pub loop_s: f32,
+    pub gap_s: f32,
+    /// The player's chance: seconds from..to of the round, and why.
+    pub opening: [f32; 2],
+    pub why: String,
+    /// Drawn word at a second of the round (LETTER), e.g. the tea.
+    #[serde(default)]
+    pub word: Option<(f32, String)>,
 }
 
 pub fn default_ambient_c() -> f32 {

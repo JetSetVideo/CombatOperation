@@ -1,0 +1,54 @@
+{
+ "duration": 10,
+ "shots_at": [
+  2.4,
+  2.7,
+  3.0,
+  3.3,
+  3.6,
+  4.0,
+  5.5,
+  6.0,
+  7.0
+ ],
+ "god": true,
+ "keys": [
+  {
+   "t": 0,
+   "label": "aim",
+   "aim_at": "point:4,1.2,-12"
+  },
+  {
+   "t": 2,
+   "weapon_key": 1,
+   "label": "draw"
+  },
+  {
+   "t": 2.2,
+   "fire": true,
+   "label": "shot"
+  },
+  {
+   "t": 2.35,
+   "label": "brass"
+  },
+  {
+   "t": 3.2,
+   "fire": true,
+   "label": "shot"
+  },
+  {
+   "t": 3.35,
+   "label": "brass"
+  },
+  {
+   "t": 5.4,
+   "fire": true,
+   "label": "shot"
+  },
+  {
+   "t": 5.6,
+   "label": "brass"
+  }
+ ]
+}

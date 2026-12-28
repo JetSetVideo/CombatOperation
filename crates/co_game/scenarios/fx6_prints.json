@@ -1,0 +1,56 @@
+{
+ "duration": 16,
+ "shots_at": [
+  3,
+  5,
+  7,
+  9,
+  11,
+  13,
+  14.5
+ ],
+ "god": true,
+ "keys": [
+  {
+   "t": 0,
+   "label": "stand"
+  },
+  {
+   "t": 0.5,
+   "move": [
+    0,
+    1
+   ],
+   "look": [
+    0.15,
+    0
+   ],
+   "sneak": true,
+   "label": "sneak"
+  },
+  {
+   "t": 6,
+   "move": [
+    0,
+    1
+   ],
+   "look": [
+    0.25,
+    0
+   ],
+   "label": "run"
+  },
+  {
+   "t": 12.2,
+   "look": [
+    2.2,
+    0
+   ],
+   "label": "look back"
+  },
+  {
+   "t": 13.4,
+   "label": "stop"
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+M0 read 200012 key 200012 ok
+M1 read 202211 key 202211 ok
+M2 read 102121 key 102121 ok
+M3 read 200120 key 200120 ok
+M4 read 100021 key 100021 ok
+M5 read 210111 key 210111 ok
+M6 read 210011 key 210011 ok
+M7 read 100220 key 100220 ok
+M8 read 011210 key 011210 ok
+M9 read 211212 key 211212 ok
+M10 read 200111 key 200111 ok
+M11 read 021212 key 021212 ok
+right 72 of 72

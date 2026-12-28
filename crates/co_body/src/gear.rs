@@ -40,6 +40,8 @@ pub enum GunFamily {
     SmokeGrenade,
     /// Break-action single-shot 40 mm grenade launcher (CHAR5, wave 5 B1; ARMS catalogue id `gl40`).
     Launcher,
+    /// Break-open single-shot gas pistol for syringe darts (wave 6 E6, ARMS catalogue id `dart`). Fiction, the codex says so.
+    DartGun,
 }
 
 impl GunFamily {
@@ -67,6 +69,7 @@ impl GunFamily {
             "smoke" => SmokeGrenade,
             // Wave 5 B1: ARMS' catalogue id (CHAR5 board) + aliases so a renamed entry still finds the model.
             "gl40" | "m79" | "gl" | "gl40mm" | "launcher" => Launcher,
+            "dart" => DartGun,
             _ => return None,
         })
     }
@@ -76,7 +79,7 @@ impl GunFamily {
     }
 
     pub fn is_handgun(self) -> bool {
-        matches!(self, GunFamily::Pistol | GunFamily::Revolver)
+        matches!(self, GunFamily::Pistol | GunFamily::Revolver | GunFamily::DartGun)
     }
 }
 
@@ -223,7 +226,7 @@ impl GunSpec {
     pub fn dropped_mag(&self) -> Option<Vec<GunPart>> {
         use GunFamily::*;
         match self.family {
-            PumpShotgun | DoubleShotgun | BoltSniper | Crossbow | FragGrenade | FlashGrenade | SmokeGrenade => None,
+            PumpShotgun | DoubleShotgun | BoltSniper | Crossbow | FragGrenade | FlashGrenade | SmokeGrenade | DartGun => None,
             // Speed-loader (dropped after the reload: MOTION6 class 2).
             Revolver => Some(vec![
                 GunPart { tag: PartTag::Magazine, mat: PartMat::Accent, shape: Shape::Cyl, center: Vec3::new(0.0, -0.006, -0.056), size: Vec3::new(0.04, 0.04, 0.02), rot: Quat::IDENTITY },
@@ -327,7 +330,7 @@ pub fn furniture_for(family: GunFamily, era_from: u16) -> Furniture {
         FragGrenade | SmokeGrenade => Furniture::Olive,
         FlashGrenade => Furniture::Steel,
         TubeSmg => Furniture::Steel,
-        Revolver | DoubleShotgun | DrumSmg | ClassicAssault | BattleRifle | Crossbow | Launcher => Furniture::Wood,
+        Revolver | DoubleShotgun | DrumSmg | ClassicAssault | BattleRifle | Crossbow | Launcher | DartGun => Furniture::Wood,
         ModernAssault | Carbine | CompactSmg | HeavySniper => Furniture::Polymer,
         Pistol => {
             if era_from >= 1975 {
@@ -393,6 +396,26 @@ pub fn gun_spec(family: GunFamily, length: f32, suppressed: bool, era_from: u16)
                 b.cyl(Detail, Accent, body - 0.004, body + 0.008, 0.0, SUPPRESSOR_PISTOL_D + 0.004);
                 b.cyl(Detail, Accent, l - 0.01, l, 0.0, SUPPRESSOR_PISTOL_D + 0.004);
             }
+        }
+        DartGun => {
+            // Reads as "not a firearm": a long thin barrel over a fat bright gas bottle, a big bolt knob, a target grip.
+            grip = 0.055;
+            fore = grip;
+            drop = 0.065;
+            two = true;
+            long = false;
+            b.bx(Receiver, Metal, 0.0, l * 0.36, 0.0, 0.034, 0.042);
+            b.cyl(Barrel, Metal, l * 0.36, l, 0.010, 0.024);
+            b.cyl(Detail, Accent, l - 0.016, l, 0.010, 0.032); // muzzle ring
+            b.cyl(Body, Accent, l * 0.38, l * 0.80, -0.024, 0.034); // gas bottle
+            b.raw(Body, Accent, Shape::Ball, Vec3::new(0.0, -0.024, -l * 0.80), Vec3::splat(0.034), Quat::IDENTITY);
+            b.bx(Detail, Metal, l * 0.70, l * 0.73, -0.006, 0.040, 0.062); // clamp between bottle and barrel
+            b.bx(Detail, Accent, l * 0.35, l * 0.37, 0.004, 0.038, 0.050); // the break line
+            b.raw(Bolt, Accent, Shape::Ball, Vec3::new(0.0, 0.004, 0.006), Vec3::splat(0.030), Quat::IDENTITY); // cocking knob
+            b.handle(Furniture, grip, -0.018, 0.110, 0.034, 0.050, 0.42);
+            b.bx(Detail, Accent, grip - 0.035, grip + 0.020, -0.046, 0.006, 0.006); // trigger guard bar
+            b.sight(0.03, 0.021, 0.014);
+            b.sight(l - 0.03, 0.021, 0.016);
         }
         TubeSmg | DrumSmg | CompactSmg => {
             let stock = l * 0.30;
@@ -704,6 +727,76 @@ pub fn held_transform(spec: &GunSpec, palm: Vec3, dir: Vec3, up: Vec3, cant: f32
     (palm - rot * spec.grip_point(), rot)
 }
 
+/// Wave 6 (E3): the hit box of a gun, world space: the model's own bounds + `GUN_BOX_MARGIN`. Bullets test it BEFORE the body
+/// hit boxes; a hit is never a `BodyHit`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GunBox {
+    pub centre: Vec3,
+    pub rot: Quat,
+    pub half: Vec3,
+}
+
+pub const GUN_BOX_MARGIN: f32 = 0.03;
+
+impl GunBox {
+    /// Box of a gun whose butt stands at `place`.
+    pub fn of(spec: &GunSpec, place: (Vec3, Quat)) -> Self {
+        let (lo, hi) = spec.bounds();
+        Self { centre: place.0 + place.1 * ((lo + hi) * 0.5), rot: place.1, half: (hi - lo) * 0.5 + Vec3::splat(GUN_BOX_MARGIN) }
+    }
+    /// Distance along the ray (unit `dir`) to the box, 0 when it starts inside.
+    pub fn hit(&self, origin: Vec3, dir: Vec3, max_t: f32) -> Option<f32> {
+        let inv = self.rot.inverse();
+        let (o, d) = (inv * (origin - self.centre), inv * dir);
+        let (mut t0, mut t1) = (0.0f32, max_t);
+        for k in 0..3 {
+            if d[k].abs() < 1e-8 {
+                if o[k].abs() > self.half[k] {
+                    return None;
+                }
+                continue;
+            }
+            let (a, b) = ((-self.half[k] - o[k]) / d[k], (self.half[k] - o[k]) / d[k]);
+            t0 = t0.max(a.min(b));
+            t1 = t1.min(a.max(b));
+        }
+        (t0 <= t1).then_some(t0)
+    }
+}
+
+/// Bend of a gun hit by a rifle, a shotgun or a .357 (MIL-14), radians, and the split that opens at the bend.
+pub const BROKEN_BEND: f32 = 0.38;
+const BROKEN_SPLIT: f32 = 0.022;
+
+/// The same gun, broken: everything ahead of the receiver's middle hangs down and stands off by an open split.
+pub fn broken_spec(spec: &GunSpec) -> GunSpec {
+    let z = spec.parts.iter().find(|p| matches!(p.tag, PartTag::Receiver | PartTag::Body)).map_or(-spec.length * 0.5, |p| p.center.z - p.size.z * 0.1);
+    let pivot = Vec3::new(0.0, 0.0, z);
+    let bend = Quat::from_rotation_x(-BROKEN_BEND);
+    let mut out = spec.clone();
+    out.parts.clear();
+    for p in &spec.parts {
+        // Extent along the bore. Straight parts that cross the break are cut in two.
+        let straight = p.rot.dot(Quat::IDENTITY).abs() > 0.9999;
+        let (front, back) = (p.center.z - p.size.z * 0.5, p.center.z + p.size.z * 0.5);
+        let mut halves = vec![];
+        if straight && p.shape != Shape::Ball && front < z - 0.01 && back > z + 0.01 {
+            let cut = |a: f32, b: f32| GunPart { center: Vec3::new(p.center.x, p.center.y, (a + b) * 0.5), size: Vec3::new(p.size.x, p.size.y, b - a), ..*p };
+            halves.extend([(cut(front, z), true), (cut(z, back), false)]);
+        } else {
+            halves.push((*p, p.center.z < z));
+        }
+        for (mut q, ahead) in halves {
+            if ahead {
+                q.center = pivot + bend * (q.center - pivot + Vec3::new(0.0, 0.0, -BROKEN_SPLIT));
+                q.rot = bend * q.rot;
+            }
+            out.parts.push(q);
+        }
+    }
+    out
+}
+
 /// Where a weapon rides when it is not in the hands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CarrySpot {
@@ -766,6 +859,17 @@ pub fn carry_local(spec: &GunSpec, spot: CarrySpot, s: f32, half_w: f32, depth: 
             (at - rot * Vec3::new(0.0, 0.0, -l * 0.5), rot)
         }
     }
+}
+
+/// Wave 6 (E1): the gun of a held man, across the front of his chest, muzzle down to his left (CHEST frame, +Z back).
+pub fn chest_sling_local(spec: &GunSpec, s: f32, depth: f32) -> (Vec3, Quat) {
+    // Bore down-left, flat against the chest (weapon +X faces front).
+    let bore = Vec3::new(-0.62, -0.78, 0.0).normalize();
+    let x = Vec3::NEG_Z;
+    let z = -bore;
+    let rot = Quat::from_mat3(&Mat3::from_cols(x, z.cross(x), z)).normalize();
+    let centre = Vec3::new(0.0, -0.14 * s, -(depth + 0.065 * s));
+    (centre - rot * Vec3::new(0.0, 0.0, -spec.length * 0.5), rot)
 }
 
 /// What the body may show besides the weapon in the hands (G1, jury V2: "show ONLY the active
@@ -987,7 +1091,8 @@ impl DropBody {
 mod tests {
     use super::*;
 
-    const IDS: [(&str, f32, bool, u16); 22] = [
+    const IDS: [(&str, f32, bool, u16); 23] = [
+        ("dart", 0.34, true, 1960),
         ("p22s", 0.30, true, 1950),
         ("p765", 0.17, false, 1950),
         ("p9", 0.20, false, 1950),
@@ -1127,6 +1232,60 @@ mod tests {
         assert!((r * Vec3::X).z.abs() > 0.9, "{}", r * Vec3::X);
         let (o2, r2) = carry_local(&rifle, CarrySpot::BackCross, s, 0.2, 0.12);
         assert!((o2 + r2 * rifle.muzzle()).x > o2.x);
+    }
+
+    /// MIL-14: a ray through the gun's centre always finds the box; 3 cm beyond the margin never does.
+    #[test]
+    fn the_gun_box_catches_the_gun_and_nothing_else() {
+        let mut rng = co_core::Rng::new(7);
+        for g in all() {
+            for _ in 0..200 {
+                let mut r = || rng.f32() * 2.0 - 1.0;
+                let rot = Quat::from_euler(glam::EulerRot::YXZ, r() * 3.1, r(), r());
+                let place = (Vec3::new(r(), 1.2, r()), rot);
+                let b = GunBox::of(&g, place);
+                let from = b.centre + Vec3::new(r(), r() * 0.3, r()).normalize_or(Vec3::X) * 10.0;
+                let d = (b.centre - from).normalize();
+                assert!(b.hit(from, d, 20.0).is_some_and(|t| t < 10.0), "{:?}", g.family);
+                assert!(b.hit(from, d, 5.0).is_none() && b.hit(from, -d, 20.0).is_none());
+                // Past the top of the box, parallel to the bore's side.
+                let top = b.centre + rot * Vec3::new(0.0, b.half.y + 0.03, 0.0);
+                assert!(b.hit(top + rot * Vec3::X * 5.0, rot * Vec3::NEG_X, 20.0).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn a_broken_gun_is_bent_and_keeps_its_parts() {
+        for g in all().iter().filter(|g| !g.family.is_grenade()) {
+            let b = broken_spec(g);
+            assert!(b.parts.len() >= g.parts.len());
+            // Lowest point of the front half drops by a hand's width on long guns: readable at 5 m.
+            let muzzle = b.parts.iter().map(|p| p.center + p.rot * Vec3::new(0.0, 0.0, -p.size.z * 0.5)).min_by(|a, c| a.z.total_cmp(&c.z)).unwrap();
+            let drop = -muzzle.y;
+            assert!(drop > if g.long_gun { 0.09 } else { 0.01 }, "{:?} drops {drop}", g.family);
+        }
+    }
+
+    /// Nobody may take the sleeping gun for a pistol: twice as long, a bright bottle under the barrel.
+    #[test]
+    fn the_dart_gun_does_not_look_like_a_firearm() {
+        let g = gun_spec(GunFamily::DartGun, 0.34, true, 1960);
+        let bottle = g.parts.iter().find(|p| p.tag == PartTag::Body && p.shape == Shape::Cyl).unwrap();
+        assert!(bottle.mat == PartMat::Accent && bottle.size.z > 0.13 && bottle.center.y < -0.015);
+        assert_eq!(carry_spot(&g, 0), CarrySpot::HipR);
+        assert!(g.dropped_mag().is_none() && !g.long_gun && g.two_handed);
+    }
+
+    #[test]
+    fn a_held_mans_gun_hangs_in_front_muzzle_down() {
+        for id in ["p9", "smg9c", "ar762", "sg12p"] {
+            let g = gun_spec(GunFamily::from_id(id).unwrap(), if id == "p9" { 0.2 } else { 0.9 }, false, 1965);
+            let (o, r) = chest_sling_local(&g, 1.0, 0.13);
+            let m = o + r * g.muzzle();
+            assert!(m.y < o.y && m.x < o.x && o.z < -0.15 && m.z < -0.15, "{id} {o} {m}");
+            assert!((r * Vec3::X).z < -0.99, "flat against the chest");
+        }
     }
 
     #[test]

@@ -55,6 +55,10 @@ pub enum Cause {
     Hit,
     /// A team-mate's callout.
     Ally,
+    /// The agent's shadow moved (D1).
+    Shadow,
+    /// A dart: a direction, no position.
+    Sting,
 }
 
 impl Cause {
@@ -68,6 +72,8 @@ impl Cause {
             Cause::Alarm => "alarm",
             Cause::Hit => "hit",
             Cause::Ally => "ally",
+            Cause::Shadow => "shadow",
+            Cause::Sting => "sting",
         }
     }
 }
@@ -91,6 +97,10 @@ pub struct MindParams {
     pub combat_lose: f32,
     /// Memory confidence time constant (s): `exp(-age / tau)`.
     pub memory_tau: f32,
+    /// D2: this guard owes the agent a challenge -> the level stops here and the state never passes Searching.
+    pub level_hold: Option<f32>,
+    /// D3: a search lasts at least this long (no decay while Searching).
+    pub search_hold_s: f32,
 }
 
 impl Default for MindParams {
@@ -109,6 +119,8 @@ impl Default for MindParams {
             decay: [0.2, 0.08, 0.06, 0.04, 0.0],
             combat_lose: 6.0,
             memory_tau: 20.0,
+            level_hold: None,
+            search_hold_s: 0.0,
         }
     }
 }
@@ -129,7 +141,19 @@ pub struct Stimuli {
     pub hit: Option<Vec3>,
     /// Team-mate callout: (their level, where they think the threat is).
     pub ally: Option<(f32, Vec3)>,
+    /// D1: score of the agent's cast shadow (`shadow::notice`) and where the guard thinks it leads. Never the agent's position.
+    pub shadow: f32,
+    pub shadow_pos: Option<Vec3>,
+    /// A dart hit him: a point in the direction it came from.
+    pub sting: Option<Vec3>,
+    /// A man lies there (noticed, not checked yet).
+    pub body: Option<Vec3>,
 }
+
+/// A shadow alone never raises the level past this: Searching, not Alerted.
+pub const SHADOW_CAP: f32 = 0.65;
+pub const STING_LEVEL: f32 = 0.35;
+pub const BODY_LEVEL: f32 = 0.55;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Mind {
@@ -144,9 +168,17 @@ pub struct Mind {
     pub seen_time: f32,
     pub unseen_time: f32,
     pub seeing: bool,
+    /// He was hit, found a body or was called by the alarm since he last calmed down: no more challenges.
+    pub provoked: bool,
 }
 
 impl Mind {
+    /// The challenge is over (or was broken): Combat now.
+    pub fn fight(&mut self) {
+        self.level = 1.0;
+        self.set_state(Alert::Combat);
+    }
+
     /// 0..1 how much the bot trusts its last known position.
     pub fn memory_confidence(&self, p: &MindParams) -> f32 {
         if self.last_known.is_none() {
@@ -197,6 +229,31 @@ impl Mind {
             }
             self.since_stimulus = 0.0;
         }
+        if s.shadow > p.sight_floor && !self.seeing {
+            if self.level < SHADOW_CAP {
+                // Plain gain, never the x3 of a guard who already searches.
+                self.level = (self.level + p.sight_gain * s.shadow * dt).min(SHADOW_CAP);
+            }
+            if self.state <= Alert::Searching {
+                if let Some(pos) = s.shadow_pos {
+                    self.last_known = Some(pos);
+                    self.last_known_age = 0.0;
+                }
+                self.cause = Cause::Shadow;
+            }
+            self.since_stimulus = 0.0;
+        }
+        for (ev, lvl, cause) in [(s.sting, STING_LEVEL, Cause::Sting), (s.body, BODY_LEVEL, Cause::Corpse)] {
+            if let Some(pos) = ev {
+                self.level = self.level.max(lvl);
+                if !self.seeing {
+                    self.last_known = Some(pos);
+                    self.last_known_age = 0.0;
+                    self.cause = cause;
+                }
+                self.since_stimulus = 0.0;
+            }
+        }
         for (ev, cause) in [(s.corpse, Cause::Corpse), (s.alarm, Cause::Alarm)] {
             if let Some(pos) = ev {
                 self.level = self.level.max(0.82);
@@ -206,6 +263,7 @@ impl Mind {
                 }
                 self.cause = cause;
                 self.since_stimulus = 0.0;
+                self.provoked = true;
             }
         }
         if let Some((lvl, pos)) = s.ally {
@@ -227,12 +285,21 @@ impl Mind {
             self.cause = Cause::Hit;
             self.since_stimulus = 0.0;
             self.unseen_time = 0.0;
+            self.provoked = true;
             self.set_state(Alert::Combat);
         }
-        if !self.seeing && self.since_stimulus > p.memory_hold {
+        let searching = self.state == Alert::Searching && self.state_time < p.search_hold_s;
+        if !self.seeing && self.since_stimulus > p.memory_hold && !searching {
             self.level -= p.decay[self.state.idx()] * dt;
         }
         self.level = self.level.clamp(0.0, 1.0);
+        if let (Some(h), false) = (p.level_hold, self.provoked || self.state == Alert::Combat) {
+            self.level = self.level.min(h);
+            if self.state == Alert::Alerted {
+                // Heard him, now he sees him: back under the challenge.
+                self.set_state(Alert::Searching);
+            }
+        }
 
         // Up: immediate.
         let mut target = Alert::Unaware;
@@ -263,6 +330,7 @@ impl Mind {
         if self.state == Alert::Unaware && self.level < 0.05 {
             self.last_known = None;
             self.cause = Cause::None;
+            self.provoked = false;
         }
     }
 }
@@ -365,6 +433,46 @@ mod tests {
         assert_eq!(m.state, Alert::Alerted);
         assert_eq!(m.cause.as_str(), "corpse");
         assert_eq!(m.last_known, Some(Vec3::X));
+    }
+
+    #[test]
+    fn a_shadow_alone_stops_at_searching() {
+        let p = MindParams::default();
+        let mut m = Mind::default();
+        let s = Stimuli { shadow: 0.3, shadow_pos: Some(Vec3::X), ..Default::default() };
+        let mut t_search = None;
+        for i in 0..3600 {
+            m.step(DT, &s, &p);
+            if m.state == Alert::Searching && t_search.is_none() {
+                t_search = Some(i as f32 * DT);
+            }
+            assert!(m.state <= Alert::Searching && m.level <= SHADOW_CAP);
+        }
+        assert!(t_search.unwrap() < 2.5, "{t_search:?}");
+        assert_eq!((m.cause.as_str(), m.last_known, m.provoked), ("shadow", Some(Vec3::X), false));
+    }
+
+    #[test]
+    fn a_guard_who_owes_a_challenge_stays_searching_however_long_he_looks() {
+        let p = MindParams { level_hold: Some(0.79), ..Default::default() };
+        let mut m = Mind { level: 0.84, state: Alert::Alerted, ..Default::default() };
+        for _ in 0..600 {
+            m.step(DT, &Stimuli { sight: 1.0, sight_pos: Some(Vec3::X), hear_impulse: 1.0, hear_pos: Some(Vec3::X), ..Default::default() }, &p);
+            assert_eq!((m.state, m.level), (Alert::Searching, 0.79));
+        }
+        m.fight();
+        m.step(DT, &Stimuli { sight: 1.0, ..Default::default() }, &p);
+        assert_eq!(m.state, Alert::Combat);
+        let mut h = Mind::default();
+        h.step(DT, &Stimuli { hit: Some(Vec3::X), ..Default::default() }, &p);
+        assert_eq!(h.state, Alert::Combat, "a wound ends every courtesy");
+    }
+
+    #[test]
+    fn a_dart_gives_a_direction_and_no_alarm() {
+        let mut m = Mind::default();
+        m.step(DT, &Stimuli { sting: Some(Vec3::Z), ..Default::default() }, &MindParams::default());
+        assert_eq!((m.state, m.cause, m.provoked), (Alert::Suspicious, Cause::Sting, false));
     }
 
     #[test]

@@ -70,6 +70,30 @@ pub fn knockback_ns(d: f32, energy_j: f32, radius: f32, covered: bool) -> f32 {
     (KNOCK_GAIN * impulse_pa_s(d, tnt_kg(energy_j)) * FRONTAL_AREA_M2).min(KNOCK_MAX_NS) * taper(d, radius) * c
 }
 
+/// ANIM-5's ladder on dv = impulse / mass.
+pub const FALL_DV: f32 = 1.4;
+pub const THROW_DV: f32 = 2.5;
+pub const THROW_GAIN: f32 = 1.3;
+pub const THROW_MAX: f32 = 6.5;
+/// The player is thrown at 60 % (ANIM-5).
+pub const PLAYER_THROW: f32 = 0.6;
+
+/// A blast takes a body off its feet: launch velocity (m/s) and spin (rad/s). `away` = body centre minus blast, `low` = the
+/// blast is below the hips (legs swept out first), `side` = -1..1 offset. None below 1.4 m/s: he only staggers.
+pub fn launch(impulse_ns: f32, mass_kg: f32, away: Vec3, low: bool, side: f32) -> Option<(Vec3, Vec3)> {
+    let dv = impulse_ns / mass_kg.max(1.0);
+    if dv < FALL_DV {
+        return None;
+    }
+    let v = if dv >= THROW_DV { (dv * THROW_GAIN).min(THROW_MAX) } else { dv };
+    let flat = Vec3::new(away.x, 0.0, away.z).normalize_or(Vec3::X);
+    let lift = away.normalize_or(Vec3::Y).y.asin().clamp(30f32.to_radians(), 55f32.to_radians());
+    // Legs first = the feet go with the blast, the head stays behind: backwards about the axis across the launch.
+    let across = Vec3::Y.cross(flat);
+    let spin = (90.0 * dv).min(400.0).to_radians() * if low { -1.0 } else { 1.0 };
+    Some(((flat * lift.cos() + Vec3::Y * lift.sin()) * v, across * spin + Vec3::Y * 60f32.to_radians() * side.clamp(-1.0, 1.0)))
+}
+
 /// Steel fragments for a detonation at `pos`. `normal` = struck surface normal (ZERO = air burst: full sphere).
 pub fn fragments(pos: Vec3, normal: Vec3, n: u32, shooter: EntityId, seed: u64) -> Vec<Projectile> {
     let mut rng = Rng::new(seed ^ 0xF4A6_0000_0000_0001);
@@ -132,6 +156,24 @@ mod tests {
         assert!(blast_damage(8.0, GL40_J, r, false) == 0.0 && blast_damage(10.0, GL40_J, r, false) == 0.0);
         assert!(blast_damage(2.0, GL40_J, r, true) < 0.3 * blast_damage(2.0, GL40_J, r, false));
         assert!(knockback_ns(1.0, GL40_J, r, false) > knockback_ns(4.0, GL40_J, r, false));
+    }
+
+    #[test]
+    fn launch_ladder_direction_and_one_formula() {
+        let away = Vec3::new(3.0, 1.0, 0.0);
+        println!("| d m | J N s | v m/s |");
+        for d in [0.5f32, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0] {
+            let j = knockback_ns(d, GL40_J, 8.0, false);
+            println!("| {d} | {j:.0} | {:.2} |", launch(j, 80.0, away, true, 0.0).map_or(0.0, |l| l.0.length()));
+        }
+        assert!(launch(1.39 * 80.0, 80.0, away, true, 0.0).is_none());
+        let (v, _) = launch(2.0 * 80.0, 80.0, away, true, 0.0).unwrap();
+        assert!((v.length() - 2.0).abs() < 1e-3 && v.x > 0.0 && (v.y / v.length()).asin().to_degrees() > 29.9);
+        let top = launch(9.0 * 80.0, 80.0, Vec3::Y, true, 0.0).unwrap().0;
+        assert!((top.length() - THROW_MAX).abs() < 1e-3 && (top.y / top.length()).asin().to_degrees() < 55.1);
+        // Feet swept away along +x: at the feet (below the centre) the spin adds +x speed.
+        let (_, w) = launch(300.0, 80.0, away, true, 0.0).unwrap();
+        assert!(w.cross(Vec3::NEG_Y).x > 0.0, "{w}");
     }
 
     #[test]

@@ -280,19 +280,44 @@ pub fn whole(s: &BodyShape, lod: Lod, arms_out_deg: f32) -> PMesh {
 /// Rigid parts for today's rig, one closed mesh each, in place in the standing body with hanging arms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Piece {
-    /// Crotch to SpineLower, SpineLower to SpineMid, SpineMid to Chest, Chest to the jaw.
+    /// Crotch to SpineLower, SpineLower to SpineMid, SpineMid to Chest, Chest to the collar, collar to the jaw.
     Pelvis,
     Belly,
     Ribs,
     Chest,
+    Neck,
     UpperArm,
     Forearm,
     Thigh,
+    /// Knee to ankle, boot shaft included: only the foot below turns with the ankle.
     Shin,
     Boot,
 }
 
-/// Four torso pieces (three cuts) and the RIGHT limbs; `mirror_x` gives the left ones. Move a piece by minus its joint to
+/// Cross-section of the torso at a height (metres), straight between the table rows, clamped at both ends.
+pub fn torso_at(s: &BodyShape, y: f32) -> Ring {
+    let i = s.torso.partition_point(|r| r.0 * 0.01 <= y).clamp(1, 15);
+    let (a, b) = (torso_ring(&s.torso[i - 1], i - 1), torso_ring(&s.torso[i], i));
+    let k = ((y - a.c.y) / (b.c.y - a.c.y)).clamp(0.0, 1.0);
+    Ring { c: Vec3::Y * y, half: a.half.lerp(b.half, k), back: a.back + (b.back - a.back) * k, sq: a.sq + (b.sq - a.sq) * k, ..a }
+}
+
+/// Closed garment round the torso from `y0` up to `y1` (metres): the body section plus `ease`, and `flare` more at the bottom.
+/// Vests, jacket hems, coat skirts. Below the hips the hip section goes on, so a skirt never follows the crotch.
+pub fn garment(s: &BodyShape, y0: f32, y1: f32, ease: f32, flare: f32) -> PMesh {
+    let hips = s.torso[1].0 * 0.01;
+    let n = (((y1 - y0) / 0.05).ceil() as usize).clamp(1, 12);
+    let rings: Vec<Ring> = (0..=n).map(|i| {
+        let t = i as f32 / n as f32;
+        let y = y0 + (y1 - y0) * t;
+        let r = torso_at(s, y.max(hips));
+        let e = ease + flare * (1.0 - t);
+        Ring { c: Vec3::Y * y, half: r.half + Vec2::splat(e), back: r.back + e, ..r }
+    }).collect();
+    crate::loft(&rings, 24, Caps::FLAT)
+}
+
+/// Five torso pieces (three cuts and the collar) and the RIGHT limbs; `mirror_x` gives the left ones. Move a piece by minus its joint to
 /// get it into the joint's frame. Hidden ends are domed and reach into the neighbour.
 /// `round` = 0..1 makes the torso sections near a cut rounder: smaller steps when the spine turns, but a pinched outline
 /// at rest. 0 is seamless at rest. See the numbers in `tests/bodies.rs`.
@@ -302,7 +327,8 @@ pub fn pieces(s: &BodyShape, round: f32) -> Vec<(Piece, PMesh)> {
     let cuts = [spine(0.22), spine(0.48), spine(0.74)];
     let mut torso: Vec<Ring> = s.torso.iter().enumerate().map(|(i, r)| torso_ring(r, i)).collect();
     // Without the sleeves bridged on, the chest itself has to reach under the shoulder caps.
-    for (i, less) in [(8, 0.0), (9, 0.010), (10, 0.025), (11, 0.060)] {
+    // It slopes from the neck to the top of the sleeve, so the shoulder is one line and the arm does not stand on it.
+    for (i, less) in [(8, 0.0), (9, 0.004), (10, 0.018), (11, 0.050), (12, 0.092)] {
         torso[i].half.x = torso[i].half.x.max(j.shoulder.x - less);
     }
     let section = |y: f32| {
@@ -332,7 +358,7 @@ pub fn pieces(s: &BodyShape, round: f32) -> Vec<(Piece, PMesh)> {
         }
     };
     let mut out = vec![];
-    let ends = [torso[0].c.y + 0.03, cuts[0], cuts[1], cuts[2], torso[15].c.y];
+    let ends = [torso[0].c.y + 0.03, cuts[0], cuts[1], cuts[2], torso[14].c.y];
     for (n, p) in [Piece::Pelvis, Piece::Belly, Piece::Ribs, Piece::Chest].into_iter().enumerate() {
         let (lo, hi) = (ends[n], ends[n + 1]);
         let mut y: Vec<f32> = [lo, lo + 0.02, lo + 0.05, hi - 0.05, hi - 0.02, hi].to_vec();
@@ -345,22 +371,32 @@ pub fn pieces(s: &BodyShape, round: f32) -> Vec<(Piece, PMesh)> {
         look(&mut m, true);
         out.push((p, m));
     }
+    // The neck turns with the head: it starts inside the collar and ends inside the skull.
+    let (lo, hi) = (torso[13].c.y, torso[15].c.y);
+    let thin = |y: f32| Ring { c: Vec3::Y * y, ..Ring::new(Vec3::ZERO, torso[15].half.x, torso[15].half.y, torso[15].back) };
+    let mut neck = crate::loft(&[thin(lo), thin(hi)], 12, Caps::FLAT);
+    neck.faces.iter_mut().for_each(|f| (f.tag, f.rgb) = (NECK, COLOURS[4].1));
+    out.push((Piece::Neck, neck));
     let arm = |i: usize| Ring { q: Quat::from_rotation_z(0.0), ..arm_ring(s, &j, i, 0.0) };
     let leg = |i: usize| leg_ring(s, &j, i);
     let hip = Ring { c: Vec3::new(leg(0).c.x, j.hip.y, 0.0), ..leg(0) };
-    let sets: [(Piece, Vec<Ring>, f32); 5] = [
-        (Piece::UpperArm, vec![Ring { c: j.shoulder, ..arm(1) }, arm(2), arm(3), arm(4), arm(5)], s.arm[1] * 0.0095),
-        (Piece::Forearm, (5..11).map(arm).collect(), s.arm[5] * 0.006),
-        (Piece::Thigh, vec![hip, leg(0), leg(1), leg(2), leg(3)], 0.04),
-        (Piece::Shin, (3..7).map(leg).collect(), s.leg[3].1 * 0.006),
-        (Piece::Boot, (7..15).map(leg).collect(), 0.01),
+    // Ends at a joint are half balls of the ring's own radius: two of them fill the outside of a bent knee or elbow.
+    let ball = |r: &Ring, k: f32| (2.0 * r.half.x + r.half.y + r.back) / 4.0 * k;
+    let sets: [(Piece, Vec<Ring>, f32, f32); 5] = [
+        (Piece::UpperArm, vec![Ring { c: j.shoulder, ..arm(1) }, arm(2), arm(3), arm(4), arm(5)], 0.5, 0.95),
+        (Piece::Forearm, (5..11).map(arm).collect(), 0.95, 0.0),
+        (Piece::Thigh, vec![hip, leg(0), leg(1), leg(2), leg(3)], 0.5, 0.95),
+        (Piece::Shin, (3..10).map(leg).collect(), 0.95, 0.4),
+        (Piece::Boot, (9..15).map(leg).collect(), 0.3, 0.0),
     ];
-    for (p, rings, dome) in sets {
-        let end = if matches!(p, Piece::UpperArm | Piece::Thigh) { Cap::Dome(dome * 0.7, 1) } else { Cap::Flat };
-        let start = Cap::Dome(dome, if p == Piece::UpperArm { 2 } else { 1 });
+    for (p, rings, k0, k1) in sets {
+        let end = if k1 > 0.0 { Cap::Dome(ball(&rings[rings.len() - 1], k1), 1) } else { Cap::Flat };
+        let start = Cap::Dome(ball(&rings[0], k0), if p == Piece::Boot { 0 } else { 1 });
         let mut m = crate::loft(&rings, 16, Caps { start, end });
         if matches!(p, Piece::UpperArm | Piece::Forearm) {
             m.faces.iter_mut().for_each(|f| (f.tag, f.rgb) = (JACKET, COLOURS[0].1));
+        } else if p == Piece::Boot {
+            m.faces.iter_mut().for_each(|f| (f.tag, f.rgb) = (BOOTS, COLOURS[3].1));
         } else {
             look(&mut m, false);
         }

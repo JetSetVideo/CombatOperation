@@ -1,0 +1,173 @@
+//! Hit boxes of the three soldiers, laid into the ring table of `bodies.rs`. Every capsule is fixed to the same bone as the
+//! drawn piece around it, so boxes and drawing cannot drift apart in any pose.
+use crate::bodies::{arm_at, bind_pose, bones, row_at, shapes, props_of, Bone};
+use crate::{BodyDims, Joint, Pose, Proportions};
+use co_core::{BodyPart, Capsule};
+use co_mesh::body::{BodyShape, Row};
+use glam::Vec3;
+use std::sync::OnceLock;
+
+/// One capsule in the frame of a bone, metres at the height of the table.
+#[derive(Clone, Copy, Debug)]
+struct Fixed {
+    part: BodyPart,
+    bone: Bone,
+    a: Vec3,
+    b: Vec3,
+    r: f32,
+}
+
+/// Shares that place the capsules in the table. The same for all six bodies; found by `tests/drawn_boxes.rs::tune`.
+/// Torso rows: height (0 = pelvis, 1 = neck), radius / half depth, half width kept. Limbs: radius / table radius.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fit(pub [f32; 59]);
+
+impl Fit {
+    pub const BEST: Fit = Fit([
+        0.76, 0.841, 1.098, // chest
+        0.35, 0.992, 1.03, // abdomen
+        0.87, 0.957, 1.019, // upper back
+        0.56, 0.99, 1.013, // middle back
+        0.301, 0.875, 1.041, // lower back
+        0.058, 0.854, 1.024, // hips
+        -0.04, 0.989, 1.004, // buttocks
+        0.911, 1.009, 0.939, 1.019, // shoulder, upper arm, elbow, forearm
+        1.024, 0.94, 0.979, // thigh front, thigh back, knee
+        0.923, 0.982, 0.962, // shin front, shin back, ankle
+        0.917, 0.43, // foot, toes
+        0.268, // shoulder drop / radius
+        0.06, 0.856, // forearm from, to (share of the bone)
+        0.032, 0.642, 0.286, 0.876, // thigh front from, to, thigh back from, to
+        0.014, 0.814, -0.018, 0.49, // shin front from, to, shin back from, to
+        0.027, // ankle ball above the joint
+        0.426, 0.70, // ball of the foot, start of the toe cap (share of the toe length)
+        0.093, 0.02, 0.14, -0.01, 0.084, // head: low end up, forward, high end up, forward, radius (head frame, 1.8 m man)
+        0.086, 0.118, 0.038, 0.086, 0.054, 0.09, 0.27, // the seven trunk rows: pushed out of the cloth by this share of the depth
+    ]);
+}
+
+fn mean(r: &Row) -> f32 {
+    (2.0 * r.1 + r.2 + r.3) / 4.0
+}
+
+/// The skull and the jaw it was drawn with (`face::SKULL`), in the frame of the head.
+fn head(pose: &Pose, p: &Proportions, f: &[f32; 59]) -> Capsule {
+    let (o, q, k) = (pose.get(Joint::Head), crate::face::head_rot(pose), p.height / 1.8 * p.head_scale);
+    let at = |up: f32, fwd: f32| o + q * (Vec3::new(0.0, up, -fwd) * k);
+    Capsule::new(at(f[47], f[48]), at(f[49], f[50]), f[51] * k)
+}
+
+/// Everything but head, neck and hands, which follow their own joints.
+fn lay(i: usize, fit: &Fit) -> Vec<Fixed> {
+    use BodyPart as B;
+    let (s, p, f): (&BodyShape, _, _) = (&shapes()[i], props_of(i), &fit.0);
+    let (bind, d) = (bind_pose(&p), BodyDims::from(&p));
+    let frames = bones(&bind);
+    let mut out: Vec<Fixed> = Vec::with_capacity(BodyPart::COUNT);
+    let mut put = |part: B, bone: Bone, a: Vec3, b: Vec3, r: f32| {
+        let (o, q) = frames[bone as usize];
+        out.push(Fixed { part, bone, a: q.inverse() * (a - o), b: q.inverse() * (b - o), r });
+    };
+    let y_of = |t: f32| d.pelvis_y + (d.neck_y - d.pelvis_y) * t;
+    let bone_of = |t: f32| if t < 0.22 { Bone::Pelvis } else if t < 0.48 { Bone::Belly } else if t < 0.74 { Bone::Ribs } else { Bone::Chest };
+    // Across the trunk, touching its front or its back.
+    let mut torso = |part: B, k: usize, front: bool| {
+        let (t, kr, kw) = (f[k], f[k + 1], f[k + 2]);
+        let c = row_at(&s.torso, y_of(t));
+        let r = (c.2 + c.3) * 0.5 * kr;
+        let proud = (c.2 + c.3) * 0.5 * f[52 + k / 3];
+        let z = if front { -(c.2 - r + proud) } else { c.3 - r + proud };
+        let x = (c.1 * kw - r).max(0.01);
+        put(part, bone_of(t), Vec3::new(-x, c.0, z), Vec3::new(x, c.0, z), r);
+    };
+    torso(B::Chest, 0, true);
+    torso(B::Abdomen, 3, true);
+    torso(B::UpperBack, 6, false);
+    torso(B::MiddleBack, 9, false);
+    torso(B::LowerBack, 12, false);
+    torso(B::Hips, 15, true);
+    torso(B::Buttocks, 18, false);
+    // Heart: inside the chest capsule, on his left (-X), a little forward.
+    let c = row_at(&s.torso, y_of(0.74));
+    let h = Vec3::new(-0.035 * p.height / 1.8, c.0, -(c.2 * 0.35));
+    put(B::Heart, Bone::Chest, h, h, 0.042 * p.height / 1.8);
+    let g = row_at(&s.torso, y_of(-0.17));
+    let r = 0.05 * p.height / 1.8;
+    put(B::Groin, Bone::Pelvis, Vec3::new(0.0, g.0 + 0.02, -(g.2 - r)), Vec3::new(0.0, g.0 - 0.02, -(g.2 - r)), r);
+    for right in [false, true] {
+        use Joint as J;
+        let side = if right { 1.0 } else { -1.0 };
+        let pick = |l: J, r: J| bind.get(if right { r } else { l });
+        let part = |l: B, r: B| if right { r } else { l };
+        let bone = |l: Bone, r: Bone| if right { r } else { l };
+        let (sh, el, wr) = (pick(J::ShoulderL, J::ShoulderR), pick(J::ElbowL, J::ElbowR), pick(J::WristL, J::WristR));
+        let (ua, fa) = (bone(Bone::UpperArmL, Bone::UpperArmR), bone(Bone::ForearmL, Bone::ForearmR));
+        let r = arm_at(s, 0.1) * f[21];
+        let drop = Vec3::NEG_Y * (r * f[33]);
+        put(part(B::ShoulderL, B::ShoulderR), Bone::Chest, sh - Vec3::X * side * 0.06 + drop, sh + drop, r);
+        put(part(B::UpperArmL, B::UpperArmR), ua, sh.lerp(el, 0.2), sh.lerp(el, 0.85), arm_at(s, 0.5) * f[22]);
+        put(part(B::ElbowL, B::ElbowR), fa, el, el, arm_at(s, 1.0) * f[23]);
+        put(part(B::LowerArmL, B::LowerArmR), fa, el.lerp(wr, f[34]), el.lerp(wr, f[35]), arm_at(s, 1.45) * f[24]);
+
+        let (hp, kn, an) = (pick(J::HipL, J::HipR), pick(J::KneeL, J::KneeR), pick(J::AnkleL, J::AnkleR));
+        let (th, sn, ft) = (bone(Bone::ThighL, Bone::ThighR), bone(Bone::ShinL, Bone::ShinR), bone(Bone::FootL, Bone::FootR));
+        // A leg capsule touches the front or the back of the table at both ends.
+        let along = |a: Vec3, b: Vec3, t: f32| {
+            let c = a.lerp(b, t);
+            let out = s.leg_out * 0.01 * (1.0 - ((hp.y - c.y) / (hp.y - an.y)).clamp(0.0, 1.0) / 0.52).max(0.0);
+            c + Vec3::X * side * out
+        };
+        let mut limb = |part: B, bone: Bone, a: Vec3, b: Vec3, t0: f32, t1: f32, kr: f32, front: bool| {
+            let (p0, p1) = (along(a, b, t0), along(a, b, t1));
+            let (c0, c1) = (row_at(&s.leg, p0.y), row_at(&s.leg, p1.y));
+            let r = (c0.1 + c1.1) * 0.5 * kr;
+            let z = |c: Row| if front { -(c.2 - r) } else { c.3 - r };
+            put(part, bone, p0 + Vec3::Z * z(c0), p1 + Vec3::Z * z(c1), r);
+        };
+        limb(part(B::UpperLegFrontL, B::UpperLegFrontR), th, hp, kn, f[36], f[37], f[25], true);
+        limb(part(B::UpperLegBackL, B::UpperLegBackR), th, hp, kn, f[38], f[39], f[26], false);
+        limb(part(B::LowerLegFrontL, B::LowerLegFrontR), sn, kn, an, f[40], f[41], f[28], true);
+        limb(part(B::LowerLegBackL, B::LowerLegBackR), sn, kn, an, f[42], f[43], f[29], false);
+        put(part(B::KneeL, B::KneeR), sn, kn, kn, mean(&row_at(&s.leg, kn.y)) * f[27]);
+        put(part(B::AnkleL, B::AnkleR), sn, an + Vec3::Y * f[44], an + Vec3::Y * f[44], mean(&s.leg[9]) * 0.01 * f[30]);
+        // The boot: from the heel to the ball, then the toe cap, both resting on the sole.
+        let (sole, toe) = (s.leg[12], s.leg[12].2 * 0.01);
+        let (rf, rt) = (sole.1 * 0.01 * f[31], sole.1 * 0.01 * f[32]);
+        let at = |z: f32, r: f32| Vec3::new(an.x, r, z);
+        put(part(B::FootL, B::FootR), ft, at(sole.3 * 0.01 - rf, rf), at(-toe * f[45], rf), rf);
+        put(part(B::ToesL, B::ToesR), ft, at(-toe * f[46], rt), at(-(toe - rt), rt), rt);
+    }
+    out
+}
+
+/// Capsules of soldier `i` (see `bodies::index_of`) in the space of the pose. Fills the slots of `out` by part.
+fn place(list: &[Fixed], pose: &Pose, k: f32, out: &mut [(BodyPart, Capsule)]) {
+    let frames = bones(pose);
+    for c in list {
+        let (o, q) = frames[c.bone as usize];
+        out[c.part.index()].1 = Capsule::new(o + q * (c.a * k), o + q * (c.b * k), c.r * k);
+    }
+}
+
+/// The boxes of soldier `i` at scale `k` over the general ones in `out`.
+pub(crate) fn fill(i: usize, k: f32, pose: &Pose, p: &Proportions, out: &mut [(BodyPart, Capsule)]) {
+    let c = &shapes()[i].torso[15];
+    out[BodyPart::Neck.index()].1.radius = (c.1 + c.2) * 0.005 * k;
+    out[BodyPart::Head.index()].1 = head(pose, p, &Fit::BEST.0);
+    place(best(i), pose, k, out);
+}
+
+fn best(i: usize) -> &'static [Fixed] {
+    static L: OnceLock<Vec<Vec<Fixed>>> = OnceLock::new();
+    &L.get_or_init(|| (0..6).map(|i| lay(i, &Fit::BEST)).collect())[i]
+}
+
+/// Hit boxes with other shares than [`Fit::BEST`]: for tuning and for proving that the comparison can fail.
+pub fn hitboxes_with(pose: &Pose, p: &Proportions, fit: &Fit) -> Vec<(BodyPart, Capsule)> {
+    let mut v = crate::hitboxes(pose, p);
+    if let Some((i, k)) = crate::bodies::index_of(p) {
+        v[BodyPart::Head.index()].1 = head(pose, p, &fit.0);
+        place(&lay(i, fit), pose, k, &mut v);
+    }
+    v
+}

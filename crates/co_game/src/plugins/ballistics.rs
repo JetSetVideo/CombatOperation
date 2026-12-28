@@ -25,6 +25,8 @@ use co_ballistics::{step_into, Armour, BallisticEvent, BallisticWorld, BodyCandi
 use co_core::events::NoiseKind;
 use co_core::{EntityId, GameEvent, MaterialId, Ray, RayHit, Rng};
 
+pub mod darts;
+
 pub struct BallisticsPlugin;
 
 impl Plugin for BallisticsPlugin {
@@ -35,6 +37,8 @@ impl Plugin for BallisticsPlugin {
             .insert_resource(BalRng(Rng::new(0xBA11_1571)))
             .insert_resource(BalConfig { gizmos, bot_armour: armour, debug: std::env::var("CO_BAL_DEBUG").is_ok() })
             .init_resource::<BallisticHistory>()
+            .init_resource::<darts::Darts>()
+            .add_systems(Update, darts::sleep.after(CoSet::Ballistics).before(CoSet::Damage))
             .init_resource::<RangeRig>()
             .init_gizmo_group::<ArmsTracerGizmos>()
             .add_systems(Startup, |mut store: ResMut<GizmoConfigStore>| {
@@ -45,7 +49,7 @@ impl Plugin for BallisticsPlugin {
             .add_systems(Startup, (zero_counters, spawn_range_dummy))
             .add_systems(
                 Update,
-                (assign_armour, record_hitboxes, range_rig, spawn_from_shots, spawn_fragments, step_projectiles, publish_view, draw_gizmo_tracers, draw_tracers)
+                (assign_armour, record_hitboxes, range_rig, spawn_from_shots, spawn_fragments, darts::gun_hits, step_projectiles, darts::fly, publish_view, draw_gizmo_tracers, draw_tracers, darts::draw)
                     .chain()
                     .in_set(CoSet::Ballistics),
             );
@@ -401,8 +405,11 @@ fn spawn_from_shots(
 }
 
 /// ARMS: steel fragments for every `Explosion` (count by source), real projectiles stepped like any round.
-fn spawn_fragments(mut ev: EventReader<Explosion>, mut pj: ResMut<Projectiles>, mut arms: ResMut<ArmsCfg>, solids: Res<WorldSolids>, mut tel: ResMut<Telemetry>) {
+fn spawn_fragments(time: Res<Time>, mut echo: Local<super::launcher::Echo>, mut ev: EventReader<Explosion>, mut pj: ResMut<Projectiles>, mut arms: ResMut<ArmsCfg>, solids: Res<WorldSolids>, mut tel: ResMut<Telemetry>) {
     for e in ev.read() {
+        if !w6_off("B3") && !echo.is_new(e.pos, time.elapsed_secs()) {
+            continue;
+        }
         if !arms.on {
             continue;
         }

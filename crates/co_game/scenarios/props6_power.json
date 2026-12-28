@@ -1,0 +1,79 @@
+{
+ "duration": 18.0,
+ "shot_every": 0.5,
+ "mission": 0,
+ "night": true,
+ "god": true,
+ "keys": [
+  {
+   "t": 0,
+   "label": "to the switch",
+   "goto": [
+    -4,
+    0,
+    -21.6
+   ],
+   "sprint": true,
+   "wait": true,
+   "wait_max": 30
+  },
+  {
+   "t": 0.4,
+   "label": "before cam",
+   "weapon_key": 1,
+   "cam": {
+    "pos": [
+     -6,
+     2.2,
+     -9
+    ],
+    "look_at": [
+     -14,
+     2.6,
+     -18.5
+    ],
+    "fov": 55
+   }
+  },
+  {
+   "t": 1.2,
+   "label": "aim",
+   "aim_at": "point:-9.85,1.4,-22.0",
+   "aim": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 2.6,
+   "label": "shoot the switch",
+   "aim_at": "point:-9.85,1.4,-22.0",
+   "aim": true,
+   "fire": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 2.75,
+   "label": "after",
+   "aim_at": "point:-9.85,1.4,-22.0",
+   "aim": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 3.6,
+   "label": "after cam",
+   "weapon_key": 1,
+   "cam": {
+    "pos": [
+     -6,
+     2.2,
+     -9
+    ],
+    "look_at": [
+     -14,
+     2.6,
+     -18.5
+    ],
+    "fov": 55
+   }
+  }
+ ]
+}

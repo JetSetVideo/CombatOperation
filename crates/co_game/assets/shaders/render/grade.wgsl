@@ -60,6 +60,18 @@ struct Grade {
     h6: vec4<f32>,
     // wave 6 seat (gate 6.0): spill colour per muzzle (rgb, a radius m); unread until lane LIGHT uses it
     muzzle_cols: array<vec4<f32>, 4>,
+    // wave 6 (F2): ink shadows of bodies under lamps without a shadow map (render/lamps.rs InkShadows). x = pairs
+    ink_n: vec4<f32>,
+    // per pair: lamp xyz + range | cone axis + cos outer (-2 = all round) | strength, actor, cos inner, 0
+    ink_pairs: array<vec4<f32>, 12>,
+    // per actor: bounding sphere
+    ink_balls: array<vec4<f32>, 2>,
+    // per actor: up to 32 capsules (a + radius | b)
+    ink_caps: array<vec4<f32>, 128>,
+    // wave 6 (I1): drifting decks. x cover 0..1 (0 = none), y decks (1 or 2), zw drift of the low deck (cloud-plane units)
+    clouds: vec4<f32>,
+    // wave 6 (F2): a = 1: at night keep what was drawn in front of the empty sky (the camera then clears to black); rgb reserved
+    clear: vec4<f32>,
 }
 @group(0) @binding(3) var<uniform> g: Grade;
 @group(0) @binding(4) var<uniform> view: View;
@@ -106,6 +118,41 @@ fn ndc_of(uv: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
 }
 
+// Cloud decks (I1): flat printed shapes in three tones (belly, body, lit rim) on a virtual plane overhead, so they converge
+// to the horizon and never slide on a pan. One warped field read for each deck; nothing is ray-marched.
+fn cloud_field(p: vec2<f32>) -> f32 {
+    let w = vec2<f32>(vnoise(p * 0.9 + vec2<f32>(5.2, 1.3)), vnoise(p * 0.9 + vec2<f32>(9.7, 8.1))) - vec2<f32>(0.5);
+    let q = p + w * 1.4;
+    return vnoise(q) * 0.62 + vnoise(q * 2.3 + vec2<f32>(3.1, 7.7)) * 0.26 + vnoise(q * 5.1) * 0.12;
+}
+
+fn clouds(sky: vec3<f32>, dir: vec3<f32>, night: bool) -> vec3<f32> {
+    var c = sky;
+    let fade = smoothstep(0.05, 0.16, dir.y);
+    if (g.clouds.x <= 0.0 || fade <= 0.0) { return c; }
+    let toward = normalize(g.moon.xyz).xz;
+    let base = dir.xz / max(dir.y, 0.05);
+    let n = i32(g.clouds.y + 0.5);
+    for (var k = 0; k < n; k++) {
+        // the high deck first (k = n - 1): smaller shapes, slower
+        let hi = f32(n - 1 - k);
+        let p = base * (1.1 + 0.9 * hi) + g.clouds.zw * (1.0 - 0.6 * hi) + vec2<f32>(17.0 * hi);
+        let f = cloud_field(p);
+        let edge = 0.70 - 0.42 * g.clouds.x * (1.0 - 0.35 * hi);
+        // one plane step per pixel, so an edge is 1 to 2 px soft at any height
+        let aa = clamp(0.0016 / max(dir.y * dir.y, 0.02), 0.002, 0.05);
+        let body = smoothstep(edge - aa, edge + aa, f) * fade;
+        let belly = smoothstep(edge + 0.10 - aa, edge + 0.10 + aa, f - 0.05 * dot(normalize(base + vec2<f32>(1e-4)), toward));
+        let rim = body * (1.0 - smoothstep(edge + 0.028 - aa, edge + 0.028 + aa, f));
+        let up = select(vec3<f32>(1.0, 0.98, 0.94), g.moon_col.rgb, night);
+        let lift = select(vec3<f32>(0.55, 0.30, 0.85), vec3<f32>(0.10, 0.05, 0.24), night) * (1.0 - 0.35 * hi);
+        c = mix(c, mix(sky, up, lift.x), body);
+        c = mix(c, mix(sky * 0.86, up, lift.y), belly * body);
+        c = mix(c, mix(sky, up, lift.z), rim);
+    }
+    return c;
+}
+
 // Hard band edge with ~1 px AA.
 fn band(x: f32, edge: f32, aa: f32) -> f32 {
     return 1.0 - smoothstep(edge - aa, edge + aa, x);
@@ -121,6 +168,50 @@ fn soft_cap(l: f32, cap: f32) -> f32 {
     return k0 + (cap - k0) * (1.0 - exp(-(l - k0) / (cap - k0)));
 }
 
+// 0..1: how much of the lamp of pair `i` a body keeps from the surface point `wp` (normal `n`). The segment lamp -> point is
+// tested against the body's own hit capsules, so the shadow folds over kerbs and walls by itself and is the same body the
+// guards reason about. `px` = metres per pixel at the point.
+fn ink_shadow(i: i32, wp: vec3<f32>, n: vec3<f32>, px: f32) -> f32 {
+    let p0 = g.ink_pairs[i * 3];
+    let p1 = g.ink_pairs[i * 3 + 1];
+    let p2 = g.ink_pairs[i * 3 + 2];
+    let who = i32(p2.y + 0.5);
+    let ball = g.ink_balls[who];
+    let v = wp - p0.xyz;
+    let len = length(v);
+    let dir = v / max(len, 1e-3);
+    let bc = ball.xyz - p0.xyz;
+    let tb = dot(bc, dir);
+    // cheap way out for nearly every pixel
+    if (len > p0.w || tb < 0.0 || tb - ball.w > len || dot(bc, bc) - tb * tb > ball.w * ball.w || dot(n, dir) > -0.04) {
+        return 0.0;
+    }
+    let cone = select(clamp((dot(dir, p1.xyz) - p1.w) / max(p2.z - p1.w, 1e-3), 0.0, 1.0), 1.0, p1.w < -1.5);
+    var cover = 0.0;
+    var own = 1e3;
+    for (var k = who * 64; k < who * 64 + 64; k += 2) {
+        let a = g.ink_caps[k];
+        let b = g.ink_caps[k + 1];
+        if (a.w <= 0.0) { break; }
+        let ab = b.xyz - a.xyz;
+        let ll = max(dot(ab, ab), 1e-6);
+        // the body itself keeps the light the page gave it
+        let h0 = clamp(dot(wp - a.xyz, ab) / ll, 0.0, 1.0);
+        own = min(own, length(wp - a.xyz - ab * h0) - a.w);
+        // nearest points of the ray and the capsule's axis
+        let w0 = a.xyz - p0.xyz;
+        let bd = dot(ab, dir);
+        let den = max(ll - bd * bd, 1e-6);
+        let h = clamp((dot(w0, dir) * bd - dot(w0, ab)) / den, 0.0, 1.0);
+        let q = w0 + ab * h;
+        let t = clamp(dot(q, dir), 0.0, len);
+        let d = length(q - dir * t) - a.w;
+        let aa = 0.8 * px * t / max(len, 1e-3) + 1e-4;
+        cover = max(cover, 1.0 - smoothstep(-aa, aa, d));
+    }
+    return cover * p2.x * smoothstep(0.0, 0.25, cone) * step(0.05, own);
+}
+
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let dims_u = textureDimensions(screen_texture);
@@ -130,7 +221,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let src = textureSample(screen_texture, texture_sampler, in.uv);
     var col = src.rgb;
     // INK3 R1: foliage pixels carry cel band alpha + 2 (decode here, pass the flag through)
-    let src_a = select(src.a, src.a - 2.0, src.a > 1.5);
+    var src_a = select(src.a, src.a - 2.0, src.a > 1.5);
     let night = g.sky_top.a > 0.5;
     let time = g.misc.x;
 
@@ -153,6 +244,10 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         dist = length(wp - cam);
         vdepth = dot(wp - cam, fwd);
     }
+
+    // geometric normal of the visible surface (for the ink shadows); outside any branch, as WGSL derivatives demand
+    let gn = normalize(cross(dpdy(wp), dpdx(wp)) + vec3<f32>(0.0, 1e-9, 0.0));
+    var out_a = src.a;
 
     if (sky) {
         // ---------------- sky gradient ----------------
@@ -208,6 +303,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             let rim = band(abs(ang - r), aa * 1.3 * scale, aa);
             skyc = mix(skyc, g.ink.rgb, rim * 0.85);
         }
+        skyc = clouds(skyc, dir, night);
         // eye adaptation: the night sky brightens a little as the eye adapts
         if (night) {
             skyc *= mix(0.75, 1.0, g.misc.z);
@@ -219,11 +315,33 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
                 }
             }
         }
+        // F2 / C2: the painted night sky replaced everything without depth, so a lamp cone stopped at the skyline and gun smoke
+        // vanished above it. A puff (alpha 0.97) keeps its own print; a beam is added, as it was over the walls.
+        if (night && g.clear.a > 0.5) {
+            let puff = step(0.955, src_a) * (1.0 - step(0.985, src_a));
+            // the faint veil of the camera's bloom is not a drawing: it would lift the whole sky
+            let beam = src.rgb * smoothstep(0.004, 0.007, max(src.r, max(src.g, src.b)));
+            skyc = mix(skyc + beam * g.grade.w, src.rgb * g.grade.w, puff);
+        }
         col = skyc;
     } else {
         // ---------------- night colour script (scene pixels) ----------------
         // H6: shadow-mass weight kept for the fog below (dark masses take less haze: no milky floor)
         var sm_fog = 0.0;
+        // ---------------- ink shadows of bodies (F2): the lit band drops to the shadow band, before grade and ink ----------------
+        let pairs = i32(g.ink_n.x + 0.5);
+        if (pairs > 0) {
+            var s = 0.0;
+            let nn = select(-gn, gn, dot(gn, cam - wp) > 0.0);
+            for (var i = 0; i < pairs; i++) {
+                s = max(s, ink_shadow(i, wp, nn, vdepth / focal));
+            }
+            // only what is lit can lose light; the figure's own marker (0.17 / 0.20) stays
+            s *= smoothstep(0.50, 0.66, src_a);
+            col *= 1.0 - 0.80 * s;
+            src_a = mix(src_a, min(src_a, 0.475), step(0.35, s));
+            out_a = src_a + select(0.0, 2.0, src.a > 1.5);
+        }
         if (night) {
             let shade = clamp((src_a - 0.25) / 0.75, 0.0, 1.0);
             let L = lum(col);
@@ -302,14 +420,28 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
                 }
             }
         }
-        // ---------------- G4 muzzle spill (screen-space warm light, day and night) ----------------
+        // ---------------- muzzle spill (screen-space light of each flash, day and night) ----------------
         for (var i = 0; i < 4; i++) {
             let m = g.muzzles[i];
             if (m.w > 0.0) {
-                let dm = distance(wp, m.xyz);
-                let f = 1.0 - smoothstep(0.0, g.muzzle_col.a, dm);
+                let mc = g.muzzle_cols[i];
+                let to = m.xyz - wp;
+                let dm = length(to);
+                let f = 1.0 - smoothstep(0.0, mc.a, dm);
                 let k2 = f * f * m.w;
-                col += (col * 1.6 + vec3<f32>(0.02)) * g.muzzle_col.rgb * k2;
+                if (night) {
+                    // C1: the weapon's hue REPLACES the page's (blue ambient + yellow light printed violet-grey), in two flat
+                    // steps with a hard edge; only on surfaces that face the muzzle, never on the figures' dark mass
+                    let facing = step(0.0, dot(select(-gn, gn, dot(gn, cam - wp) > 0.0), to));
+                    let st = (0.45 * smoothstep(0.045, 0.06, k2) + 0.55 * smoothstep(0.26, 0.29, k2)) * facing;
+                    let fig = step(0.15, src_a) * (1.0 - step(0.24, src_a));
+                    let hue = mc.rgb / max(lum(mc.rgb), 0.05);
+                    let L = lum(col);
+                    let v = min(L * (1.0 + 1.2 * st) + 0.10 * st, max(L, 0.85 * max(g.look.w, 0.4)));
+                    col = mix(col, hue * v, 0.88 * st * (1.0 - fig));
+                } else {
+                    col += (col * 1.6 + vec3<f32>(0.02)) * mc.rgb * k2;
+                }
             }
         }
         // ---------------- depth + height fog (analytic) ----------------
@@ -329,5 +461,5 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     }
 
     col = dither(col, px, g.sky_hor.a);
-    return vec4<f32>(col, src.a);
+    return vec4<f32>(col, out_a);
 }

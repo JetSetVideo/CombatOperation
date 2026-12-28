@@ -15,6 +15,7 @@
 
 pub mod blast;
 pub mod body;
+pub mod dart;
 pub mod grenade;
 pub mod history;
 pub mod mock;

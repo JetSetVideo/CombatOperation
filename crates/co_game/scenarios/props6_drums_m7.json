@@ -1,0 +1,26 @@
+{
+ "mission": 7,
+ "night": false,
+ "god": true,
+ "shot_every": 0.9,
+ "duration": 46,
+ "keys": [
+  {
+   "t": 0,
+   "label": "chute",
+   "cam": {
+    "pos": [
+     57,
+     4.5,
+     -22
+    ],
+    "look_at": [
+     60,
+     0.8,
+     -12
+    ],
+    "fov": 70
+   }
+  }
+ ]
+}

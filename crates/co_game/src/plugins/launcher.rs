@@ -57,12 +57,13 @@ impl Plugin for LauncherPlugin {
                 // Draw over the scenery (the arc often dips behind cover; the player must still read it).
                 cfg.depth_bias = -1.0;
             })
-            .insert_resource(Launcher { test_gl, test_blast, ..default() })
+            .insert_resource(Launcher { test_gl, test_blast, test_kg: std::env::var("CO_ARMS_TEST_BLAST").ok().and_then(|v| v.split(',').nth(3)?.trim().parse().ok()), ..default() })
             .add_systems(Update, (detect_and_launch, fly, blasts, draw_preview).chain().after(CoSet::Combat).before(CoSet::Ballistics));
     }
 }
 
 const SPEC: LauncherSpec = co_combat::GL40;
+const BODY_KG: f32 = 80.0;
 
 /// Own gizmo group: a readable 3.5 px preview arc without touching anyone else's gizmo width.
 #[derive(Default, Reflect, GizmoConfigGroup)]
@@ -88,6 +89,8 @@ struct Launcher {
     test_gl: Option<(f32, Option<f32>)>,
     test_t: f32,
     test_blast: Option<(f32, f32, f32)>,
+    /// 4th number of the hook: charge in kg TNT (default: the 40 mm round).
+    test_kg: Option<f32>,
     kick_left: f32,
     shots: u32,
     detonations: u32,
@@ -247,7 +250,8 @@ fn fly(
             let pos = Vec3::new(x, g + 0.05, z);
             tel.set("arms_test_blast_x", x as f64);
             tel.set("arms_test_blast_z", z as f64);
-            boom.write(Explosion { pos, radius: SPEC.radius_m, energy_j: SPEC.tnt_kg * blast::TNT_J_PER_KG, source: ExplosionSource::Grenade, by: EntityId(9100) });
+            let kg = st.test_kg.unwrap_or(SPEC.tnt_kg);
+            boom.write(Explosion { pos, radius: SPEC.radius_m * (kg / SPEC.tnt_kg).cbrt(), energy_j: kg * blast::TNT_J_PER_KG, source: ExplosionSource::Grenade, by: EntityId(9100) });
             out.write(SimEvent(GameEvent::Noise { pos, loudness: 1.5, kind: NoiseKind::Explosion, source: EntityId(9100) }));
             out.write(SimEvent(GameEvent::Flash { pos, intensity: 0.7 }));
             tel.add("arms_test_blasts", 1.0);
@@ -306,24 +310,53 @@ fn fly(
     st.us += t0.elapsed().as_secs_f64() * 1e6;
 }
 
+/// One bang, one blast. `destruction.rs` answers a foreign `Noise{Explosion}` with its own explosion at the very same point,
+/// which comes back on the bus one frame later with another energy. Its bricks may fall twice, a body may not.
+#[derive(Default)]
+pub struct Echo(Vec<(Vec3, f32)>);
+
+const ECHO_S: f32 = 0.25;
+
+impl Echo {
+    pub fn is_new(&mut self, pos: Vec3, now: f32) -> bool {
+        self.0.retain(|x| now - x.1 < ECHO_S);
+        let new = !self.0.iter().any(|x| x.0.distance(pos) < 0.02);
+        if new {
+            self.0.push((pos, now));
+        }
+        new
+    }
+}
+
 /// Every Explosion -> blast BodyHits (falloff, cover, knockback as kinetic energy along `dir`).
 fn blasts(
     mut st: ResMut<Launcher>,
+    time: Res<Time>,
+    mut echo: Local<Echo>,
     mut ev: EventReader<Explosion>,
     solids: Res<WorldSolids>,
-    actors: Query<(&Actor, &GlobalTransform, &Health)>,
+    actors: Query<(&Actor, &GlobalTransform, &Health, Option<&HitboxSet>, Has<Player>)>,
+    mut thrown: EventWriter<Launched>,
+    mut cond: EventWriter<ConditionRequest>,
     mut out: EventWriter<SimEvent>,
     mut tel: ResMut<Telemetry>,
 ) {
     let t0 = std::time::Instant::now();
+    let throws = !w6_off("B3");
     for e in ev.read() {
+        if throws && !echo.is_new(e.pos, time.elapsed_secs()) {
+            tel.add("arms6_echoes", 1.0);
+            continue;
+        }
         let mut hits = 0;
         let mut max_dmg: f32 = 0.0;
-        for (a, gt, hp) in &actors {
-            if !hp.alive {
+        for (a, gt, hp, hb, is_player) in &actors {
+            if !hp.alive && !throws {
                 continue;
             }
-            let chest = gt.translation() + Vec3::Y * 1.2;
+            // A corpse is where its ragdoll lies, not where the man stood.
+            let lying = hb.filter(|_| !hp.alive).and_then(|h| h.parts.iter().find(|p| p.0 == BodyPart::Chest)).map(|p| (p.1.a + p.1.b) * 0.5);
+            let chest = lying.unwrap_or(gt.translation() + Vec3::Y * 1.2);
             let d = chest.distance(e.pos);
             if d >= e.radius {
                 continue;
@@ -337,8 +370,25 @@ fn blasts(
                 continue;
             }
             let impulse = blast::knockback_ns(d, e.energy_j, e.radius, covered);
-            let part = if e.pos.y < gt.translation().y + 0.6 { BodyPart::Abdomen } else { BodyPart::Chest };
-            out.write(SimEvent(GameEvent::BodyHit { victim: a.id, shooter: e.by, part, pos: chest, dir, damage: dmg, energy_j: impulse * impulse / (2.0 * 80.0), projectile: None }));
+            let low = e.pos.y < gt.translation().y + 0.6;
+            // B3: the push travels as a velocity, never as an energy that comes back smaller (ARCH-7).
+            let launch = if throws { blast::launch(impulse, BODY_KG, chest - e.pos, low, 0.0) } else { None };
+            if let Some((v, spin)) = launch {
+                let lethal = !hp.alive || dmg >= hp.hp;
+                let velocity = if is_player && !lethal { v * blast::PLAYER_THROW } else { v };
+                thrown.write(Launched { victim: a.id, velocity, spin, lethal });
+                if !lethal {
+                    cond.write(ConditionRequest { victim: a.id, kind: CondKind::Thrown, seconds: 0.0, by: Some(e.by) });
+                }
+                tel.add("arms6_launched", 1.0);
+                tel.set("arms6_launch_mps", velocity.length() as f64);
+            }
+            if !hp.alive {
+                continue;
+            }
+            let part = if low { BodyPart::Abdomen } else { BodyPart::Chest };
+            let energy_j = if launch.is_some() { 0.0 } else { impulse * impulse / (2.0 * BODY_KG) };
+            out.write(SimEvent(GameEvent::BodyHit { victim: a.id, shooter: e.by, part, pos: chest, dir, damage: dmg, energy_j, projectile: None }));
             hits += 1;
             max_dmg = max_dmg.max(dmg);
             tel.set("arms_blast_last_knock_ns", impulse as f64);
@@ -394,4 +444,25 @@ fn draw_preview(
     st.us += t0.elapsed().as_secs_f64() * 1e6;
     tel.set("arms_launcher_us", st.us);
     st.us = 0.0;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_echo_is_not_a_second_blast() {
+        let mut e = Echo::default();
+        let p = Vec3::new(35.0, 0.05, 8.2);
+        assert!(e.is_new(p, 3.0) && !e.is_new(p, 3.02), "the same point one frame later");
+        assert!(e.is_new(p + Vec3::X * 0.5, 3.02), "a barrel beside it is its own blast");
+        assert!(e.is_new(p, 3.5), "and so is the next grenade");
+    }
+
+    #[test]
+    fn systems_have_no_conflicts() {
+        let mut w = bevy::prelude::World::new();
+        macro_rules! ok { ($($s:expr),*) => { $( IntoSystem::into_system($s).initialize(&mut w); )* } }
+        ok!(detect_and_launch, fly, blasts);
+    }
 }

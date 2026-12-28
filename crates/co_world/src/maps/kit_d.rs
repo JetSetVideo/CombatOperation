@@ -5,6 +5,7 @@
 //! start with `alt ` (terraces, ridges, lookouts) or contain `stairs` (flights: CAMPAIGN routegen treats every
 //! stairs/steps/ladder/ramp tag as a flight). Decoration added for D2 carries a `layer:<near|mid|sky>` tag word so
 //! VERIFY3 can count depth layers per level.
+use crate::grown::Species;
 use super::kit::*;
 use super::kit_b::{h01, orient, rod};
 use crate::def::PropShape::*;
@@ -134,7 +135,12 @@ pub fn biome_layers(k: &mut Kit, biome: Biome, seed: u32, sky_n: u32, mid_n: u32
         let a = (i as f32 + h01(seed + i) * 0.6) / sky_n as f32 * TAU;
         let (s, c) = a.sin_cos();
         let r = 1.35 + 0.35 * h01(seed * 3 + i);
+        let first = k.l.props.len();
         sky_piece(k, biome, v(cx + s * hx * r, 0.0, cz + c * hz * r), seed * 101 + i);
+        // towers, chimneys and houses near the level stay; hills and mist go with the far ring
+        if !matches!(biome, Biome::Industrial | Biome::Metro) {
+            k.gone_with_ring(first);
+        }
     }
     for i in 0..mid_n {
         let a = (i as f32 + h01(seed * 7 + i)) / mid_n as f32 * TAU;
@@ -206,6 +212,7 @@ fn sky_piece(k: &mut Kit, biome: Biome, p: Vec3, s: u32) {
 fn mid_piece(k: &mut Kit, biome: Biome, p: Vec3, s: u32) {
     let j = |i: u32| h01(s * 17 + i);
     let t = "layer:mid";
+    let first = k.l.props.len();
     match biome {
         Biome::Alpine => {
             let h = 7.0 + 6.0 * j(1);
@@ -213,6 +220,7 @@ fn mid_piece(k: &mut Kit, biome: Biome, p: Vec3, s: u32) {
             for (f, r) in [(0.35, 0.42), (0.6, 0.32), (0.82, 0.2)] {
                 k.prop(Cone, v(p.x, h * f, p.z), v(h * r, h * 0.36, h * r), R0, [0.16, 0.28, 0.24], Wood, &format!("pine tier {t}"));
             }
+            k.grows(first, Species::SpruceSnow, p.with_y(0.0), h);
             k.prop(Sphere, v(p.x + 1.0, 0.1, p.z), v(4.0, 0.9, 3.0), R0, [0.92, 0.94, 0.98], Ice, &format!("snow drift {t}"));
         }
         Biome::Riviera => {
@@ -220,8 +228,10 @@ fn mid_piece(k: &mut Kit, biome: Biome, p: Vec3, s: u32) {
             if j(2) > 0.5 {
                 k.prop(Cylinder, v(p.x, h * 0.4, p.z), v(0.4, h * 0.8, 0.4), v(0.0, 0.08, 0.0), [0.42, 0.32, 0.24], Wood, &format!("pine trunk {t}"));
                 k.prop(Sphere, v(p.x, h * 0.85, p.z), v(h * 0.9, h * 0.25, h * 0.8), R0, [0.22, 0.38, 0.22], Wood, &format!("umbrella crown {t}"));
+                k.grows(first, Species::AleppoPine, p.with_y(0.0), h);
             } else {
                 k.prop(Capsule, v(p.x, h * 0.45, p.z), v(1.3, h * 0.9, 1.3), R0, [0.14, 0.28, 0.18], Wood, &format!("cypress {t}"));
+                k.grows(first, Species::Cypress, p.with_y(0.0), h);
             }
         }
         Biome::Tropic => {
@@ -231,6 +241,7 @@ fn mid_piece(k: &mut Kit, biome: Biome, p: Vec3, s: u32) {
                 let a = q as f32 / 5.0 * TAU + j(3);
                 k.prop(Sphere, v(p.x + a.sin() * 1.0, h - 0.2, p.z + a.cos() * 1.0), v(0.5, 0.16, 2.3), v(a, -0.35, 0.0), [0.30, 0.55, 0.22], Wood, &format!("palm frond {t}"));
             }
+            k.grows(first, Species::CoconutPalm, p.with_y(0.0), h);
         }
         Biome::Industrial => {
             let h = 6.0 + 8.0 * j(1);
@@ -242,6 +253,7 @@ fn mid_piece(k: &mut Kit, biome: Biome, p: Vec3, s: u32) {
             k.prop(Cylinder, v(p.x, h * 0.45, p.z), v(0.7, h * 0.9, 0.7), R0, [0.36, 0.28, 0.20], Wood, &format!("canopy trunk {t}"));
             k.prop(Sphere, v(p.x, h * 0.9, p.z), v(h * 0.8, h * 0.32, h * 0.7), v(j(2) * 3.0, 0.0, 0.0), [0.16, 0.34, 0.16], Wood, &format!("canopy crown {t}"));
             k.prop(Sphere, v(p.x + 2.0, h * 0.4, p.z - 1.0), v(h * 0.6, h * 0.25, h * 0.5), R0, [0.22, 0.42, 0.18], Wood, &format!("mid canopy {t}"));
+            k.grows(first, Species::ShadeTree, p.with_y(0.0), h);
         }
         Biome::Metro => {
             let h = 14.0 + 16.0 * j(1);

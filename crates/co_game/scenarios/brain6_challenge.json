@@ -1,0 +1,37 @@
+{
+ "_comment": "D2. Run with CO_BRAIN6_GUARD=0,10,180 CO_BRAIN6_RANK=0|1|2: a guard 12 m ahead of the spawn, looking at the agent, who walks sideways.",
+ "duration": 9,
+ "shot_every": 0.4,
+ "mission": 0,
+ "god": true,
+ "keys": [
+  {
+   "t": 0,
+   "label": "in sight"
+  },
+  {
+   "t": 0.3,
+   "move": [
+    0.6,
+    0
+   ],
+   "label": "walks sideways"
+  },
+  {
+   "t": 2.2,
+   "move": [
+    -0.6,
+    0
+   ],
+   "label": "and back"
+  },
+  {
+   "t": 5,
+   "move": [
+    0.6,
+    0
+   ],
+   "label": "again"
+  }
+ ]
+}

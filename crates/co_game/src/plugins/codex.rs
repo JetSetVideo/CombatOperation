@@ -58,6 +58,8 @@ pub enum PShape {
     Ball(Vec3),
     /// Cone frustum along local Y: top radius, bottom radius, height (skirts, robes).
     Frustum(f32, f32, f32),
+    /// Piece `i` of the knife of mission `m` (`co_body::props6::knife`), centred, with its half extents.
+    Knife(u32, usize, Vec3),
 }
 
 /// One coloured, ink-outlined piece of a preview model (model space, +Y up, front = -Z).
@@ -83,6 +85,7 @@ impl Piece {
             PShape::Cyl(r, h) => Vec3::new(r, h * 0.5, r),
             PShape::Ball(d) => d * 0.5,
             PShape::Frustum(a, b, h) => Vec3::new(a.max(b), h * 0.5, a.max(b)),
+            PShape::Knife(_, _, h) => h,
         }
     }
 }
@@ -236,6 +239,17 @@ pub fn character_pieces(archetype: Archetype, sex: Sex, mission: u32, player: bo
             out.push(Piece { pos: origin + rot * p.pos, rot: rot * p.rot, ..p });
         }
     }
+    // Wave 6 (D3): one block = a regular, on both upper arms.
+    if !player {
+        let m = co_body::props6::arm_mount(&props, &o);
+        let (t0, t1) = co_body::props6::RANK_BLOCKS[0];
+        for (sh, el) in [(Joint::ShoulderL, Joint::ElbowL), (Joint::ShoulderR, Joint::ElbowR)] {
+            let (a, b) = (pose.get(sh), pose.get(el));
+            let rot = Quat::from_rotation_arc(Vec3::Y, (b - a).normalize_or(Vec3::NEG_Y));
+            let r = m.radius(t0) + co_body::props6::RANK_PROUD + 0.012;
+            out.push(Piece::new(PShape::Cyl(r, (b - a).length() * (t1 - t0)), a.lerp(b, (t0 + t1) * 0.5), rot, co_body::props6::rank_rgb(mission, o.jacket_rgb)));
+        }
+    }
     out
 }
 
@@ -259,9 +273,24 @@ fn gun_parts(spec: &gear::GunSpec) -> Vec<Piece> {
         .collect()
 }
 
+/// Box of one knife mesh: (middle, half extents).
+fn knife_box(m: &co_body::co_mesh::PMesh) -> (Vec3, Vec3) {
+    let (lo, hi) = m.pos.iter().fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(l, h), v| (l.min(*v), h.max(*v)));
+    ((lo + hi) * 0.5, (hi - lo) * 0.5)
+}
+
+/// The agent's knives (wave 6): the mission whose knife shows the model, by codex id.
+fn knife_of(id: &str) -> Option<u32> {
+    crate::codex_data::KNIVES.iter().find(|k| k.0 == id).map(|k| k.1)
+}
+
 /// Weapon model: GEAR's real part list for the catalogue id.
 pub fn weapon_pieces(id: &str) -> Vec<Piece> {
-    let Some(w) = co_combat::weapons::catalogue().into_iter().find(|w| w.id == id) else { return Vec::new() };
+    if let Some(m) = knife_of(id) {
+        let k = co_body::props6::knife::knife(m);
+        return k.knife.iter().enumerate().map(|(i, p)| { let (c, h) = knife_box(&p.mesh); Piece::new(PShape::Knife(m, i, h), c, Quat::IDENTITY, p.rgb) }).collect();
+    }
+    let Some(w) = co_combat::weapons::by_id(id) else { return Vec::new() };
     let fam = gear::GunFamily::from_id(id).unwrap_or(gear::GunFamily::Pistol);
     gun_parts(&gear::gun_spec(fam, w.length_m, w.suppressed, w.era_from))
 }
@@ -476,7 +505,11 @@ fn piece_mesh(s: PShape) -> Mesh {
         PShape::Box(e) => Cuboid::new(e.x.max(1e-3), e.y.max(1e-3), e.z.max(1e-3)).into(),
         PShape::Cyl(r, h) => Cylinder::new(r, h).mesh().resolution(20).build(),
         PShape::Ball(_) => Sphere::new(0.5).mesh().uv(16, 10),
-        PShape::Frustum(a, b, h) => ConicalFrustum { radius_top: a, radius_bottom: b, height: h }.mesh().resolution(24).build(),
+        PShape::Frustum(a, b, h) => ConicalFrustum { radius_top: a, radius_bottom: b, height: h }.mesh().resolution(24).build(),        PShape::Knife(m, i, _) => {
+            let mut k = co_body::props6::knife::knife(m);
+            let p = k.knife.swap_remove(i);
+            super::gear::knife::to_mesh(&p).translated_by(-knife_box(&p.mesh).0)
+        }
     }
 }
 

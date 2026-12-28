@@ -378,9 +378,24 @@ pub const CUTIN_S: f32 = 1.6;
 
 // ---------------------------------------------------------------- E2: impact frames + hit-stop (pure)
 
-/// Rendered frames of an impact frame (2-4 by strength).
+/// Pictures of an impact frame (2-4 by strength): negative, paper flash, tint, lines.
 pub fn impact_frames(strength: f32) -> u8 {
     2 + (strength.clamp(0.0, 1.0) * 2.0).round() as u8
+}
+
+/// Each picture stands this long, real milliseconds, whatever the frame rate: 44 to 88 ms in all, as the hit-stop.
+pub const IMPACT_PICTURE_MS: f32 = 22.0;
+
+/// Which picture a rendered frame of length `dt_ms` shows, `ms` after the start: the one due in the middle of that frame, so a slow
+/// machine ends at the nearest frame instead of always one too late.
+pub fn impact_picture_in(ms: f32, dt_ms: f32, n: u8, hold: u8) -> Option<u8> {
+    impact_picture(if ms <= 0.0 { 0.0 } else { ms + 0.5 * dt_ms }, n, hold)
+}
+
+/// Picture shown `ms` after the start (None = over). The first rendered frame has `ms` = 0, so the negative is always seen.
+pub fn impact_picture(ms: f32, n: u8, hold: u8) -> Option<u8> {
+    let k = (ms.max(0.0) / (IMPACT_PICTURE_MS * hold.max(1) as f32)) as u32;
+    (k < n as u32).then_some(k as u8)
 }
 
 /// Hit-stop length, REAL seconds (40-90 ms by strength).
@@ -426,7 +441,7 @@ pub fn focus_line(i: usize, n: usize, c: Vec2, scr: Vec2, r0: f32, j: f32) -> (V
 
 // ---------------------------------------------------------------- ECS: overlay
 
-/// FX6 overlay state (one writer: FX6). `impact` = active impact frame (kind, strength, frame k, frames n, screen c).
+/// FX6 overlay state (one writer: FX6). `impact` = active impact frame (kind, strength, ms since its first picture, pictures n, world point).
 #[derive(Resource, Default)]
 pub struct ComicFx {
     pub era: Era,
@@ -434,9 +449,11 @@ pub struct ComicFx {
     pub impact_off: bool,
     pub hitstop_off: bool,
     pub border_off: bool,
-    /// QA: multiply impact-frame rendered frames (review captures only; 1 = default).
+    /// QA: multiply the time of each picture (review captures only; 1 = default).
     pub hold: u8,
-    pub impact: Option<(ImpactKind, f32, u8, u8, Option<Vec3>)>,
+    pub impact: Option<(ImpactKind, f32, f32, u8, Option<Vec3>)>,
+    /// Real length of the last impact frame on screen, ms.
+    pub impact_ms_last: f32,
     pub last_impact_real: f32,
     pub last_hitstop_real: f32,
     /// Real seconds left of the running hit-stop, and the speed to restore.
@@ -678,18 +695,19 @@ pub fn comic_overlay(
         let (c, g) = cam?;
         ((p - g.translation()).dot(g.forward().as_vec3()) > 0.3).then(|| c.world_to_viewport(g, p).ok()).flatten()
     };
-    // ---- E2 impact frame (advances one step per RENDERED frame)
+    // ---- E2 impact frame (timed in real milliseconds)
     let mut drew_impact = false;
     let mut lines_c = None;
     let mut line_paper = false;
-    if let Some((kind, s, k, n, pos)) = cx.impact {
-        if hidden {
+    if let Some((kind, s, ms, n, pos)) = cx.impact {
+        let k = impact_picture_in(ms, real.delta_secs() * 1000.0, n, cx.hold);
+        if hidden || k.is_none() {
+            cx.impact_ms_last = ms;
             cx.impact = None;
-        } else {
-            let hold = cx.hold.max(1);
-            let (mut col, paper_lines) = impact_look(k / hold, n, kind, palette.ink, palette.paper);
+        } else if let Some(k) = k {
+            let (mut col, paper_lines) = impact_look(k, n, kind, palette.ink, palette.paper);
             // R1 live (ink pass inverts the page itself): no UI ink panel on the negative frame, paper lines only
-            if cx.true_invert && k / hold == 0 {
+            if cx.true_invert && k == 0 {
                 col = Color::NONE;
             }
             if let Ok((mut node, mut bg, mut v)) = fill.single_mut() {
@@ -702,11 +720,10 @@ pub fn comic_overlay(
             lines_c = Some(pos.and_then(to_screen).unwrap_or(reticle).clamp(scr * 0.2, scr * 0.8));
             line_paper = paper_lines;
             // render host channel (messages-FX6 R1): ink inversion on the first impact frame(s)
-            cx.post_invert = if k / hold == 0 { 1.0 } else { 0.0 };
+            cx.post_invert = if k == 0 { 1.0 } else { 0.0 };
             drew_impact = true;
             cx.impact_drawn += 1;
-            let _ = s;
-            cx.impact = if k + 1 >= n * hold { None } else { Some((kind, s, k + 1, n, pos)) };
+            cx.impact = Some((kind, s, ms + real.delta_secs() * 1000.0, n, pos));
         }
     }
     if !drew_impact {
@@ -926,7 +943,7 @@ pub fn begin_impact(cx: &mut ComicFx, budget: &mut FlashBudget, now_real: f32, k
     cx.last_impact_real = now_real;
     let s = strength.clamp(0.0, 1.0);
     if budget.ask(co_combat::flash::FlashKind::Impact, 1.0, now_real) > 0.0 {
-        cx.impact = Some((kind, s, 0, impact_frames(s), pos));
+        cx.impact = Some((kind, s, 0.0, impact_frames(s), pos));
         cx.impact_frames += 1;
         cx.impact_by_kind[impact_kind_index(kind)] += 1;
     }
@@ -946,6 +963,7 @@ pub fn comic_telemetry(cx: Res<ComicFx>, mut tel: ResMut<Telemetry>) {
     tel.set("fx_impact_kick", cx.impact_by_kind[3] as f64);
     tel.set("fx_impact_robot", cx.impact_by_kind[4] as f64);
     tel.set("fx_impact_drawn", cx.impact_drawn as f64);
+    tel.set("fx_impact_ms", cx.impact_ms_last as f64);
     tel.set("fx_impact_on", cx.impact.is_some() as u8 as f64);
     tel.set("fx_hitstops", cx.hitstops as f64);
     tel.set("fx_hitstop_ms", cx.hitstop_ms_last as f64);
@@ -962,6 +980,21 @@ pub fn comic_telemetry(cx: Res<ComicFx>, mut tel: ResMut<Telemetry>) {
     tel.set("fx_post_cx", cx.post_c.x as f64);
     tel.set("fx_post_cy", cx.post_c.y as f64);
     tel.set("fx_post_shimmer", cx.post_shimmer as f64);
+}
+
+/// Row I4 (LETTER-16): how much the inker's hand errs. `CO_INK=clean|hand|lavish` decides by hand, else 1 while the row is on.
+/// Runs after `update_post_settings`, which writes the other fields and leaves this seat at 0.
+pub fn hand_ink(mut cam: Query<&mut crate::plugins::render::InkPostSettings, With<MainCamera>>, mut level: Local<Option<f32>>, mut tel: ResMut<Telemetry>) {
+    let k = *level.get_or_insert_with(|| match std::env::var("CO_INK").as_deref() {
+        Ok("clean") => 0.0,
+        Ok("hand") => 1.0,
+        Ok("lavish") => 1.4,
+        _ => !w6_off("I4") as u8 as f32,
+    });
+    for mut s in &mut cam {
+        s.j.x = k;
+    }
+    tel.set("ink_hand", k as f64);
 }
 
 #[cfg(test)]
@@ -1052,6 +1085,23 @@ mod tests {
         assert!(begin_impact(&mut cx, &mut b, 5.0, ImpactKind::Kick, 1.0, None, true).is_none());
         // 0.5 s after the first one: hit-stop and punch, but no second page flash (1 s rule).
         assert_eq!((cx.impact_frames, b.refused), (1, 1));
+    }
+
+    #[test]
+    fn impact_frames_last_the_same_time_at_any_frame_rate() {
+        for n in 2..=4u8 {
+            for fps in [20.0f32, 30.0, 60.0, 120.0, 240.0] {
+                let (mut ms, mut seen) = (0.0, vec![]);
+                while let Some(k) = impact_picture_in(ms, 1000.0 / fps, n, 1) {
+                    seen.push(k);
+                    ms += 1000.0 / fps;
+                }
+                let want = IMPACT_PICTURE_MS * n as f32;
+                assert_eq!(seen[0], 0, "the negative is always seen");
+                assert!((ms - want).abs() <= 500.0 / fps + 0.01, "{n} at {fps}: {ms} ms, wanted {want}");
+            }
+        }
+        assert_eq!((impact_picture(23.0, 4, 1), impact_picture(23.0, 4, 8), impact_picture(88.0, 4, 1)), (Some(1), Some(0), None));
     }
 
     #[test]

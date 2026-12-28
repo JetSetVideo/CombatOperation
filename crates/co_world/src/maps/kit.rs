@@ -5,6 +5,7 @@
 //! Conventions: +Y up, yaw 0 faces -Z. Maps start in the south (+Z) and end in
 //! the north (-Z). Steps rise <= `STEP_RISE` (controller climbs <= 0.55 m).
 //! Colours are authored in perceptual sRGB and stored LINEAR (def.rs contract).
+use crate::grown::{boats::Boat, Grown, GrownDef, Species};
 use crate::def::*;
 use co_core::{Aabb, MaterialId, Vec3};
 
@@ -158,6 +159,13 @@ pub struct Built {
 pub struct Kit {
     pub l: LevelDef,
     next_id: u32,
+    /// Wave 6 (I2, I3): primitive boats and plants of the maps: (their props, what stands there instead).
+    pub(super) old_plants: Vec<(std::ops::Range<usize>, GrownDef)>,
+    /// Props that go when the lofted boats come (I2), and props that only exist with them.
+    no_boat: Vec<std::ops::Range<usize>>,
+    boat_only: Vec<std::ops::Range<usize>>,
+    /// Hills that go when the far ring comes (I1).
+    no_ring: Vec<std::ops::Range<usize>>,
 }
 
 impl Kit {
@@ -199,9 +207,51 @@ impl Kit {
                 height_patches: Vec::new(),
                 phys_props: Vec::new(),
                 entrances: Vec::new(),
+                scenes: Vec::new(),
+                drum_ramps: Vec::new(),
+                grown: Vec::new(),
             },
             next_id: mission_id * 1000 + 1,
+            old_plants: Vec::new(),
+            no_boat: Vec::new(),
+            boat_only: Vec::new(),
+            no_ring: Vec::new(),
         }
+    }
+
+    /// The props added since `first` are a primitive plant; with row I3 on this one stands there instead.
+    pub(super) fn grows(&mut self, first: usize, species: Species, foot: Vec3, height: f32) {
+        let seed = (foot.x * 13.7 + foot.z * 7.3).to_bits() ^ self.old_plants.len() as u32;
+        self.old_plants.push((first..self.l.props.len(), GrownDef::plant(species, foot, height, seed)));
+    }
+    /// Same for a boat; `length` over all.
+    pub(super) fn floats(&mut self, first: usize, b: Boat, at: Vec3, yaw: f32, length: f32) {
+        self.old_plants.push((first..self.l.props.len(), GrownDef::boat(b, at, yaw, length)));
+    }
+    pub(super) fn gone_with_boats(&mut self, first: usize) {
+        self.no_boat.push(first..self.l.props.len());
+    }
+    pub(super) fn only_with_boats(&mut self, first: usize) {
+        self.boat_only.push(first..self.l.props.len());
+    }
+    pub(super) fn gone_with_ring(&mut self, first: usize) {
+        self.no_ring.push(first..self.l.props.len());
+    }
+    /// Rows I1 (far ring), I2 (boats) and I3 (plants): primitive ones out, grown ones in. Call before anything removes or reorders props.
+    pub(super) fn grow(&mut self, ring: bool, boats: bool, plants: bool) {
+        let mut old = std::mem::take(&mut self.old_plants);
+        old.retain(|(_, g)| if matches!(g.what, Grown::Boat(_)) { boats } else { plants });
+        let mut extra = std::mem::take(if boats { &mut self.no_boat } else { &mut self.boat_only });
+        if ring && (1..=11).contains(&self.l.mission_id) {
+            extra.append(&mut self.no_ring);
+            self.l.grown.push(GrownDef { what: Grown::Ring(self.l.mission_id), pos: Vec3::ZERO, rot: Vec3::ZERO, scale: 1.0 });
+        }
+        let mut i = 0;
+        self.l.props.retain(|_| {
+            i += 1;
+            !old.iter().map(|(r, _)| r).chain(&extra).any(|r| r.contains(&(i - 1)))
+        });
+        self.l.grown.extend(old.into_iter().map(|(_, p)| p));
     }
 
     pub fn finish(self) -> LevelDef {
@@ -247,6 +297,7 @@ impl Kit {
     }
     /// Palm: leaning trunk (cylinder) + 6 drooping frond ellipsoids. Decoration only.
     pub fn palm(&mut self, x: f32, z: f32, h: f32, lean_yaw: f32) {
+        let first = self.l.props.len();
         let (sy, cy) = lean_yaw.sin_cos();
         let lean = v(sy, 0.0, cy) * (h * 0.15);
         self.prop(PropShape::Cylinder, v(x, 0.0, z) + v(0.0, h * 0.5, 0.0) + lean * 0.5, v(0.35, h, 0.35), v(lean_yaw, 0.15, 0.0), [0.48, 0.36, 0.24], MaterialId::Wood, "palm trunk");
@@ -256,14 +307,22 @@ impl Kit {
             let d = v(a.sin(), 0.0, a.cos());
             self.prop(PropShape::Sphere, top + d * 1.1 - v(0.0, 0.25, 0.0), v(0.5, 0.18, 2.4), v(a, 0.35, 0.0), [0.30, 0.55, 0.22], MaterialId::Wood, "palm frond");
         }
+        // M8 keeps its trunks: strings of lights are wound around them.
+        match self.l.mission_id {
+            8 => {}
+            4 => self.grows(first, Species::DatePalm, v(x, 0.0, z), h),
+            _ => self.grows(first, Species::CoconutPalm, v(x, 0.0, z), h),
+        }
     }
     /// Conifer: trunk + three stacked cones (Alpine / Berlin park). Decoration only.
     pub fn pine(&mut self, x: f32, z: f32, h: f32) {
+        let first = self.l.props.len();
         self.prop(PropShape::Cylinder, v(x, h * 0.15, z), v(0.3, h * 0.3, 0.3), Vec3::ZERO, [0.35, 0.25, 0.18], MaterialId::Wood, "pine trunk");
         for (i, f) in [(0, 0.55f32), (1, 0.42), (2, 0.28)] {
             let y = h * (0.35 + 0.22 * i as f32);
             self.prop(PropShape::Cone, v(x, y, z), v(h * f, h * 0.38, h * f), Vec3::ZERO, [0.16, 0.32, 0.24], MaterialId::Wood, "pine crown");
         }
+        self.grows(first, Species::Spruce, v(x, 0.0, z), h);
     }
     /// Horizontal slab whose TOP is at `top` (walkable surface).
     pub fn slab(&mut self, x0: f32, z0: f32, x1: f32, z1: f32, top: f32, thick: f32, m: MaterialId, tag: &str) -> usize {
@@ -753,6 +812,7 @@ impl Kit {
     /// (snow for Alpine, rock/green elsewhere). Asymmetric so it reads as a ridge, not a triangle.
     #[allow(clippy::too_many_arguments)]
     pub fn massif(&mut self, x: f32, z: f32, r: f32, h: f32, seed: u32, foot: [f32; 3], peak: [f32; 3]) {
+        let first = self.l.props.len();
         let j = |k: u32| jitter(seed * 7 + k) - 0.5;
         let face = (v(x, 0.0, z) * -1.0).normalize_or_zero(); // towards the map centre
         let side = v(-face.z, 0.0, face.x);
@@ -764,9 +824,11 @@ impl Kit {
             let tint = 1.0 - i as f32 * 0.07;
             self.prop(PropShape::Cone, v(c.x, hh * 0.5 + h * 0.05 - 2.0, c.z), v(r * 2.0 * rf, hh, r * 1.7 * rf), v(j(8 + i as u32), j(11 + i as u32) * 0.25, j(14 + i as u32) * 0.25), [peak[0] * tint, peak[1] * tint, peak[2] * tint], MaterialId::Ice, "mountain peak");
         }
+        self.gone_with_ring(first);
     }
     /// Mangrove: arching prop roots from the water (`y` = water level) + low dense crown. Decoration only.
     pub fn mangrove(&mut self, x: f32, y: f32, z: f32, h: f32, seed: u32) {
+        let first = self.l.props.len();
         let top = v(x, y + h * 0.45, z);
         for i in 0..4u32 {
             let a = (i as f32 + jitter(seed * 5 + i) * 0.6) * std::f32::consts::TAU / 4.0;
@@ -777,6 +839,7 @@ impl Kit {
         let g = [0.20, 0.38, 0.20];
         self.prop(PropShape::Sphere, top + v(0.0, h * 0.35, 0.0), v(h * 0.9, h * 0.38, h * 0.8), v(jitter(seed) * 3.0, 0.0, 0.0), g, MaterialId::Wood, "mangrove crown");
         self.prop(PropShape::Sphere, top + v(h * 0.25, h * 0.45, -h * 0.1), v(h * 0.5, h * 0.3, h * 0.5), Vec3::ZERO, [0.26, 0.45, 0.24], MaterialId::Wood, "mangrove crown");
+        self.grows(first, Species::Mangrove, v(x, y, z), h);
     }
     /// Volcano backdrop: wide jungle foot, truncated rock cone, dark crater lip and a smoke plume.
     pub fn volcano(&mut self, x: f32, z: f32, r: f32, h: f32) {
@@ -852,6 +915,7 @@ impl Kit {
     }
     /// Conifer standing at height `y`: trunk + 3 tiers (+ 2 snow caps when `snow` is set). 4 or 6 props.
     pub fn conifer(&mut self, x: f32, y: f32, z: f32, h: f32, snow: Option<[f32; 3]>) {
+        let first = self.l.props.len();
         self.prop(PropShape::Cylinder, v(x, y + h * 0.15, z), v(0.3, h * 0.3, 0.3), Vec3::ZERO, [0.35, 0.25, 0.18], MaterialId::Wood, "pine trunk");
         for (i, f) in [(0, 0.55f32), (1, 0.42), (2, 0.28)] {
             let yy = y + h * (0.35 + 0.22 * i as f32);
@@ -860,16 +924,22 @@ impl Kit {
                 self.prop(PropShape::Cone, v(x, yy + h * 0.1, z), v(h * f * 0.6, h * 0.19, h * f * 0.6), Vec3::ZERO, sc, MaterialId::Ice, "pine snow");
             }
         }
+        self.grows(first, if snow.is_some() { Species::SpruceSnow } else { Species::Spruce }, v(x, y, z), h);
     }
     /// Cheap far-forest conifer (one tall cone + optional snow tip, no trunk): 1-2 props.
     pub fn far_pine(&mut self, x: f32, y: f32, z: f32, h: f32, snow: Option<[f32; 3]>) {
+        let first = self.l.props.len();
         self.prop(PropShape::Cone, v(x, y + h * 0.45, z), v(h * 0.42, h * 0.9, h * 0.42), Vec3::ZERO, [0.11, 0.22, 0.18], MaterialId::Wood, "pine crown");
         if let Some(sc) = snow {
             self.prop(PropShape::Cone, v(x, y + h * 0.78, z), v(h * 0.17, h * 0.26, h * 0.17), Vec3::ZERO, sc, MaterialId::Ice, "pine snow");
         }
+        // every third tree of the winter forest is a larch, bare in December
+        let sp = if snow.is_none() { Species::Spruce } else if self.old_plants.len() % 3 == 2 { Species::LarchBare } else { Species::SpruceSnow };
+        self.grows(first, sp, v(x, y, z), h);
     }
     /// Umbrella (stone) pine: leaning trunk + flat wide crown clumps.
     pub fn umbrella_pine(&mut self, x: f32, z: f32, h: f32, lean_yaw: f32) {
+        let first = self.l.props.len();
         let (sy, cy) = lean_yaw.sin_cos();
         let top = v(x + sy * h * 0.25, h * 0.82, z + cy * h * 0.25);
         self.rod(v(x, 0.0, z), top, 0.4, [0.42, 0.30, 0.22], MaterialId::Wood, "pine trunk");
@@ -877,15 +947,22 @@ impl Kit {
         self.prop(PropShape::Sphere, top + v(0.0, h * 0.08, 0.0), v(h * 0.95, h * 0.22, h * 0.85), v(lean_yaw, 0.0, 0.0), g, MaterialId::Wood, "pine crown");
         self.prop(PropShape::Sphere, top + v(sy * h * 0.18, h * 0.16, cy * h * 0.18), v(h * 0.6, h * 0.16, h * 0.55), v(lean_yaw, 0.0, 0.0), [0.27, 0.45, 0.24], MaterialId::Wood, "pine crown");
         self.prop(PropShape::Sphere, top + v(-sy * h * 0.22, h * 0.02, -cy * h * 0.22), v(h * 0.5, h * 0.14, h * 0.5), v(lean_yaw, 0.0, 0.0), [0.18, 0.33, 0.18], MaterialId::Wood, "pine crown");
+        self.grows(first, Species::AleppoPine, v(x, 0.0, z), h);
     }
     /// Italian cypress: narrow dark spindle.
     pub fn cypress(&mut self, x: f32, z: f32, h: f32) {
+        let first = self.l.props.len();
         self.prop(PropShape::Cylinder, v(x, 0.6, z), v(0.25, 1.2, 0.25), Vec3::ZERO, [0.38, 0.28, 0.20], MaterialId::Wood, "cypress trunk");
         self.prop(PropShape::Sphere, v(x, h * 0.55, z), v(h * 0.2, h * 0.95, h * 0.2), Vec3::ZERO, [0.13, 0.27, 0.17], MaterialId::Wood, "cypress");
+        self.grows(first, Species::Cypress, v(x, 0.0, z), h);
     }
     /// Bush / shrub clump.
     pub fn bush(&mut self, x: f32, y: f32, z: f32, r: f32, col: [f32; 3]) {
+        let first = self.l.props.len();
         self.prop(PropShape::Sphere, v(x, y + r * 0.45, z), v(r * 2.0, r * 1.1, r * 1.8), Vec3::ZERO, col, MaterialId::Wood, "bush");
+        if r < 2.0 {
+            self.grows(first, Species::Shrub, v(x, y, z), r * 1.35);
+        }
     }
     /// String of glowing bulbs from `a` to `b` with a catenary sag; colours cycle through `cols`.
     pub fn string_lights(&mut self, a: Vec3, b: Vec3, n: usize, sag: f32, cols: &[[f32; 3]], glow: f32) {
@@ -933,6 +1010,7 @@ impl Kit {
     }
     /// 1950s-60s mahogany runabout (Riva-like) floating at `y` (waterline), heading `yaw` (0 = bow to -Z).
     pub fn runabout(&mut self, x: f32, y: f32, z: f32, yaw: f32, len: f32, deck: [f32; 3]) {
+        let first = self.l.props.len();
         let (s, c) = yaw.sin_cos();
         let fwd = v(-s, 0.0, -c);
         let p = v(x, y, z);
@@ -946,6 +1024,7 @@ impl Kit {
         self.prop(PropShape::Box, p + Vec3::Y * 0.62 - fwd * (len * 0.1), v(w * 0.15, 0.04, len * 0.78), v(yaw, 0.0, 0.0), deck, MaterialId::Wood, "riva stripe");
         self.prop(PropShape::Box, p + Vec3::Y * 0.75 - fwd * (len * 0.2), v(w * 0.85, 0.3, len * 0.25), v(yaw, 0.0, 0.0), [0.85, 0.82, 0.74], MaterialId::Fabric, "riva seats");
         self.prop(PropShape::Box, p + Vec3::Y * 0.85 + fwd * (len * 0.02), v(w * 0.9, 0.35, 0.05), v(yaw, -0.4, 0.0), [0.70, 0.85, 0.95], MaterialId::Glass, "riva windscreen");
+        self.floats(first, Boat::Runabout, p, yaw, len.max(8.02));
     }
     /// Irregular rock: a rotated box + an ellipsoid (crag, shoreline). `s` = rough size.
     pub fn rock(&mut self, c: Vec3, s: Vec3, yaw: f32, col: [f32; 3]) {
@@ -1215,6 +1294,7 @@ impl Kit {
         self.rod(p - f * (len * 0.5) + Vec3::Y * 0.72, p - f * (len * 0.52) + Vec3::Y * 1.5, 0.04, chrome, MaterialId::Steel, "riva staff");
         self.prop(PropShape::Box, p - f * (len * 0.52) - r * 0.0 + Vec3::Y * 1.38 - f * 0.25, v(0.03, 0.3, 0.45), v(yaw, 0.0, 0.0), [0.85, 0.10, 0.15], MaterialId::Fabric, "riva ensign");
         retag(self, n0, "vehicle");
+        self.floats(n0, Boat::Runabout, p, yaw, len.max(8.02));
     }
 
     /// Vespa 150 style scooter (1950s-60s): rounded rear cowl, leg shield, small wheels. Nose to -Z at yaw 0.

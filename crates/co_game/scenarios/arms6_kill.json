@@ -1,0 +1,80 @@
+{
+ "duration": 7,
+ "shot_every": 0,
+ "mission": 0,
+ "night": false,
+ "god": true,
+ "shots_at": [
+  3.5,
+  4.2,
+  4.32,
+  4.44,
+  4.56,
+  4.68,
+  4.8,
+  4.92,
+  5.04,
+  5.16,
+  5.28,
+  5.4,
+  5.52,
+  6.4
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "aim_at": "point:35,1.35,2",
+   "cam": {
+    "pos": [
+     37.4,
+     1.5,
+     9.0
+    ],
+    "look_at": [
+     35,
+     0.95,
+     7.4
+    ],
+    "fov": 45
+   },
+   "label": "behind him: tag"
+  },
+  {
+   "t": 3,
+   "kick": true,
+   "aim_at": "point:35,1.35,2",
+   "cam": {
+    "pos": [
+     37.4,
+     1.5,
+     9.0
+    ],
+    "look_at": [
+     35,
+     0.95,
+     7.4
+    ],
+    "fov": 45
+   },
+   "label": "ONE PRESS of G"
+  },
+  {
+   "t": 3.3,
+   "aim_at": "point:35,1.35,2",
+   "cam": {
+    "pos": [
+     37.4,
+     1.5,
+     9.0
+    ],
+    "look_at": [
+     35,
+     0.95,
+     7.4
+    ],
+    "fov": 45
+   },
+   "label": "act and after"
+  }
+ ]
+}

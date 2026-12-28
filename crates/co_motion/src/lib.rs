@@ -7,18 +7,24 @@
 //! On death: `Ragdoll::from_world(&world_joints, velocity)` + `impulse(at, dv)` + `step(dt, ground)`.
 pub mod action;
 pub mod fit;
+pub mod fold;
 pub mod footstep;
 pub mod gait;
 pub mod hit;
 /// Wave 6 stubs (BRAIN, ARMS, DOG).
 pub mod idle;
 pub mod ik;
+pub mod limits;
 pub mod locomotion;
 pub mod pair;
 pub mod quad;
 pub mod ragdoll;
+pub mod raise;
 pub mod react;
+pub mod roll;
 pub mod skeleton;
+pub mod stun;
+pub mod turn;
 pub mod view;
 
 pub use footstep::{landing_loudness, material_factor, material_name, step_loudness, Footfall, FootfallKind};
@@ -30,6 +36,7 @@ pub use locomotion::{ang_diff, basis, foot_points, step, to_world, ActionOut, Fo
 pub use ragdoll::Ragdoll;
 pub use react::{idle_shift, shot_momentum, Recoil};
 pub use skeleton::{Skeleton, BONES};
+pub use turn::{hip_yaw, track, TwoYaws};
 
 /// Takeoff wind-up (pre-jump crouch) in seconds. The player controller delays the launch by
 /// this much after the jump press and the animation drives `MotionInput::jump_charge` 0 -> 1

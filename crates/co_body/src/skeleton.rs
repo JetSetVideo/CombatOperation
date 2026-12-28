@@ -113,7 +113,7 @@ impl BodyDims {
         let hip_y = h * leg;
         let pelvis_y = hip_y + 0.03 * h;
         let ankle_y = 0.045 * h;
-        let shoulder_half = h * (0.098 + 0.03 * p.shoulder_width.clamp(0.0, 1.0) + 0.01 * build);
+        let shoulder_half = h * (0.098 + 0.03 * p.shoulder_width.clamp(-1.0, 1.0) + 0.01 * build);
         let arm_total = ((h * p.arm_ratio.clamp(0.85, 1.15) - 2.0 * shoulder_half) * 0.5).max(0.1 * h);
         let leg_len = hip_y - ankle_y;
         Self {

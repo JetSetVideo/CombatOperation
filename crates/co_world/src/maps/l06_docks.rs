@@ -9,6 +9,7 @@
 //! funnel and derricks; on the skyline La Major's striped domes (next to the Joliette basin) and
 //! Notre-Dame-de-la-Garde on its hill with the gilded Virgin.
 use super::kit::*;
+use crate::grown::boats::Boat;
 use super::kit_b::{self as kb, Q};
 use crate::def::*;
 use co_core::MaterialId::*;
@@ -177,8 +178,11 @@ fn dress(k: &mut Kit) {
 
     // --- freighter: bow, boot-topping, funnel, derricks, lifeboats, portholes
     let hull = [0.25, 0.30, 0.35];
+    let first = k.l.props.len();
     k.prop(kb::WEDGE, v(59.25, 3.0, -44.0), v(8.5, 8.0, 6.0), v(std::f32::consts::PI, Q, 0.0), hull, Steel, "bow");
     k.prop(kb::WEDGE, v(67.75, 3.0, -44.0), v(8.0, 8.5, 6.0), v(Q, Q, 0.0), hull, Steel, "bow");
+    // wave 6 (I2): one lofted hull, z -78..25; the deck solid stays the collider
+    k.floats(first, Boat::Freighter, v(63.5, 0.2, -10.0), 0.0, 103.0);
     kb::pbb(k, v(54.95, 0.0, -40.0), v(72.05, 0.9, 20.0), [0.55, 0.14, 0.10], Steel, "boot topping");
     kb::pbb(k, v(54.95, 5.6, -40.0), v(72.05, 5.9, 20.0), [0.90, 0.90, 0.85], Steel, "sheer stripe");
     k.prop(kb::CYL, v(63.5, 13.5, 12.0), v(2.4, 5.0, 3.0), v(0.0, 0.0, 0.0), [0.85, 0.20, 0.12], Steel, "funnel");

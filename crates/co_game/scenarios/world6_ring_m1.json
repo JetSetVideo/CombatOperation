@@ -1,0 +1,46 @@
+{
+ "duration": 5,
+ "shot_every": 0,
+ "mission": 1,
+ "god": true,
+ "shots_at": [
+  2.5,
+  4.5
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "cam": {
+    "pos": [
+     0,
+     14,
+     60
+    ],
+    "look_at": [
+     -20,
+     20,
+     -40
+    ],
+    "fov": 75
+   },
+   "label": "north"
+  },
+  {
+   "t": 3.2,
+   "cam": {
+    "pos": [
+     0,
+     14,
+     60
+    ],
+    "look_at": [
+     100,
+     20,
+     20
+    ],
+    "fov": 75
+   },
+   "label": "east"
+  }
+ ]
+}

@@ -4,6 +4,7 @@
 //! Trick used for rolling stock / containers / cars: the gameplay box stays one solid, the detail
 //! is "through-props" a few cm wider than the solid so they poke out on both faces (one prop =
 //! the same rib/wheel/band on both sides).
+use crate::grown::{boats::Boat, Species};
 use super::kit::*;
 use crate::def::PropShape;
 use co_core::MaterialId::{self, *};
@@ -458,10 +459,13 @@ pub fn container_dress(k: &mut Kit, x: f32, y: f32, z: f32, col: [f32; 3], seed:
 /// Marseille "pointu" (or small trawler) moored with its hull centred at (x, z), long axis Z.
 pub fn fishing_boat(k: &mut Kit, x: f32, z: f32, len: f32, col: [f32; 3], trawler: bool, seed: u32) {
     let w = len * 0.32;
+    let first = k.l.props.len();
     k.prop(SPH, Vec3::new(x, 0.25, z), Vec3::new(w, 1.5, len), R0, col, Wood, "hull");
     k.prop(SPH, Vec3::new(x, 0.88, z), Vec3::new(w * 1.02, 0.14, len * 0.99), R0, [0.92, 0.90, 0.84], Wood, "gunwale");
     pb(k, Vec3::new(x, 0.9, z), Vec3::new(w * 0.7, 0.06, len * 0.7), [0.62, 0.48, 0.30], Wood, "deck");
     rod(k, Vec3::new(x, 0.6, z + len * 0.46), Vec3::new(x, 1.5, z + len * 0.52), 0.07, col, Wood, "stem post");
+    // the stem looks north (+z) as before
+    k.floats(first, Boat::Barquette((seed % 4) as u8), Vec3::new(x, 0.2, z), PI, len);
     if trawler {
         pb(k, Vec3::new(x, 1.75, z - len * 0.1), Vec3::new(w * 0.6, 1.6, len * 0.22), [0.92, 0.92, 0.88], Wood, "wheelhouse");
         pb(k, Vec3::new(x, 2.0, z - len * 0.1 + len * 0.112), Vec3::new(w * 0.5, 0.45, 0.04), GLASS_C, Glass, "wheelhouse window");
@@ -537,6 +541,7 @@ pub fn jungle_tree(k: &mut Kit, x: f32, z: f32, h: f32, seed: u32, solid: bool) 
     if solid {
         k.cbx(Vec3::new(x - r, 0.0, z - r), Vec3::new(x + r, h * 0.7, z + r), Wood, BARK, "trunk");
     }
+    let first = k.l.props.len();
     rod(k, Vec3::new(x, 0.0, z), Vec3::new(x, h * 0.8, z), r * 1.15, BARK, Wood, "trunk bark");
     let a = h01(seed + 11) * TAU;
     let d = Vec3::new(a.sin(), 0.0, a.cos());
@@ -552,17 +557,20 @@ pub fn jungle_tree(k: &mut Kit, x: f32, z: f32, h: f32, seed: u32, solid: bool) 
         let col = if (seed + i) % 2 == 0 { LEAF_D } else { [0.16, 0.38, 0.14] };
         k.prop(SPH, Vec3::new(x, y, z) + d, Vec3::new(sz * 1.2, sz * 0.6, sz), Vec3::new(a, 0.0, 0.0), col, Wood, "crown");
     }
+    k.grows(first, Species::ShadeTree, Vec3::new(x, 0.0, z), h);
 }
 
 /// Emergent canopy tree (3 props, no collision): tall thin trunk + two big crowns high up.
 /// Overhangs trails so the sky closes in (the canopy layer).
 pub fn canopy_tree(k: &mut Kit, x: f32, z: f32, h: f32, seed: u32) {
+    let first = k.l.props.len();
     rod(k, Vec3::new(x, 0.0, z), Vec3::new(x, h, z), 0.35, [0.44, 0.38, 0.30], Wood, "canopy trunk");
     let a = h01(seed) * TAU;
     let w = 8.0 + 4.0 * h01(seed + 1);
     k.prop(SPH, Vec3::new(x, h, z), Vec3::new(w, w * 0.32, w * 0.85), Vec3::new(a, 0.0, 0.0), [0.18, 0.40, 0.16], Wood, "canopy crown");
     let d = Vec3::new(a.sin(), 0.0, a.cos()) * w * 0.4;
     k.prop(SPH, Vec3::new(x, h - 1.2, z) + d, Vec3::new(w * 0.7, w * 0.26, w * 0.6), Vec3::new(a + 0.7, 0.0, 0.0), LEAF_D, Wood, "canopy crown");
+    k.grows(first, Species::Kapok, Vec3::new(x, 0.0, z), h * 1.1);
 }
 
 /// Undergrowth mound (1 prop): a big low dome of shrubs, w across, h tall. Decoration only.

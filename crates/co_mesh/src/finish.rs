@@ -186,6 +186,39 @@ impl PMesh {
         out
     }
 
+    /// `bake`, cut into one buffer per face tag (ascending), for a renderer with one material per part. Normals are those of
+    /// the whole mesh, so a seam between two colours stays smooth. `corners` stay in the first one.
+    pub fn bake_by_tag(&self) -> Vec<(u8, Baked)> {
+        let all = self.bake();
+        let of: Vec<u8> = self.faces.iter().flat_map(|f| std::iter::repeat_n(f.tag, self.cut(f).1)).collect();
+        let mut tags = of.clone();
+        tags.sort_unstable();
+        tags.dedup();
+        let mut out: Vec<(u8, Baked)> = tags.iter().map(|tag| {
+            let (mut b, mut new) = (Baked::default(), HashMap::new());
+            for (t, _) in all.idx.chunks(3).zip(&of).filter(|(_, k)| *k == tag) {
+                for i in t {
+                    let id = *new.entry(*i).or_insert_with(|| {
+                        let i = *i as usize;
+                        b.pos.push(all.pos[i]);
+                        b.nrm.push(all.nrm[i]);
+                        b.uv.push(all.uv[i]);
+                        b.rgba.push(all.rgba[i]);
+                        b.joints.extend(all.joints.get(i));
+                        b.weights.extend(all.weights.get(i));
+                        b.pos.len() as u32 - 1
+                    });
+                    b.idx.push(id);
+                }
+            }
+            (*tag, b)
+        }).collect();
+        if let Some(first) = out.first_mut() {
+            first.1.corners = all.corners;
+        }
+        out
+    }
+
     /// One entry per vertex where at least two convex split edges meet at an angle of 20 to 130 deg.
     fn corners(&self, topo: &Topo) -> Vec<Corner> {
         let mut at: Vec<Vec<Vec3>> = vec![vec![]; self.pos.len()];

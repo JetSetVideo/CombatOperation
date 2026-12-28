@@ -151,6 +151,9 @@ impl WeaponDef {
     pub fn is_launcher(&self) -> bool {
         self.launcher.is_some()
     }
+    pub fn is_dart(&self) -> bool {
+        self.id == DART_ID
+    }
 }
 
 /// Recoil derivation: momentum of the ejecta (projectile x 1.5 for gases) over the
@@ -219,6 +222,9 @@ impl WeaponDef {
     pub fn reload_s(&self) -> f32 {
         // Bigger magazines and longer guns take longer; manual actions load one round at a time.
         let base = 1.1 + 0.6 * self.bulk;
+        if self.is_dart() {
+            return DART_RELOAD_S;
+        }
         if self.launcher.is_some() {
             // Break open, extract the case, insert a round, close (B3: MOTION6 animates it over this time).
             return 2.4;
@@ -229,6 +235,9 @@ impl WeaponDef {
         }
     }
     pub fn loudness(&self) -> f32 {
+        if self.is_dart() {
+            return DART_LOUDNESS;
+        }
         let l = self.caliber.map(|c| c.props().loudness).unwrap_or(0.1);
         match self.class {
             _ if !self.suppressed => l,
@@ -343,14 +352,24 @@ pub fn catalogue() -> Vec<WeaponDef> {
     ]
 }
 
+/// Wave 6 E6: the dart pistol. NOT in `catalogue()`: the range table and the codex list what the player may always take,
+/// and this one is issued on three missions only (`dart::issue`). `by_id` / `by_name` do find it.
+pub fn dart_pistol() -> WeaponDef {
+    w(DART_ID, "Tranquilliser dart pistol", WeaponClass::Pistol, 1960, None, 1.1, 0.34, 60.0, 1, FireMode::Semi, true, 0.5)
+}
+pub const DART_ID: &str = "dart";
+/// Gas pop: heard at about 5 m.
+pub const DART_LOUDNESS: f32 = 0.08;
+pub const DART_RELOAD_S: f32 = 2.5;
+
 pub fn by_id(id: &str) -> Option<WeaponDef> {
-    catalogue().into_iter().find(|d| d.id == id)
+    catalogue().into_iter().chain([dart_pistol()]).find(|d| d.id == id)
 }
 
 /// Lookup by id OR display name (case-insensitive) — `MissionDef::loadout` may use either.
 pub fn by_name(name: &str) -> Option<WeaponDef> {
     let n = name.trim().to_ascii_lowercase();
-    catalogue().into_iter().find(|d| d.id == n || d.name.to_ascii_lowercase() == n)
+    catalogue().into_iter().chain([dart_pistol()]).find(|d| d.id == n || d.name.to_ascii_lowercase() == n)
 }
 
 /// Markdown table of the catalogue with every derived number (for notes/boards).

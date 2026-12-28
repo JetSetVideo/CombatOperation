@@ -100,10 +100,60 @@ impl HeightPatch {
         }
         t
     }
-    /// First time the ray meets the surface from above within `max_t`.
+    /// First time the ray meets the surface from above within `max_t`. Walks the grid cells under the ray and stops at the
+    /// first hit, so a fine patch costs a sight line about as much as a coarse one.
     pub fn ray(&self, ray: &Ray, max_t: f32) -> Option<(f32, Vec3)> {
+        let (o, d, max) = (ray.origin, ray.dir, self.max());
+        // the stretch of the ray above the rectangle
+        let (mut t0, mut t1) = (0.0f32, max_t);
+        for (p, v, lo, hi) in [(o.x, d.x, self.min[0], max[0]), (o.z, d.z, self.min[1], max[1])] {
+            if v.abs() < 1e-9 {
+                if p < lo || p > hi {
+                    return None;
+                }
+            } else {
+                let (a, b) = ((lo - p) / v, (hi - p) / v);
+                (t0, t1) = (t0.max(a.min(b)), t1.min(a.max(b)));
+            }
+        }
+        if t0 > t1 {
+            return None;
+        }
+        let q = ray.at(t0);
+        let cell = |p: f32, lo: f32, size: f32, n: usize| (((p - lo) / size).floor().max(0.0) as usize).min(n - 2) as i32;
+        let (mut ix, mut iz) = (cell(q.x, self.min[0], self.cell[0], self.nx), cell(q.z, self.min[1], self.cell[1], self.nz));
+        let mut t = t0;
+        loop {
+            // where the ray leaves this cell
+            let leave = |p: f32, v: f32, lo: f32, size: f32, i: i32| if v.abs() < 1e-9 { f32::INFINITY } else { (lo + size * (i + (v > 0.0) as i32) as f32 - p) / v };
+            let (tx, tz) = (leave(o.x, d.x, self.min[0], self.cell[0], ix), leave(o.z, d.z, self.min[1], self.cell[1], iz));
+            let out = tx.min(tz).min(t1).max(t);
+            let (ux, uz) = (ix as usize, iz as usize);
+            let top = self.at(ux, uz).max(self.at(ux + 1, uz)).max(self.at(ux, uz + 1)).max(self.at(ux + 1, uz + 1));
+            if (o.y + d.y * t).min(o.y + d.y * out) <= top + 1e-3 {
+                if let Some(hit) = self.ray_cell(ray, max_t, ux, uz) {
+                    return Some(hit);
+                }
+            }
+            if out >= t1 {
+                return None;
+            }
+            if tx <= tz {
+                ix += if d.x > 0.0 { 1 } else { -1 };
+            } else {
+                iz += if d.z > 0.0 { 1 } else { -1 };
+            }
+            if ix < 0 || iz < 0 || ix as usize > self.nx - 2 || iz as usize > self.nz - 2 {
+                return None;
+            }
+            t = out;
+        }
+    }
+    /// The two triangles of one cell.
+    fn ray_cell(&self, ray: &Ray, max_t: f32, ix: usize, iz: usize) -> Option<(f32, Vec3)> {
+        let (a, b, c, d) = (self.point(ix, iz), self.point(ix + 1, iz), self.point(ix, iz + 1), self.point(ix + 1, iz + 1));
         let mut best: Option<(f32, Vec3)> = None;
-        for [p, q, r] in self.triangles() {
+        for [p, q, r] in [[a, c, b], [d, b, c]] {
             let n = (q - p).cross(r - p);
             let den = n.dot(ray.dir);
             if den >= -1e-9 {
@@ -201,6 +251,51 @@ mod tests {
         let (nx, nz) = (9, 7);
         let h = (0..nx * nz).map(|i| 0.6 + 0.5 * ((i % nx) as f32 * 0.9).sin() * ((i / nx) as f32 * 0.7).cos()).collect();
         HeightPatch { min: [-2.0, 3.0], cell: [0.5, 0.5], nx, nz, h, material: MaterialId::Dirt, color: None }
+    }
+
+    /// The cell walk finds what testing every triangle finds, from above, from the side and along the grid lines.
+    #[test]
+    fn the_cell_walk_finds_what_all_triangles_find() {
+        let (nx, nz) = (49, 41);
+        let h = (0..nx * nz).map(|i| (0.7 * ((i % nx) as f32 * 0.31).sin() * ((i / nx) as f32 * 0.23).cos()).max(0.0)).collect();
+        let p = HeightPatch { min: [-12.0, 3.0], cell: [0.5, 0.5], nx, nz, h, material: MaterialId::Dirt, color: None };
+        let all = |ray: &Ray, max_t: f32| {
+            let mut best: Option<(f32, Vec3)> = None;
+            for iz in 0..nz - 1 {
+                for ix in 0..nx - 1 {
+                    if let Some(h) = p.ray_cell(ray, max_t, ix, iz).filter(|h| best.is_none_or(|b| h.0 < b.0)) {
+                        best = Some(h);
+                    }
+                }
+            }
+            best
+        };
+        let mut rng = crate::Rng::new(9);
+        let rays: Vec<Ray> = (0..4000)
+            .map(|i| {
+                let o = Vec3::new(rng.range(-20.0, 20.0), rng.range(0.05, 3.0), rng.range(-5.0, 30.0));
+                let mut e = Vec3::new(rng.range(-20.0, 20.0), rng.range(-0.5, 2.0), rng.range(-5.0, 30.0));
+                match i % 10 {
+                    0 => e.x = o.x,
+                    1 => e.z = o.z,
+                    _ => {}
+                }
+                Ray::new(o, (e - o).normalize())
+            })
+            .collect();
+        let mut hits = 0;
+        for (i, r) in rays.iter().enumerate() {
+            let (a, b) = (p.ray(r, 60.0), all(r, 60.0));
+            hits += b.is_some() as u32;
+            assert!(match (a, b) { (None, None) => true, (Some(a), Some(b)) => (a.0 - b.0).abs() < 1e-3, _ => false }, "ray {i}: {a:?} vs {b:?}");
+        }
+        assert!(hits > 800, "{hits}");
+        let time = |f: &dyn Fn(&Ray) -> bool| {
+            let t = std::time::Instant::now();
+            let n = rays.iter().filter(|r| f(r)).count();
+            (t.elapsed().as_secs_f64() * 1e6 / rays.len() as f64, n)
+        };
+        println!("{} triangles, {hits} of 4000 rays hit: cell walk {:.2} us, all triangles {:.2} us per ray", (nx - 1) * (nz - 1) * 2, time(&|r| p.ray(r, 60.0).is_some()).0, time(&|r| all(r, 60.0).is_some()).0);
     }
 
     #[test]

@@ -1,0 +1,101 @@
+{
+ "duration": 70,
+ "shot_every": 2,
+ "mission": 0,
+ "night": true,
+ "god": true,
+ "keys": [
+  {
+   "t": 0,
+   "label": "bench spawn"
+  },
+  {
+   "t": 1,
+   "goto": [
+    35,
+    0,
+    20.5
+   ],
+   "wait": true,
+   "wait_max": 20,
+   "sneak": true,
+   "label": "into the worklight beam: tall shadow on the wall"
+  },
+  {
+   "t": 2,
+   "goto": [
+    27,
+    0,
+    14.5
+   ],
+   "wait": true,
+   "wait_max": 30,
+   "sneak": true,
+   "label": "to the Recruit lamp"
+  },
+  {
+   "t": 3,
+   "goto": [
+    24,
+    0,
+    11
+   ],
+   "wait": true,
+   "wait_max": 25,
+   "sneak": true,
+   "label": "under the Recruit lamp, behind him"
+  },
+  {
+   "t": 6,
+   "goto": [
+    35,
+    0,
+    14.5
+   ],
+   "wait": true,
+   "wait_max": 40,
+   "sneak": true,
+   "label": "to the Regular lamp"
+  },
+  {
+   "t": 7,
+   "goto": [
+    35,
+    0,
+    11
+   ],
+   "wait": true,
+   "wait_max": 25,
+   "sneak": true,
+   "label": "under the Regular lamp, behind him"
+  },
+  {
+   "t": 10,
+   "goto": [
+    46,
+    0,
+    14.5
+   ],
+   "wait": true,
+   "wait_max": 40,
+   "sneak": true,
+   "label": "to the Veteran lamp"
+  },
+  {
+   "t": 11,
+   "goto": [
+    46,
+    0,
+    11
+   ],
+   "wait": true,
+   "wait_max": 25,
+   "sneak": true,
+   "label": "under the Veteran lamp, behind him"
+  },
+  {
+   "t": 14,
+   "label": "stand"
+  }
+ ]
+}

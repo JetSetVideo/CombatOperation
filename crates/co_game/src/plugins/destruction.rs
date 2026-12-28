@@ -20,6 +20,8 @@ use co_destruction::{default_destructible, DEvent, DestructionWorld, Diff, Explo
 use co_world::InteractiveKind;
 use std::collections::{HashMap, HashSet};
 
+mod lamps;
+
 pub struct DestructionPlugin;
 
 /// `source` of the Noise events this lane emits (so we never re-blast our own).
@@ -42,6 +44,10 @@ impl Plugin for DestructionPlugin {
                 Update,
                 (register_interactives, simulate, sync_debris, sync_fire, sync_power, telemetry).chain().in_set(CoSet::Destruction),
             );
+        lamps::plugin(app);
+        if !w6_off("B3") {
+            app.add_systems(Update, blast_bits.in_set(CoSet::Destruction).after(simulate));
+        }
     }
 }
 
@@ -54,6 +60,8 @@ pub struct DWorld {
     parent_mat: HashMap<u32, Handle<StandardMaterial>>,
     /// power / explosive interactive id -> entity.
     nodes: HashMap<u32, Entity>,
+    /// Size and material of the level's interactives (F2): `InteractiveC` does not carry them.
+    body: HashMap<u32, (Vec3, MaterialId)>,
     node_solid: HashMap<u32, u32>,
     explosive_of: HashMap<u32, usize>,
     registered: HashSet<u32>,
@@ -87,6 +95,12 @@ struct Pools {
     blasts: Vec<(Entity, Entity, f32, f32, bool)>,
     pending_blasts: Vec<(Vec3, f32)>,
     lamp_base: HashMap<Entity, f32>,
+    /// Lamps that went dark this frame outside the power graph: (place, on, broken).
+    light_changes: Vec<(Vec3, bool, bool)>,
+    /// B3: blasts of this file's own explosives, sent as `Explosion`.
+    blasts_out: Vec<Explosion>,
+    /// Loose pieces to throw next frame: (place, direction, material, count, size).
+    scatter: Vec<(Vec3, Vec3, MaterialId, u32, f32)>,
     flames_shown: usize,
     frame_us: f32,
     frame_start: Option<std::time::Instant>,
@@ -153,7 +167,7 @@ fn mat_for(a: &DAssets, m: MaterialId) -> Handle<StandardMaterial> {
     a.mats.get(&m).cloned().unwrap_or_else(|| a.mats[&MaterialId::Concrete].clone())
 }
 
-fn build_world(mut commands: Commands, solids: Res<WorldSolids>, q_mat: Query<&MeshMaterial3d<StandardMaterial>>) {
+fn build_world(mut commands: Commands, args: Res<crate::cli::Args>, solids: Res<WorldSolids>, q_mat: Query<&MeshMaterial3d<StandardMaterial>>) {
     // `chunk == u32::MAX` = a PROPS collider (plugins/props.rs simulates it): never cut into cells here.
     let input: Vec<(Aabb, MaterialId, bool)> = solids.solids.iter().map(|s| (s.aabb, s.material, s.alive && s.chunk != u32::MAX && default_destructible(s.material))).collect();
     let t0 = std::time::Instant::now();
@@ -177,7 +191,13 @@ fn build_world(mut commands: Commands, solids: Res<WorldSolids>, q_mat: Query<&M
         input.iter().filter(|s| s.2).count(),
         t0.elapsed().as_secs_f32() * 1000.0
     );
+    let body = if w6_off("F2") {
+        HashMap::new()
+    } else {
+        co_world::maps::level(args.mission).or_else(|| co_world::maps::level(0)).map(|l| l.interactives.iter().map(|i| (i.id, (i.size, i.material))).collect()).unwrap_or_default()
+    };
     commands.insert_resource(DWorld {
+        body,
         piece_to_ws: (0..input.len()).collect(),
         w,
         parent_mat,
@@ -216,6 +236,17 @@ fn register_interactives(
         let ws_to_solid = |dw: &DWorld, ws: usize| dw.piece_to_ws.iter().position(|&x| x == ws).map(|p| dw.w.pieces[p].solid);
         let aabb = best.map(|(i, _)| solids.solids[i].aabb).unwrap_or(Aabb::from_center_half(p, Vec3::splat(0.25)));
         let solid = best.and_then(|(i, _)| ws_to_solid(&dw, i));
+        // F2: a node is as large as it is drawn, and owns only a solid of about its own size. (M10's cable runs through a
+        // house: cutting it used to take the house down; M5's bunker lamp sits inside the roof slab.)
+        let (aabb, solid) = match dw.body.get(&ic.id) {
+            Some((size, _)) => {
+                let own = Aabb::from_center_half(p, *size * 0.5);
+                let vol = |b: &Aabb| (b.max - b.min).max(Vec3::splat(0.05)).element_product();
+                let mine = best.is_some_and(|(_, v)| v <= 4.0 * vol(&own).max(0.05));
+                (if mine { aabb } else { own }, solid.filter(|_| mine))
+            }
+            None => (aabb, solid),
+        };
         let pk = match ic.kind {
             InteractiveKind::Generator => Some(PowerKind::Generator),
             InteractiveKind::ElectricCable => Some(PowerKind::Cable),
@@ -235,7 +266,8 @@ fn register_interactives(
             }
         }
         let ek = match ic.kind {
-            InteractiveKind::ExplosiveBarrel => Some(ExplosiveKind::Barrel),
+            // E2: PROPS (`props.rs`) owns every barrel; only this file's own test bed keeps its one.
+            InteractiveKind::ExplosiveBarrel if w6_off("E2") || ic.id == 9001 => Some(ExplosiveKind::Barrel),
             InteractiveKind::GasCanister => Some(ExplosiveKind::GasCanister),
             _ => None,
         };
@@ -303,6 +335,9 @@ fn simulate(
             diffs.push(dw.w.destroy_solid(s));
         }
         dw.interactive_dirty = true;
+    }
+    for (pos, dir, m, n, size) in std::mem::take(&mut pools.scatter) {
+        diffs.push(dw.w.scatter(pos, dir, m, n, size));
     }
     diffs.push(dw.w.step(dt));
     for d in diffs {
@@ -385,8 +420,13 @@ fn apply_diff(
             DEvent::Explosion { pos, energy_j, radius } => {
                 bus.emit(GameEvent::Noise { pos, loudness: (1.0 + energy_j / 1.0e6).min(3.0), kind: NoiseKind::Explosion, source: SELF_SOURCE });
                 bus.emit(GameEvent::Flash { pos, intensity: 1.0 });
-                pools.pending_blasts.push((pos, radius));
-                blast_actors(pos, energy_j, radius, solids, actors, bus);
+                if w6_off("B3") {
+                    pools.pending_blasts.push((pos, radius));
+                    blast_actors(pos, energy_j, radius, solids, actors, bus);
+                } else {
+                    // One blast path (ARCH-7): ARMS hurts and throws, FX draws, both from `Explosion`.
+                    pools.blasts_out.push(Explosion { pos, radius, energy_j, source: ExplosionSource::Barrel, by: SELF_SOURCE });
+                }
             }
             DEvent::Short { pos, .. } => {
                 bus.emit(GameEvent::Flash { pos, intensity: 0.35 });
@@ -395,6 +435,25 @@ fn apply_diff(
             DEvent::Punctured { pos } => bus.emit(GameEvent::Noise { pos, loudness: 0.3, kind: NoiseKind::Impact, source: SELF_SOURCE }),
             DEvent::Power { .. } | DEvent::BurntOut { .. } => {}
         }
+    }
+}
+
+/// B3: every blast tears stones, earth or boards out of the floor under it. They fly, bounce and stay.
+fn blast_bits(mut pools: ResMut<Pools>, mut ev: EventBus<Explosion>, solids: Res<WorldSolids>, mut tel: ResMut<Telemetry>) {
+    for e in std::mem::take(&mut pools.blasts_out) {
+        ev.emit(e);
+    }
+    for e in ev.read_new() {
+        let down = Ray::new(e.pos + Vec3::Y * 0.3, Vec3::NEG_Y);
+        let floor = solids.raycast(&down, 2.8).map(|(i, h)| (solids.solids[i].material, h.t_enter)).or_else(|| solids.ground_ray(&down, 2.8).map(|(m, h)| (m, h.t_enter)));
+        // In the air (a round against a tower) or over water nothing is torn out.
+        let Some((m, t)) = floor.filter(|f| f.0 != MaterialId::Water) else { continue };
+        let n = (4.0 + (e.energy_j / 2.0e5).sqrt() * 3.0).clamp(5.0, 16.0) as u32;
+        let at = e.pos + Vec3::Y * (0.3 - t + 0.12);
+        // Two sprays: high and flat. A piece is 8 to 16 cm.
+        pools.scatter.push((at, Vec3::Y * 3.4, m, n / 2, 0.16));
+        pools.scatter.push((at, Vec3::new(0.0, 1.8, 0.0), m, n - n / 2, 0.10));
+        tel.add("blast_bits", n as f64);
     }
 }
 
@@ -613,29 +672,33 @@ fn sync_power(
             ic.hp = x.hp.max(0.0);
         }
     }
-    let mut changed: Vec<(Vec3, bool)> = Vec::new();
+    let mut changed = std::mem::take(&mut pools.light_changes);
     for l in wl.lights.iter_mut() {
         if let Some(id) = l.powered_by {
             if let Some(n) = dw.w.power.get(id) {
                 l.broken = !n.alive;
-                if l.on != n.powered {
-                    l.on = n.powered;
-                    changed.push((l.pos, n.powered));
+                // A node cut this frame is still `powered` until the next step.
+                let on = n.powered && n.alive;
+                if l.on != on {
+                    l.on = on;
+                    changed.push((l.pos, on, l.broken));
                 }
             }
         }
     }
-    for (pos, on) in changed {
+    for (pos, on, broken) in changed {
         for (e, gt, mut pl) in points.iter_mut() {
             if gt.translation().distance(pos) < 0.35 {
                 let base = *pools.lamp_base.entry(e).or_insert(pl.intensity);
                 pl.intensity = if on { base } else { 0.0 };
+                pl.shadows_enabled &= !broken;
             }
         }
         for (e, gt, mut sl) in spots.iter_mut() {
             if gt.translation().distance(pos) < 0.35 {
                 let base = *pools.lamp_base.entry(e).or_insert(sl.intensity);
                 sl.intensity = if on { base } else { 0.0 };
+                sl.shadows_enabled &= !broken;
             }
         }
     }

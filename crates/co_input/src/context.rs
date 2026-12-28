@@ -7,8 +7,17 @@ use co_core::Vec3;
 pub enum Hand {
     ShakeOff,
     LetGo,
+    /// Holding a man who had surrendered: the knife stays away from him.
+    LetGoAlive,
     Defuse,
+    /// Guard from behind: grab or knife.
     Grab,
+    /// A stunned man from the front: G is still the kick.
+    GrabFront,
+    /// A man who surrendered: G does nothing to him.
+    GrabAlive,
+    /// Knife only (a sleeper, a heavy): HAND does nothing.
+    KnifeOnly,
     CutRope,
     /// Mission objective: photograph, plant, free the captive...
     Objective,
@@ -24,6 +33,8 @@ pub enum Strike {
     Kick,
     Knife,
     ShakeOff,
+    /// The key does nothing to this target.
+    Nothing,
 }
 
 impl Hand {
@@ -31,9 +42,9 @@ impl Hand {
     pub fn prio(self) -> u8 {
         match self {
             Hand::ShakeOff => 1,
-            Hand::LetGo => 2,
+            Hand::LetGo | Hand::LetGoAlive => 2,
             Hand::Defuse => 3,
-            Hand::Grab => 4,
+            Hand::Grab | Hand::GrabFront | Hand::GrabAlive | Hand::KnifeOnly => 4,
             Hand::CutRope => 5,
             Hand::Objective => 6,
             Hand::Take => 7,
@@ -43,7 +54,8 @@ impl Hand {
     pub fn strike(self) -> Strike {
         match self {
             Hand::ShakeOff => Strike::ShakeOff,
-            Hand::LetGo | Hand::Grab => Strike::Knife,
+            Hand::LetGo | Hand::Grab | Hand::KnifeOnly => Strike::Knife,
+            Hand::LetGoAlive | Hand::GrabAlive => Strike::Nothing,
             _ => Strike::Kick,
         }
     }
@@ -51,9 +63,10 @@ impl Hand {
     pub fn word(self) -> &'static str {
         match self {
             Hand::ShakeOff => "SHAKE OFF",
-            Hand::LetGo => "LET GO",
+            Hand::LetGo | Hand::LetGoAlive => "LET GO",
             Hand::Defuse => "DEFUSE",
-            Hand::Grab => "GRAB",
+            Hand::Grab | Hand::GrabFront | Hand::GrabAlive => "GRAB",
+            Hand::KnifeOnly => "KNIFE",
             Hand::CutRope => "CUT",
             Hand::Objective => "USE",
             Hand::Take => "TAKE",
@@ -204,5 +217,14 @@ mod tests {
         let seq: Vec<_> = (0..4).map(|_| pick(&[a, b], &V, &mut st, 0.05).unwrap().target).collect();
         assert_eq!(seq, [a.target, a.target, b.target, b.target]);
         assert_eq!(Hand::Grab.strike(), Strike::Knife);
+    }
+
+    /// CRITIC-4: the knife is offered from behind and on sleepers only; never on a man who gave up.
+    #[test]
+    fn who_the_strike_key_may_hurt() {
+        use Hand::*;
+        assert_eq!([LetGo, Grab, KnifeOnly].map(Hand::strike), [Strike::Knife; 3]);
+        assert_eq!([LetGoAlive, GrabAlive].map(Hand::strike), [Strike::Nothing; 2]);
+        assert_eq!([GrabFront, Defuse, CutRope, Objective, Take, Open, Switch].map(Hand::strike), [Strike::Kick; 7]);
     }
 }
