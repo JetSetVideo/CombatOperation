@@ -442,7 +442,7 @@ fn join_post(
             }
         }
         let cmd = InputCmd { seq: 0, dt: q::dt(dt), move_x: q::axis(intent.move_axis.x), move_y: q::axis(intent.move_axis.y), yaw: q::yaw(yaw), pitch: q::pitch(pitch), buttons: b, slot: intent.weapon_slot.unwrap_or(0xff), view_ms: 0 };
-        if client.input(cmd, now, &net.solids).is_some() {
+        if client.input_frame(cmd, time.delta_secs(), now, &net.solids).is_some() {
             // server-authoritative prediction replaces MOTION's local integration
             tf.translation = client.render_pos(dt);
             k.velocity = client.pred.vel;

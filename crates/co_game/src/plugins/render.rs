@@ -155,6 +155,8 @@ mod gpu {
         /// RENDER3 (G4): rgb enemy rim colour of the level (display linear), a = enemy silhouette alpha marker (0.17;
         /// player/other silhouettes 0.2) — for INK3's night contour tint. Appended: old shaders ignore it.
         pub h: Vec4,
+        /// FX6 (E2/E3): x impact-frame ink inversion 0..1, y heat shimmer 0..1, zw impact point (uv). Writer FX6 via Telemetry.
+        pub i: Vec4,
     }
 }
 pub use gpu::{CelParams, GradeSettings, InkPostSettings};
@@ -803,7 +805,7 @@ fn update_post_settings(
     look: Res<RenderLook>,
     script: Res<NightScript>,
     palette: Res<Palette>,
-    _tel: Res<Telemetry>,
+    tel: Res<Telemetry>,
     ambient: Option<Res<AmbientLight>>,
     suns: Query<(&DirectionalLight, &GlobalTransform)>,
     mut cam: Query<(&GlobalTransform, &Projection, &Exposure, &mut InkPostSettings), With<MainCamera>>,
@@ -840,6 +842,10 @@ fn update_post_settings(
         // black up to ~sRGB 44 (the generic --night frames read p5 55 / 0 % below 16)
         g: Vec4::new(if look.night { script.spotted_black } else { 0.0 }, 1.0, 1.0, if look.night { 0.0 } else { 1.0 }),
         h: script.enemy_rim.extend(0.17),
+        i: {
+            let t = |k: &str, d: f64| tel.counters.get(k).copied().unwrap_or(d) as f32;
+            Vec4::new(t("fx_post_invert", 0.0), t("fx_post_shimmer", 0.0), t("fx_post_cx", 0.5), t("fx_post_cy", 0.5))
+        },
     };
 }
 

@@ -44,6 +44,8 @@ struct InkSettings {
     g: vec4<f32>,
     // RENDER3 (G4): rgb enemy rim colour of the level (display linear), a = enemy silhouette alpha marker (0.17)
     h: vec4<f32>,
+    // FX6 (E2/E3): x impact-frame ink inversion 0..1, y heat shimmer 0..1, zw impact point (uv)
+    i: vec4<f32>,
 }
 @group(0) @binding(4) var<uniform> s: InkSettings;
 @group(0) @binding(5) var<uniform> view: View;
@@ -232,7 +234,10 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let px = in.uv * fdims;
     let ip = vec2<i32>(px);
     let scale = fdims.y / 1800.0;
-    let src = textureSample(screen_texture, texture_sampler, in.uv);
+    // FX6 E3: heat shimmer on hot dry days — a 1-2 px horizontal wobble below the horizon band, colour only
+    let shim = clamp(s.i.y, 0.0, 1.0) * smoothstep(0.38, 0.62, in.uv.y) * (1.6 / fdims.x)
+        * sin(in.uv.y * fdims.y * 0.11 + s.a.x * 7.0) * sin(in.uv.x * 23.0 + s.a.x * 2.3);
+    let src = textureSample(screen_texture, texture_sampler, in.uv + vec2<f32>(shim, 0.0));
     var col = src.rgb;
     let shade = band(src.a);
     let foli = fol(src.a);
@@ -634,7 +639,8 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
 
     // ---------------- flash: negative afterimage, then white page + inverted ink ----------------
     let fl = s.b.x;
-    let neg = smoothstep(0.08, 0.30, fl) * (1.0 - smoothstep(0.40, 0.75, fl));
+    // FX6 E2: impact frames drive the same negative phase (inverted ink, paper lines) for their first frame(s)
+    let neg = max(smoothstep(0.08, 0.30, fl) * (1.0 - smoothstep(0.40, 0.75, fl)), clamp(s.i.x, 0.0, 1.0));
     col = mix(col, vec3<f32>(1.0) - col, neg * 0.85);
     // white page only at the very peak, so RENDER2's BD star burst reads during the recovery (RENDER2-7)
     let white = smoothstep(0.75, 0.95, fl);

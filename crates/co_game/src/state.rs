@@ -94,6 +94,7 @@ pub struct PlayerIntent {
     pub thermal_toggle: bool,
     pub night_vision_toggle: bool,
     pub shoulder_swap_pressed: bool,
+    pub kick_pressed: bool,
     pub pause_pressed: bool,
     /// Seconds since this frame's input was sampled (for latency telemetry).
     pub sampled_at: f64,

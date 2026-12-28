@@ -79,7 +79,6 @@ impl TestTimer {
 fn drive_actions(
     time: Res<Time>,
     intent: Res<PlayerIntent>,
-    keys: Option<Res<ButtonInput<KeyCode>>>,
     mut q: Query<(&Transform, &Kinematics, &AimState, &LoadoutView, &Health, &mut Controller), With<Player>>,
     items: Query<(&InteractiveC, &GlobalTransform)>,
     mut tele: ResMut<Telemetry>,
@@ -148,10 +147,9 @@ fn drive_actions(
         }
     }
     let d = &mut ctl.driver;
-    // ---- kick: [G] (interim) / QA hook -----------------------------------------------------------
-    let key_kick = keys.as_ref().is_some_and(|k| k.just_pressed(KeyCode::KeyG));
+    // ---- kick: PlayerIntent.kick_pressed / QA hook -----------------------------------------------------------
     let test_kick = timers.0.due("CO_MOTION6_TEST_KICK", *clock);
-    if (key_kick || test_kick) && k.grounded && k.stance != Stance::Prone && d.start_kick() {
+    if (intent.kick_pressed || test_kick) && k.grounded && k.stance != Stance::Prone && d.start_kick() {
         ctl.kick_yaw = aim.yaw;
         tele.add("motion6.kicks_started", 1.0);
     }

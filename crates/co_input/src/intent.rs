@@ -27,6 +27,7 @@ pub struct Intent {
     pub thermal_toggle: bool,
     pub night_vision_toggle: bool,
     pub shoulder_swap_pressed: bool,
+    pub kick_pressed: bool,
     pub pause_pressed: bool,
     pub help_pressed: bool,
 }
@@ -91,6 +92,7 @@ impl IntentBuilder {
         it.thermal_toggle = p(Action::Thermal);
         it.night_vision_toggle = p(Action::NightVision);
         it.shoulder_swap_pressed = p(Action::ShoulderSwap);
+        it.kick_pressed = p(Action::Kick);
         it.pause_pressed = p(Action::Pause);
         it.help_pressed = p(Action::Help);
         for (i, a) in [Action::Slot1, Action::Slot2, Action::Slot3, Action::Slot4, Action::Slot5].iter().enumerate() {

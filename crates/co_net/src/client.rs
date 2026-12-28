@@ -257,6 +257,27 @@ impl Client {
         Some(cmd)
     }
 
+    /// One rendered frame of input lasting `dt` seconds. The server rejects any single command longer than
+    /// `sim::MAX_DT` (anti speed-hack), so a slow frame is sent as several commands. Edges (toggles, jump, reload,
+    /// interact, weapon change) go in the first one only; held buttons go in all. Frames over `MAX_FRAME` are cut.
+    pub fn input_frame(&mut self, cmd: InputCmd, dt: f32, now: f64, solids: &[Aabb]) -> Option<InputCmd> {
+        const MAX_FRAME: f32 = 0.25;
+        const HELD: u16 = btn::FIRE | btn::AIM | btn::SPRINT | btn::SNEAK;
+        let dt = dt.clamp(1e-4, MAX_FRAME);
+        let n = (dt / sim::MAX_DT - 1e-3).ceil().max(1.0) as u32;
+        let mut last = None;
+        for k in 0..n {
+            let mut c = InputCmd { dt: q::dt(dt / n as f32), ..cmd };
+            if k > 0 {
+                c.buttons &= HELD;
+                c.slot = 0xff;
+            }
+            last = self.input(c, now, solids);
+            last?;
+        }
+        last
+    }
+
     /// Drawn local position: prediction + decaying correction offset.
     pub fn render_pos(&mut self, dt: f32) -> Vec3 {
         self.smooth *= (-dt * 12.0).exp();

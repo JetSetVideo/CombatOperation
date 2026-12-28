@@ -34,6 +34,7 @@ pub enum Action {
     Thermal,
     NightVision,
     ShoulderSwap,
+    Kick,
     Pause,
     Help,
 }
@@ -50,7 +51,7 @@ pub enum Category {
 }
 
 impl Action {
-    pub const ALL: [Action; 31] = [
+    pub const ALL: [Action; 32] = [
         Action::MoveForward,
         Action::MoveBack,
         Action::MoveLeft,
@@ -80,6 +81,7 @@ impl Action {
         Action::Thermal,
         Action::NightVision,
         Action::ShoulderSwap,
+        Action::Kick,
         Action::Pause,
         Action::Help,
     ];
@@ -120,6 +122,7 @@ impl Action {
             Action::Thermal => "THERMAL",
             Action::NightVision => "NIGHT VISION",
             Action::ShoulderSwap => "SWAP SHOULDER",
+            Action::Kick => "KICK",
             Action::Pause => "PAUSE / SETTINGS",
             Action::Help => "CONTROLS HELP",
         }
@@ -130,7 +133,7 @@ impl Action {
         match self {
             MoveForward | MoveBack | MoveLeft | MoveRight | Sprint | Sneak | Crouch | Prone | Jump => Category::Movement,
             LookUp | LookDown | LookLeft | LookRight | ShoulderSwap => Category::Look,
-            Fire | Aim | Reload | LeanLeft | LeanRight => Category::Combat,
+            Fire | Aim | Reload | Kick | LeanLeft | LeanRight => Category::Combat,
             Slot1 | Slot2 | Slot3 | Slot4 | Slot5 | WeaponNext | WeaponPrev => Category::Weapons,
             Interact | Thermal | NightVision => Category::Gear,
             Pause | Help => Category::System,
@@ -148,8 +151,9 @@ impl Action {
     /// Must have a gamepad binding in every preset (the game is fully playable on a pad).
     /// Direct slots / previous weapon / F1 help are keyboard conveniences: the pad cycles
     /// weapons with `WeaponNext` and reads controls from the settings screen.
+    /// `Kick` has NO pad button yet (all 17 are taken): wave 6's context-action scheme must give it one, then drop it here.
     pub fn pad_required(self) -> bool {
-        !matches!(self, Action::Slot1 | Action::Slot2 | Action::Slot3 | Action::Slot4 | Action::Slot5 | Action::WeaponPrev | Action::Help)
+        !matches!(self, Action::Slot1 | Action::Slot2 | Action::Slot3 | Action::Slot4 | Action::Slot5 | Action::WeaponPrev | Action::Help | Action::Kick)
     }
 }
 

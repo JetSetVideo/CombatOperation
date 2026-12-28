@@ -187,7 +187,7 @@ fn real_udp_loopback_session() {
         last = now;
         client.update(now);
         if client.connected() {
-            client.input(scripted(now, dt), now, &[]);
+            client.input_frame(scripted(now, dt), dt as f32, now, &[]);
         }
         for b in client.outbox.drain(..) {
             cli_link.send(None, &b);
@@ -209,6 +209,45 @@ fn real_udp_loopback_session() {
     assert!(client.stats.snapshots > 20);
     assert!(client.snaps.back().unwrap().0.actor(100).is_some());
     assert!(client.stats.pred_error_max < 0.05);
+}
+
+/// Frames longer than the server's per-command cap (< 20 fps) are split: nothing rejected, nothing mispredicted, and
+/// the player covers the same ground as at 60 fps.
+#[test]
+fn slow_frames_are_split_and_never_rejected() {
+    let run = |frame: f64| {
+        let mut server = Server::new(ServerCfg::default(), 1);
+        let mut client = Client::new(5);
+        let from: std::net::SocketAddr = "127.0.0.1:4000".parse().unwrap();
+        let (mut now, mut x0) = (0.0, None);
+        while now < 4.0 {
+            now += frame;
+            client.update(now);
+            if client.connected() {
+                let cmd = InputCmd { move_x: q::axis(0.0), move_y: q::axis(1.0), buttons: 0, ..scripted(0.5, frame) };
+                if client.input_frame(cmd, frame as f32, now, &[]).is_some() && x0.is_none() {
+                    x0 = Some((now, client.pred.pos));
+                }
+            }
+            for b in client.outbox.drain(..) {
+                server.handle(from, &b, now, &[]);
+            }
+            server.snapshot(now, &[], &[], &[]);
+            for (_, b) in server.outbox.drain(..) {
+                client.handle(&b, now, &[]);
+            }
+        }
+        let (t, p) = x0.unwrap();
+        (server.stats.rejected_inputs, client.stats.pred_error_max, client.pred.pos.distance(p) as f64 / (now - t))
+    };
+    let (_, _, v60) = run(1.0 / 60.0);
+    for frame in [0.064, 0.1, 0.2] {
+        let (rejected, err, v) = run(frame);
+        println!("[net] {:.0} ms frames: rejected {rejected}, pred err max {:.2} cm, speed {v:.2} vs {v60:.2} m/s", frame * 1e3, err * 100.0);
+        assert_eq!(rejected, 0);
+        assert!(err < 0.05, "{err}");
+        assert!((v / v60 - 1.0).abs() < 0.05, "{v} vs {v60}");
+    }
 }
 
 #[test]

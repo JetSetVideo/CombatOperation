@@ -562,7 +562,7 @@ pub fn setup_comic(mut commands: Commands, mut images: ResMut<Assets<Image>>, as
     cx.border_off = cx.off || env_on("CO_FX6_BORDER_OFF");
     cx.hold = std::env::var("CO_FX6_HOLD").ok().and_then(|v| v.parse().ok()).unwrap_or(1u8).max(1);
     cx.hitstop_restore = 1.0;
-    cx.true_invert = env_on("CO_FX6_TRUE_INVERT");
+    cx.true_invert = std::env::var("CO_FX6_TRUE_INVERT").map_or(true, |v| v != "0");
     cx.test_tone = std::env::var("CO_FX6_TEST_TONE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
     let wedge = images.add(image(128, 16, wedge_rgba(128, 16)));
     let tone = images.add(image(64, 64, tone_rgba(64, 8.0, 0.33)));
@@ -689,10 +689,8 @@ pub fn comic_overlay(
             let hold = cx.hold.max(1);
             let (mut col, paper_lines) = impact_look(k / hold, n, kind, palette.ink, palette.paper);
             // R1 live (ink pass inverts the page itself): no UI ink panel on the negative frame, paper lines only
-            let mut paper_lines = paper_lines;
             if cx.true_invert && k / hold == 0 {
                 col = Color::NONE;
-                paper_lines = false;
             }
             if let Ok((mut node, mut bg, mut v)) = fill.single_mut() {
                 set_box(&mut node, 0.0, 0.0, scr.x, scr.y);

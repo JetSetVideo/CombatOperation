@@ -98,6 +98,11 @@ pub struct Key {
     pub wait_max: Option<f32>,
     #[serde(default)]
     pub reload: bool,
+    /// Edges, like `jump`: shoulder swap / kick on the key's first frame.
+    #[serde(default)]
+    pub swap: bool,
+    #[serde(default)]
+    pub kick: bool,
     /// 0-BASED loadout index (`PlayerIntent.weapon_slot`): `"slot": 0` = first weapon = keyboard key 1.
     /// An index >= loadout size is ignored by combat. Prefer `weapon_key` (1-based, like the HUD) — QA BUG-002.
     #[serde(default)]
@@ -383,6 +388,8 @@ fn script_intent(
     it.prone_toggle = k.prone && !prev.prone;
     it.interact_pressed = k.interact && !prev.interact;
     it.reload_pressed = k.reload && !prev.reload;
+    it.shoulder_swap_pressed = k.swap && !prev.swap;
+    it.kick_pressed = k.kick && !prev.kick;
     it.thermal_toggle = k.thermal && !prev.thermal;
     it.lean = k.lean;
     let slot_of = |key: &Key| key.weapon_key.filter(|&w| w >= 1).map(|w| w - 1).or(key.slot);

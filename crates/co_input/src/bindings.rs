@@ -152,6 +152,8 @@ impl Bindings {
             mk(Thermal, k(KeyT), None, p(B::DPadUp)),
             mk(NightVision, k(KeyN), None, p(B::DPadLeft)),
             mk(ShoulderSwap, k(Tab), Some(Binding::mouse(MouseBtn::Middle)), p(B::RightThumb)),
+            // No free pad button: wave 6 puts the kick on the pad's context action.
+            mk(Kick, k(KeyG), None, None),
             mk(Pause, k(Escape), None, p(B::Start)),
             mk(Help, k(F1), None, None),
         ];
