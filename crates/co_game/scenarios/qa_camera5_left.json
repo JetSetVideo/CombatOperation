@@ -1,0 +1,80 @@
+{
+ "duration": 20,
+ "shot_every": 0.5,
+ "mission": 0,
+ "god": true,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "settle (CO_CAMERA5_TEST_SWAP=0.3 -> home LEFT)"
+  },
+  {
+   "t": 0.4,
+   "goto": [
+    -11.0,
+    0,
+    4.2
+   ],
+   "wait": true,
+   "wait_max": 40,
+   "label": "approach the west wall end",
+   "sprint": true
+  },
+  {
+   "t": 0.6,
+   "goto": [
+    -11.0,
+    0,
+    2.75
+   ],
+   "wait": true,
+   "wait_max": 40,
+   "label": "onto the wall line"
+  },
+  {
+   "t": 0.8,
+   "goto": [
+    -4.5,
+    0,
+    2.75
+   ],
+   "wait": true,
+   "wait_max": 40,
+   "label": "WALL-L walk east, wall on the LEFT shoulder -> swap right"
+  },
+  {
+   "t": 1.0,
+   "goto": [
+    -4.5,
+    0,
+    7.5
+   ],
+   "wait": true,
+   "wait_max": 40,
+   "label": "step off the wall (return home left)"
+  },
+  {
+   "t": 1.2,
+   "goto": [
+    -2.6,
+    0,
+    2.8
+   ],
+   "wait": true,
+   "wait_max": 40,
+   "label": "to the east wall end"
+  },
+  {
+   "t": 1.4,
+   "aim_at": "point:-2.6,1.5,-12",
+   "crouch": true,
+   "label": "EDGE-R crouch behind the wall, edge on the RIGHT"
+  },
+  {
+   "t": 3.4,
+   "aim_at": "point:-2.6,1.5,-12",
+   "crouch": true,
+   "label": "EDGE-R hold"
+  }
+ ]
+}

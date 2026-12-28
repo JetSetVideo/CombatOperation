@@ -130,6 +130,7 @@ pub fn build() -> Kit {
         k.post_cover(q, [0.50, 0.36, 0.22], Wood);
     }
     dress(&mut k, p, &[&keep_h, &tower_h, &station_h], &[&inn_h, &chalet_h, &lower_h]);
+    wave5(&mut k);
     k
 }
 
@@ -438,4 +439,23 @@ fn dress(k: &mut Kit, p: f32, castle: &[&House], village: &[&House]) {
     {
         k.massif(x, z, r, h, i as u32 + 1, [0.14, 0.20, 0.22], [0.78, 0.82, 0.92]);
     }
+}
+
+/// Wave 5 (SETS5): D1 altitude piece, D2 biome layers (sky / mid / near, weather tie-in), PhysPropDef placements.
+fn wave5(k: &mut Kit) {
+    use super::kit_d as kd;
+    // D1 target relief = the highest walkable surface built (test sets5_d1_altitude)
+    k.l.altitude_hint = 18.0;
+    kd::belvedere(k, v(17.2, 15.6, -61.8), Dir::W, 2.4, co_core::MaterialId::Concrete, [0.62, 0.60, 0.58], [0.85, 0.15, 0.10], "castle flag tower");
+    use crate::def::PropKind;
+    kd::stepped_hill(k, -69.0, 71.0, 16.0, 3, 2.4, Dir::E, co_core::MaterialId::Concrete, [0.52, 0.52, 0.56], [0.92, 0.94, 0.98], Some([0.94, 0.96, 1.0]), "rock outcrop");
+    kd::biome_layers(k, kd::Biome::Alpine, 223, 6, 3);
+    kd::phys(k, PropKind::ExplosiveBarrel, v(-10.0, 0.0, 50.0), 1.80, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(26.0, 0.0, -8.0), 0.30, "w5 ammocrate");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(48.0, 0.0, 54.0), 0.20, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(60.0, 0.0, 10.0), 1.60, "w5 ammocrate");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(-8.0, 0.0, 2.0), 1.20, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(48.0, 0.0, -8.0), 0.20, "w5 ammocrate");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(-70.0, 0.0, 44.0), 1.40, "w5 explosivebarrel");
+    kd::phys(k, PropKind::FuelTank, v(14.0, 0.0, 38.0), 0.0, "w5 fueltank");
 }

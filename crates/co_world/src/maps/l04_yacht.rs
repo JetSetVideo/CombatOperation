@@ -141,6 +141,7 @@ pub fn build() -> Kit {
         k.post_cover(p, [0.55, 0.40, 0.24], Wood);
     }
     dress(&mut k, q, d, sun, &[&casino_h, &cafe_h, &office_h, &cabin_h]);
+    wave5(&mut k);
     k
 }
 
@@ -423,4 +424,13 @@ fn dress(k: &mut Kit, q: f32, d: f32, sun: f32, houses: &[&House]) {
         k.letters("HOTEL DE PARIS", v(hx, gy, hz), yaw, 1.8, [1.0, 0.86, 0.55], 2.6, "sign hotel");
     }
     let _ = SODIUM;
+}
+
+/// Wave 5 (SETS5): D1 altitude piece, D2 biome layers (sky / mid / near, weather tie-in), PhysPropDef placements.
+fn wave5(k: &mut Kit) {
+    use super::kit_d as kd;
+    // D1 target relief = the highest walkable surface built (test sets5_d1_altitude)
+    k.l.altitude_hint = 8.0;
+    kd::belvedere(k, v(-24.8, 8.7, 71.2), Dir::S, 2.4, co_core::MaterialId::Plaster, [0.95, 0.92, 0.84], [0.85, 0.20, 0.15], "harbour roof terrace");
+    kd::biome_layers(k, kd::Biome::Riviera, 996, 8, 12);
 }

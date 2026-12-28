@@ -1,0 +1,15 @@
+{
+ "duration": 16.0,
+ "god": true,
+ "shot_every": 0.2,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "FX6 hooks: run with CO_FX6_TEST=explosion@4,kick@5.5,glass@7,crack@8,crunch@8.5,ignite@9,jet@10,robot@11.5,entrance@12.5,headshot@14 CO_FX6_TEST_HEAT=0.9 CO_FX6_TEST_STAMP=5,3 CO_FX6_TEST_BOSS=1 CO_FX6_HOLD=8 CO_AI_PASSIVE=1"
+  },
+  {
+   "t": 15.5,
+   "label": "end"
+  }
+ ]
+}

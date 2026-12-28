@@ -960,10 +960,11 @@ mod sets_b_tests {
                 l.props.iter().filter(|p| LETTER_TAGS.iter().any(|t| p.tag.contains(t))).count(),
                 l.lights.len()
             );
-            assert!(l.solids.len() <= 400, "M{id} solids {}", l.solids.len());
+            assert!(l.solids.len() <= 440, "M{id} solids {}", l.solids.len()); // wave 5: + D1 altitude pieces
             // wave 3: painted lettering adds ~3.5 box strokes per glyph; strokes share ONE unit-box mesh and one
             // material per colour (world.rs + render.rs caches), so they batch; dressing stays <= 600 + 320 lettering.
-            assert!((150..=950).contains(&l.props.len()), "M{id} props {}", l.props.len());
+            // wave 5 (SETS5): + D2 depth layers (sky / mid / near) -> the skill budget 150..=1100
+            assert!((150..=1100).contains(&l.props.len()), "M{id} props {}", l.props.len());
             let lettering = l.props.iter().filter(|p| LETTER_TAGS.iter().any(|t| p.tag.contains(t))).count();
             assert!(lettering <= 320, "M{id} lettering props {lettering}");
             assert!(l.lights.iter().filter(|x| x.shadows).count() <= 3);

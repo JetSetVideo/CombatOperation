@@ -140,6 +140,7 @@ pub fn build() -> Kit {
         k.post_cover(q, [0.86, 0.80, 0.68], Concrete);
     }
     dress(&mut k, a, b, &villa_h, &pool_h);
+    wave5(&mut k);
     k
 }
 
@@ -381,4 +382,23 @@ fn dress(k: &mut Kit, a: f32, b: f32, villa: &House, pool: &House) {
         k.pbx(v(x - 4.0, 0.0, z - 3.5), v(x + 4.0, 8.0 + jitter(i + 7) * 6.0, z + 3.5), [0.95, 0.86, 0.70], Plaster, "hill villa");
         k.gable_roof(x - 4.0, z - 3.5, x + 4.0, z + 3.5, 8.0 + jitter(i + 7) * 6.0, 1.6, 0.4, true, TERRACOTTA, "terracotta roof");
     }
+}
+
+/// Wave 5 (SETS5): D1 altitude piece, D2 biome layers (sky / mid / near, weather tie-in), PhysPropDef placements.
+fn wave5(k: &mut Kit) {
+    use super::kit_d as kd;
+    // D1 target relief = the highest walkable surface built (test sets5_d1_altitude)
+    k.l.altitude_hint = 12.0;
+    kd::belvedere(k, v(-17.2, 9.8, -48.8), Dir::S, 2.4, co_core::MaterialId::Plaster, [0.95, 0.90, 0.80], [0.20, 0.42, 0.70], "villa roof belvedere");
+    use crate::def::PropKind;
+    kd::stepped_hill(k, 35.0, 66.0, 12.0, 2, 2.4, Dir::S, co_core::MaterialId::Concrete, [0.86, 0.80, 0.66], [0.70, 0.40, 0.28], Some([0.36, 0.50, 0.26]), "garden belvedere");
+    kd::biome_layers(k, kd::Biome::Riviera, 947, 14, 30);
+    // near layer on the reel line: right of the spawn's first 20 m
+    let (s, yaw) = (k.l.player_spawn, k.l.player_yaw);
+    let fwd = v(-yaw.sin(), 0.0, -yaw.cos());
+    kd::near_strip(k, s + fwd * 4.0, s + fwd * 22.0, 3.0, 8, kd::Biome::Riviera, crate::def::Weather::Clear, 247);
+    kd::phys(k, PropKind::ExplosiveBarrel, v(-60.0, 0.0, 68.0), 0.10, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(-32.0, 0.0, 64.0), 3.00, "w5 ammocrate");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(-16.0, 0.0, 68.0), 3.00, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(60.0, 0.0, 66.0), 2.90, "w5 ammocrate");
 }

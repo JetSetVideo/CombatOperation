@@ -1,0 +1,244 @@
+{
+ "duration": 20.0,
+ "shot_every": 1.0,
+ "god": true,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "props: aim at the test-bed glass pane",
+   "weapon_key": 1,
+   "aim_at": "point:-2.0,0.95,19.0",
+   "aim": true
+  },
+  {
+   "t": 0.9,
+   "label": "props: shot 1 cracks the pane",
+   "weapon_key": 1,
+   "fire": true,
+   "aim_at": "point:-2.0,0.95,19.0",
+   "aim": true
+  },
+  {
+   "t": 1.05,
+   "label": "props: hold (crack)",
+   "weapon_key": 1,
+   "aim_at": "point:-2.4,0.6,19.0",
+   "aim": true
+  },
+  {
+   "t": 1.8,
+   "label": "props: shot 2 shatters the pane",
+   "weapon_key": 1,
+   "fire": true,
+   "aim_at": "point:-2.4,0.6,19.0",
+   "aim": true
+  },
+  {
+   "t": 1.95,
+   "label": "props: hold after shatter",
+   "weapon_key": 1,
+   "aim_at": "point:-2.2,0.0,18.0",
+   "aim": false
+  },
+  {
+   "t": 2.8,
+   "label": "props: walk over the shards",
+   "goto": [
+    -2.2,
+    0.0,
+    17.0
+   ],
+   "wait": true,
+   "wait_max": 10.0
+  },
+  {
+   "t": 2.95,
+   "label": "props: walk back over the shards",
+   "goto": [
+    -2.3,
+    0.0,
+    20.2
+   ],
+   "wait": true,
+   "wait_max": 10.0
+  },
+  {
+   "t": 3.1,
+   "label": "props: back to the spawn",
+   "goto": [
+    0.0,
+    0.0,
+    21.6
+   ],
+   "wait": true,
+   "wait_max": 10.0
+  },
+  {
+   "t": 3.25,
+   "label": "props: aim at crate 2",
+   "weapon_key": 1,
+   "aim_at": "point:4.5,0.25,19.5",
+   "aim": true
+  },
+  {
+   "t": 3.9,
+   "label": "props: shoot crate 2 (1)",
+   "weapon_key": 1,
+   "fire": true,
+   "aim_at": "point:4.5,0.25,19.5",
+   "aim": true
+  },
+  {
+   "t": 4.1,
+   "label": "props: crate 2 hold",
+   "weapon_key": 1,
+   "aim_at": "point:4.5,0.25,19.5",
+   "aim": true
+  },
+  {
+   "t": 4.4,
+   "label": "props: shoot crate 2 (2)",
+   "weapon_key": 1,
+   "fire": true,
+   "aim_at": "point:4.5,0.25,19.5",
+   "aim": true
+  },
+  {
+   "t": 4.6000000000000005,
+   "label": "props: crate 2 hold",
+   "weapon_key": 1,
+   "aim_at": "point:4.5,0.25,19.5",
+   "aim": true
+  },
+  {
+   "t": 4.9,
+   "label": "props: shoot crate 2 (3)",
+   "weapon_key": 1,
+   "fire": true,
+   "aim_at": "point:4.5,0.25,19.5",
+   "aim": true
+  },
+  {
+   "t": 5.1000000000000005,
+   "label": "props: crate 2 hold",
+   "weapon_key": 1,
+   "aim_at": "point:4.5,0.25,19.5",
+   "aim": true
+  },
+  {
+   "t": 5.4,
+   "label": "props: shoot crate 2 (4)",
+   "weapon_key": 1,
+   "fire": true,
+   "aim_at": "point:4.5,0.25,19.5",
+   "aim": true
+  },
+  {
+   "t": 5.6000000000000005,
+   "label": "props: crate 2 hold",
+   "weapon_key": 1,
+   "aim_at": "point:4.5,0.25,19.5",
+   "aim": true
+  },
+  {
+   "t": 6.0,
+   "label": "props: walk to the crate 2 spill (ammo pick-up)",
+   "goto": [
+    4.4,
+    0.0,
+    19.9
+   ],
+   "wait": true,
+   "wait_max": 8.0
+  },
+  {
+   "t": 6.15,
+   "label": "props: sweep the spill",
+   "goto": [
+    4.0,
+    0.0,
+    19.0
+   ],
+   "wait": true,
+   "wait_max": 4.0
+  },
+  {
+   "t": 6.3,
+   "label": "props: sweep the spill 2",
+   "goto": [
+    5.0,
+    0.0,
+    19.2
+   ],
+   "wait": true,
+   "wait_max": 4.0
+  },
+  {
+   "t": 6.45,
+   "label": "props: back to the spawn 2",
+   "goto": [
+    0.0,
+    0.0,
+    21.6
+   ],
+   "wait": true,
+   "wait_max": 8.0
+  },
+  {
+   "t": 6.6,
+   "label": "props: aim at barrel A",
+   "weapon_key": 1,
+   "aim_at": "point:0.0,0.5,14.0",
+   "aim": true
+  },
+  {
+   "t": 7.4,
+   "label": "props: shoot barrel A (chain: crate, tank, barrel B)",
+   "weapon_key": 1,
+   "fire": true,
+   "aim_at": "point:0.0,0.5,14.0",
+   "aim": true
+  },
+  {
+   "t": 7.55,
+   "label": "props: watch the chain",
+   "weapon_key": 1,
+   "aim_at": "point:0.0,0.5,14.0",
+   "aim": false
+  },
+  {
+   "t": 8.4,
+   "label": "props: watch the chain (wide cam)",
+   "cam": {
+    "pos": [
+     5.5,
+     3.6,
+     22.0
+    ],
+    "look_at": [
+     -0.5,
+     0.4,
+     14.5
+    ],
+    "fov": 58
+   }
+  },
+  {
+   "t": 19.0,
+   "label": "props: end",
+   "cam": {
+    "pos": [
+     5.5,
+     3.6,
+     22.0
+    ],
+    "look_at": [
+     -0.5,
+     0.4,
+     14.5
+    ],
+    "fov": 58
+   }
+  }
+ ]
+}

@@ -1,0 +1,18 @@
+{
+  "duration": 20,
+  "shot_every": 1,
+  "god": true,
+  "keys": [
+    {"t": 0.0, "label": "idle"},
+    {"t": 0.5, "slot": 2, "label": "rifle"},
+    {"t": 2.0, "aim": true, "look": [0.0, -0.25], "label": "aim at the ground"},
+    {"t": 2.5, "aim": true, "fire": true, "label": "burst 1"},
+    {"t": 5.0, "aim": true, "fire": false, "reload": true, "label": "reload 1"},
+    {"t": 7.5, "aim": true, "fire": true, "label": "burst 2"},
+    {"t": 10.0, "aim": false, "fire": false, "label": "cool 0"},
+    {"t": 12.0, "label": "cool 2"},
+    {"t": 14.0, "label": "cool 4"},
+    {"t": 16.0, "label": "cool 6"},
+    {"t": 18.0, "label": "cool 8"}
+  ]
+}

@@ -1,0 +1,99 @@
+{
+ "duration": 17,
+ "shot_every": 0.5,
+ "mission": 0,
+ "god": true,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "start"
+  },
+  {
+   "t": 0.5,
+   "slot": 3,
+   "aim_at": "nearest_bot_leg",
+   "aim": true,
+   "label": "draw the 40mm launcher (slot 4)"
+  },
+  {
+   "t": 3.0,
+   "slot": 3,
+   "aim_at": "nearest_bot_leg",
+   "aim": true,
+   "fire": true,
+   "label": "fire/reload press 1"
+  },
+  {
+   "t": 3.4,
+   "slot": 3,
+   "aim_at": "nearest_bot_leg",
+   "aim": true,
+   "fire": false,
+   "label": "release"
+  },
+  {
+   "t": 5.6,
+   "slot": 3,
+   "aim_at": "nearest_bot_leg",
+   "aim": true,
+   "fire": true,
+   "label": "fire/reload press 2"
+  },
+  {
+   "t": 6.0,
+   "slot": 3,
+   "aim_at": "nearest_bot_leg",
+   "aim": true,
+   "fire": false,
+   "label": "release"
+  },
+  {
+   "t": 8.2,
+   "slot": 3,
+   "aim_at": "nearest_bot_leg",
+   "aim": true,
+   "fire": true,
+   "label": "fire/reload press 3"
+  },
+  {
+   "t": 8.6,
+   "slot": 3,
+   "aim_at": "nearest_bot_leg",
+   "aim": true,
+   "fire": false,
+   "label": "release"
+  },
+  {
+   "t": 10.799999999999999,
+   "slot": 3,
+   "aim_at": "nearest_bot_leg",
+   "aim": true,
+   "fire": true,
+   "label": "fire/reload press 4"
+  },
+  {
+   "t": 11.2,
+   "slot": 3,
+   "aim_at": "nearest_bot_leg",
+   "aim": true,
+   "fire": false,
+   "label": "release"
+  },
+  {
+   "t": 13.399999999999999,
+   "slot": 3,
+   "aim_at": "nearest_bot_leg",
+   "aim": true,
+   "fire": true,
+   "label": "fire/reload press 5"
+  },
+  {
+   "t": 13.799999999999999,
+   "slot": 3,
+   "aim_at": "nearest_bot_leg",
+   "aim": true,
+   "fire": false,
+   "label": "release"
+  }
+ ]
+}

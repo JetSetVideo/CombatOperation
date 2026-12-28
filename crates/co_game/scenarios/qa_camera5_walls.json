@@ -1,0 +1,80 @@
+{
+ "duration": 18,
+ "shot_every": 0.5,
+ "mission": 0,
+ "god": true,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "settle"
+  },
+  {
+   "t": 0.4,
+   "goto": [
+    -2.6,
+    0,
+    4.2
+   ],
+   "wait": true,
+   "wait_max": 40,
+   "label": "approach the wall gap west side",
+   "sprint": true
+  },
+  {
+   "t": 0.6,
+   "goto": [
+    -2.6,
+    0,
+    2.75
+   ],
+   "wait": true,
+   "wait_max": 40,
+   "label": "onto the wall line"
+  },
+  {
+   "t": 0.8,
+   "goto": [
+    -11.0,
+    0,
+    2.75
+   ],
+   "wait": true,
+   "wait_max": 40,
+   "label": "WALL-R walk west, wall on the RIGHT shoulder"
+  },
+  {
+   "t": 1.0,
+   "goto": [
+    -11.0,
+    0,
+    7.5
+   ],
+   "wait": true,
+   "wait_max": 40,
+   "label": "step off the wall (return home)"
+  },
+  {
+   "t": 1.2,
+   "goto": [
+    -11.4,
+    0,
+    2.8
+   ],
+   "wait": true,
+   "wait_max": 40,
+   "label": "to the west wall end"
+  },
+  {
+   "t": 1.4,
+   "aim_at": "point:-11.4,1.5,-12",
+   "crouch": true,
+   "label": "EDGE-L crouch behind the wall, edge on the LEFT"
+  },
+  {
+   "t": 3.4,
+   "aim_at": "point:-11.4,1.5,-12",
+   "crouch": true,
+   "label": "EDGE-L hold"
+  }
+ ]
+}

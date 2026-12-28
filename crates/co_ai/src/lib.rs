@@ -14,6 +14,9 @@
 use co_core::{Aabb, MaterialId, Ray, RayHit, Vec3};
 
 pub mod behaviour;
+pub mod boss;
+pub mod entrance;
+pub mod kick;
 pub mod light;
 pub mod mind;
 pub mod nav;

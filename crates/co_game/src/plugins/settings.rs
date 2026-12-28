@@ -393,6 +393,38 @@ impl Plugin for SettingsPlugin {
     }
 }
 
+/// FRONT (wave 5b, ruling R3): the same settings screen in MENU mode. `InputPlugin` stays out of `MenuPlugins`
+/// (its `cursor_grab` locks the cursor on any left click, which would break the mouse-driven menu), so this plugin
+/// inserts the resources `SettingsPlugin` reads (`InputConfig` loaded from the player's settings.json, an idle
+/// `InputRuntime`, `InputTest`) and adds `SettingsPlugin`. The menu opens the screen by setting
+/// `InputRuntime.open_settings_request`; Close / Esc / pad B return to the menu, and edits are saved to the same
+/// file the game reads. Kill switch: `CO_FRONT_OFF=1` (the plugin adds nothing; the menu hides SETTINGS).
+pub struct MenuSettingsPlugin;
+
+/// The player's settings for menu mode (same path rules as a normal game launch: `CO_INPUT_SETTINGS` or the
+/// default settings.json).
+pub fn menu_input_config() -> InputConfig {
+    let path = std::env::var("CO_INPUT_SETTINGS").ok().filter(|p| !p.is_empty()).map(std::path::PathBuf::from).or_else(co_input::pick_settings_path);
+    let (settings, load_note) = match &path {
+        Some(p) => match Settings::load(p) {
+            Ok(s) => (s, format!("loaded {}", p.display())),
+            Err(co_input::LoadError::Missing) => (Settings::default(), "defaults (no file yet)".to_string()),
+            Err(e) => (Settings::default(), format!("defaults ({e:?})")),
+        },
+        None => (Settings::default(), "defaults".to_string()),
+    };
+    InputConfig { settings, path, load_note, detected: None, pad_style: co_input::PadStyle::Xbox }
+}
+
+impl Plugin for MenuSettingsPlugin {
+    fn build(&self, app: &mut App) {
+        if std::env::var("CO_FRONT_OFF").is_ok_and(|v| v == "1") {
+            return;
+        }
+        app.insert_resource(menu_input_config()).init_resource::<InputRuntime>().init_resource::<InputTest>().add_plugins(SettingsPlugin);
+    }
+}
+
 fn load_fonts(mut commands: Commands, assets: Res<AssetServer>, test: Res<InputTest>, mut ui: ResMut<SettingsUi>) {
     commands.insert_resource(UiFonts {
         title: assets.load(FONT_HEAD),

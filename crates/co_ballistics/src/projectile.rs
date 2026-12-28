@@ -37,6 +37,42 @@ impl Construction {
     }
 }
 
+/// B5 (ARMS, wave 5b) drag pass: per-calibre quadratic drag factor k (1/m), fitted so the retained speed at 100 m,
+/// `v100 = v0 * exp(-k * 100)`, lands near published figures for each round (`co_core`'s seed k made pistol rounds
+/// lose 20-25 % by 100 m and rifles slightly too much):
+///
+/// | calibre | v0 | target v100 | k |
+/// |---|---|---|---|
+/// | .22 LR | 330 | ~290 | 0.0013 |
+/// | .32 ACP | 300 | ~265 | 0.0012 |
+/// | 9 mm | 370 | ~330 | 0.00115 |
+/// | .45 ACP | 260 | ~240 | 0.0008 |
+/// | .357 | 440 | ~380 | 0.00145 |
+/// | 5.56 | 940 | ~870 | 0.00078 |
+/// | 7.62x39 | 715 | ~640 | 0.0011 |
+/// | 7.62 NATO | 840 | ~780 | 0.00074 |
+/// | .338 | 900 | ~860 | 0.00046 |
+/// | .50 BMG | 890 | ~855 | 0.0004 |
+/// | 12 ga pellet | 400 | ~300 @ 50 m | 0.0058 |
+/// | bolt | 110 | ~100 | 0.0010 |
+pub fn drag_k(c: Caliber) -> f32 {
+    use Caliber::*;
+    match c {
+        Lr22 => 0.0013,
+        Acp32 => 0.0012,
+        Para9 => 0.00115,
+        Acp45 => 0.0008,
+        Magnum357 => 0.00145,
+        Nato556 => 0.00078,
+        Soviet762x39 => 0.0011,
+        Nato762 => 0.00074,
+        Lapua338 => 0.00046,
+        Bmg50 => 0.0004,
+        Gauge12 => 0.0058,
+        Bolt => 0.0010,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ProjectileKind {
     Bullet,
@@ -125,7 +161,7 @@ impl Projectile {
             vel: dir.normalize_or_zero() * p.muzzle_velocity,
             mass: p.mass,
             diameter_mm: p.diameter_mm,
-            drag_k: p.drag_k,
+            drag_k: drag_k(caliber),
             construction: Construction::of(caliber),
             deform: 0.0,
             age: 0.0,

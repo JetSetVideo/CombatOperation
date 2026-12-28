@@ -192,6 +192,7 @@ pub fn build() -> Kit {
     atrium(&mut k, l1, l2, roof, [vx0, vz0, vx1, vz1]);
     teahouse(&mut k, l1);
     backdrop(&mut k);
+    wave5(&mut k);
     k
 }
 
@@ -442,4 +443,28 @@ fn backdrop(k: &mut Kit) {
     for (x, s) in [(-60.0f32, 120.0f32), (40.0, 150.0)] {
         k.prop(Sphere, v(x, 0.0, -170.0), v(s, 110.0, 60.0), Vec3::ZERO, [0.16, 0.20, 0.20], Dirt, "peak");
     }
+}
+
+/// Wave 5 (SETS5): D1 altitude piece, D2 biome layers (sky / mid / near, weather tie-in), PhysPropDef placements.
+fn wave5(k: &mut Kit) {
+    use super::kit_d as kd;
+    // D1 target relief = the highest walkable surface built (test sets5_d1_altitude)
+    // CORE seed was 18: the plaza has no free 12 m strip on any floor off the routes; 14.4 is the built relief
+    k.l.altitude_hint = 14.4;
+    kd::stepped_hill(k, -46.0, 50.0, 22.0, 3, 2.4, Dir::N, co_core::MaterialId::Concrete, [0.72, 0.68, 0.62], [0.85, 0.20, 0.15], Some([0.20, 0.40, 0.22]), "pier terraces");
+    kd::belvedere(k, v(-46.0, 7.2, 44.9), Dir::S, 7.2, co_core::MaterialId::Steel, [0.40, 0.42, 0.46], [0.85, 0.20, 0.15], "pier signal mast");
+    use crate::def::PropKind;
+    kd::stepped_hill(k, -49.0, -59.0, 16.0, 3, 2.4, Dir::S, co_core::MaterialId::Concrete, [0.70, 0.66, 0.60], [0.85, 0.20, 0.15], Some([0.20, 0.40, 0.22]), "harbour steps");
+    kd::biome_layers(k, kd::Biome::Metro, 902, 12, 12);
+    // near layer on the reel line: right of the spawn's first 20 m
+    let (s, yaw) = (k.l.player_spawn, k.l.player_yaw);
+    let fwd = v(-yaw.sin(), 0.0, -yaw.cos());
+    kd::near_strip(k, s + fwd * 4.0, s + fwd * 22.0, 3.0, 8, kd::Biome::Metro, crate::def::Weather::Rain, 992);
+    kd::phys(k, PropKind::ExplosiveBarrel, v(42.0, 0.0, -10.0), 1.60, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(38.0, 0.0, 40.0), 1.40, "w5 ammocrate");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(-6.0, 0.0, 32.0), 2.30, "w5 explosivebarrel");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(42.0, 0.0, -42.0), 1.30, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(-16.0, 0.0, 44.0), 2.00, "w5 ammocrate");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(10.0, 0.0, -54.0), 0.10, "w5 explosivebarrel");
+    kd::phys(k, PropKind::FuelTank, v(-46.0, 0.0, -48.0), 0.0, "w5 fueltank");
 }

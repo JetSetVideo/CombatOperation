@@ -8,7 +8,7 @@
 //! * Objective TEXT/KIND/SCORE live here (`objective_specs`), positions live in
 //!   MAPS' `LevelDef::objectives` (matched by id). `apply_specs` merges them.
 //! * Loadout names must match the COMBAT catalogue (`plugins/combat.rs`).
-use crate::def::{LevelDef, MissionDef, ObjectiveDef, ObjectiveKind, CANON};
+use crate::def::{EntranceDef, LevelDef, MissionDef, ObjectiveDef, ObjectiveKind, CANON};
 use glam::Vec3;
 
 /// COMBAT catalogue ids (`co_combat::weapons::catalogue()`, COMBAT-2 on the board),
@@ -43,9 +43,9 @@ const fn spec(id: u32, kind: ObjectiveKind, label: &'static str, optional: bool,
 
 /// Mission 0 (Proving Ground training range, not in CANON): ids 1..=3 as MAPS placed them.
 pub const PROVING_GROUND: [ObjectiveSpec; 3] = [
-    spec(1, ObjectiveKind::Reach, "Take the firing platform", false, 400),
-    spec(2, ObjectiveKind::Retrieve, "Recover the range log from the brick house", false, 800),
-    spec(3, ObjectiveKind::Eliminate, "Neutralise the tower sniper (dummy rounds)", true, 400),
+    spec(1, ObjectiveKind::Reach, "Reach the firing platform", false, 400),
+    spec(2, ObjectiveKind::Retrieve, "Get the range log (brick house)", false, 800),
+    spec(3, ObjectiveKind::Eliminate, "Tag the tower sniper (dummy rounds)", true, 400),
 ];
 
 /// Narrative data that is not in CANON.
@@ -85,10 +85,10 @@ const STORIES_A: [Story; 5] = [
              The Directorate does not know you, never met you, and will be very glad to see you on Monday. -- Desk K, C.O.D.",
         ],
         objectives: &[
-            spec(1, Reach, "Ride the cable car up to the upper station", false, 500),
-            spec(2, Retrieve, "Recover the SNOWDROP microfilm from the archive tower", false, 1000),
-            spec(3, Eliminate, "Neutralise Oberst Kraehe, the Grey Hand's quartermaster", true, 600),
-            spec(4, StayUndetected, "Keep the castle bells silent (no alarm)", true, 500),
+            spec(1, Reach, "Ride the cable car up", false, 500),
+            spec(2, Retrieve, "Grab the microfilm (archive tower)", false, 1000),
+            spec(3, Eliminate, "Take out Oberst Kraehe", true, 600),
+            spec(4, StayUndetected, "Keep the bells silent: no alarm", true, 500),
         ],
     },
     // ---------------------------------------------------------------- 2 · 1959
@@ -113,9 +113,9 @@ const STORIES_A: [Story; 5] = [
              coast a man in the wrong place is a suspect, a woman in the right dress is a guest. -- Desk C, C.O.D.",
         ],
         objectives: &[
-            spec(1, Reach, "Climb to the bougainvillea terrace", false, 400),
-            spec(2, Retrieve, "Lift the Opal necklace (microdot in the clasp)", false, 1000),
-            spec(3, Retrieve, "Photograph the guest ledger in the study", true, 400),
+            spec(1, Reach, "Climb to the flower terrace", false, 400),
+            spec(2, Retrieve, "Steal the Opal necklace", false, 1000),
+            spec(3, Retrieve, "Snap the guest ledger (study)", true, 400),
             spec(4, StayUndetected, "Leave no trace: no alarm", true, 600),
         ],
     },
@@ -141,10 +141,10 @@ const STORIES_A: [Story; 5] = [
              carry real rifles; the dragon, we are told, is a painted swamp buggy. Do not test that theory. -- Desk J, C.O.D.",
         ],
         objectives: &[
-            spec(1, Reach, "Land on the north beach and reach the mangrove path", false, 400),
-            spec(2, Sabotage, "Plant charges on the beam transmitter", false, 1000),
-            spec(3, Retrieve, "Steal the telemetry reels from the control room", true, 500),
-            spec(4, Rescue, "Free the marine surveyor from the decontamination block", true, 600),
+            spec(1, Reach, "Reach the mangrove path", false, 400),
+            spec(2, Sabotage, "Plant charges on the transmitter", false, 1000),
+            spec(3, Retrieve, "Take the reels (control room)", true, 500),
+            spec(4, Rescue, "Free the surveyor (decon block)", true, 600),
         ],
     },
     // ---------------------------------------------------------------- 4 · 1968
@@ -169,10 +169,10 @@ const STORIES_A: [Story; 5] = [
              whole harbour will know. Checkmate is a quiet word. -- Desk V, C.O.D.",
         ],
         objectives: &[
-            spec(1, Reach, "Board the Calypso Nera from the pontoon", false, 400),
-            spec(2, Retrieve, "Crack the stateroom safe: take the arming-unit ledger", false, 1000),
-            spec(3, Eliminate, "Neutralise Le Requin, Varga's bodyguard chief", true, 500),
-            spec(4, StayUndetected, "The party must go on: no alarm", true, 600),
+            spec(1, Reach, "Board the yacht from the pontoon", false, 400),
+            spec(2, Retrieve, "Crack the stateroom safe", false, 1000),
+            spec(3, Eliminate, "Take out Le Requin", true, 500),
+            spec(4, StayUndetected, "Keep the party going: no alarm", true, 600),
         ],
     },
     // ---------------------------------------------------------------- 5 · 1972
@@ -197,10 +197,10 @@ const STORIES_A: [Story; 5] = [
              dead professor is a funeral we cannot afford. Come in from the cold, Konrad. -- Desk B, C.O.D.",
         ],
         objectives: &[
-            spec(1, Reach, "Reach the signal box above the yard", false, 500),
-            spec(2, Retrieve, "Recover KESTREL's papers from wagon seven", false, 800),
-            spec(3, Rescue, "Get KESTREL out of the machine-parts crate", false, 1000),
-            spec(4, StayUndetected, "Stay a shadow in the fog (no alarm)", true, 600),
+            spec(1, Reach, "Reach the signal box", false, 500),
+            spec(2, Retrieve, "Take the papers from wagon 7", false, 800),
+            spec(3, Rescue, "Free KESTREL from his crate", false, 1000),
+            spec(4, StayUndetected, "Stay unseen in the fog: no alarm", true, 600),
         ],
     },
 ];
@@ -228,9 +228,9 @@ const STORIES_B: [Story; 5] = [
              now a chalk outline in a report we wrote. -- Desk M, C.O.D.",
         ],
         objectives: &[
-            spec(1, Reach, "Get inside warehouse 14 on the quay", false, 400),
-            spec(2, Retrieve, "Seize the aluminium case before the buyers do", false, 1000),
-            spec(3, Eliminate, "Stop Le Chimiste before he boards the freighter", true, 600),
+            spec(1, Reach, "Get into warehouse 14", false, 400),
+            spec(2, Retrieve, "Seize the aluminium case", false, 1000),
+            spec(3, Eliminate, "Stop Le Chimiste", true, 600),
             spec(4, Sabotage, "Jam the gantry crane", true, 400),
         ],
     },
@@ -256,11 +256,11 @@ const STORIES_B: [Story; 5] = [
              wait for eleven. Bring the doctor, bring yourself, leave the jungle where it is. -- Desk R, C.O.D.",
         ],
         objectives: &[
-            spec(1, Reach, "Cross the river at the rope bridge", false, 400),
-            spec(2, Sabotage, "Blow the fuel depot to ground the gunship", false, 800),
-            spec(3, Rescue, "Free Dr. Elena Ruiz from the hut", false, 1000),
+            spec(1, Reach, "Cross the rope bridge", false, 400),
+            spec(2, Sabotage, "Blow the fuel depot", false, 800),
+            spec(3, Rescue, "Free Dr. Ruiz (centre hut)", false, 1000),
             spec(4, Retrieve, "Grab the radio codebook", true, 400),
-            spec(5, Eliminate, "Neutralise Colonel Cruz Lazo", true, 600),
+            spec(5, Eliminate, "Take out Colonel Cruz Lazo", true, 600),
         ],
     },
     // ---------------------------------------------------------------- 8 · 1988
@@ -285,10 +285,10 @@ const STORIES_B: [Story; 5] = [
              agent. Try to keep the windows in the frames. -- Desk W, C.O.D.",
         ],
         objectives: &[
-            spec(1, Reach, "Reach the service stairwell", false, 400),
-            spec(2, Sabotage, "Cut the vault's override relay", false, 1000),
-            spec(3, Rescue, "Free the hostages on the party floor", true, 600),
-            spec(4, Eliminate, "Take down crew boss Anton Kessel", true, 800),
+            spec(1, Reach, "Reach the service stairs", false, 400),
+            spec(2, Sabotage, "Cut the vault override relay", false, 1000),
+            spec(3, Rescue, "Free the hostages (party floor)", true, 600),
+            spec(4, Eliminate, "Take down Anton Kessel", true, 800),
         ],
     },
     // ---------------------------------------------------------------- 9 · 1997
@@ -315,8 +315,8 @@ const STORIES_B: [Story; 5] = [
         ],
         objectives: &[
             spec(1, Reach, "Reach the atrium teahouse", false, 400),
-            spec(2, Retrieve, "Take the ledger disk from the security office", false, 1000),
-            spec(3, Eliminate, "Neutralise lieutenant 'Mirror' Cheung", true, 600),
+            spec(2, Retrieve, "Take the disk (security office)", false, 1000),
+            spec(3, Eliminate, "Take out 'Mirror' Cheung", true, 600),
             spec(4, Rescue, "Get the shop staff out", true, 400),
         ],
     },
@@ -342,10 +342,10 @@ const STORIES_B: [Story; 5] = [
              It is also the last page of a long file. Close it cleanly. -- Desk T, C.O.D.",
         ],
         objectives: &[
-            spec(1, Reach, "Reach the rooftops above the cafe", false, 400),
+            spec(1, Reach, "Get onto the cafe rooftops", false, 400),
             spec(2, Retrieve, "Recover Marlowe's hard drive", false, 1000),
-            spec(3, Eliminate, "Stop the NOCTUA contractor Hollis", true, 600),
-            spec(4, StayUndetected, "Stay off the police radar (no alarm)", true, 600),
+            spec(3, Eliminate, "Stop the contractor Hollis", true, 600),
+            spec(4, StayUndetected, "Stay off police radar: no alarm", true, 600),
         ],
     },
 ];
@@ -373,10 +373,10 @@ const STORY_FINALE: Story = Story {
          castle in the snow. Close it, Idris. Then come home and tell nobody. -- Desk Z, C.O.D.",
     ],
     objectives: &[
-        spec(1, Reach, "Get inside the lair through the whaling station", false, 400),
-        spec(2, Sabotage, "Wipe the archive core in the silo control room", false, 1000),
-        spec(3, Eliminate, "Bring down GOLIATH, Voss's war machine", true, 1000),
-        spec(4, StayUndetected, "Reach the silo before the sirens (no alarm)", true, 500),
+        spec(1, Reach, "Get into the whaling station", false, 400),
+        spec(2, Sabotage, "Wipe the archive core (silo)", false, 1000),
+        spec(3, Eliminate, "Destroy GOLIATH", true, 1000),
+        spec(4, StayUndetected, "Reach the silo unseen: no alarm", true, 500),
     ],
 };
 
@@ -471,6 +471,77 @@ pub fn objective_defs(mission_id: u32, fallback: Vec3) -> Vec<ObjectiveDef> {
         .into_iter()
         .map(|s| ObjectiveDef { id: s.id, kind: s.kind, pos: fallback, radius: 0.0, label: s.label.to_string(), optional: s.optional, score: s.score })
         .collect()
+}
+
+/// R1 (wave 5): the shooting range's own training dossier (level 12, not a campaign mission: no objectives to
+/// complete, no end zone; Esc / [M] returns to the menu). The drills are shown on the briefing instead of objectives.
+pub const RANGE_DRILLS: [&str; 5] = [
+    "Take any gun from the long table [F]",
+    "Pop-up targets at 10 / 25 / 50 / 100 m",
+    "Run the timer course: hit every plate",
+    "Watch the barrel heat: let it cool",
+    "Done? Esc or [M] back to the menu",
+];
+
+pub fn range_mission(year: u32) -> MissionDef {
+    MissionDef {
+        id: crate::def::RANGE_LEVEL_ID,
+        codename: "LIVE FIRE".into(),
+        title: "The Range at the Annex".into(),
+        year,
+        city: "Undisclosed".into(),
+        country: "Training Annex".into(),
+        location: "shooting range".into(),
+        season: crate::def::Season::Summer,
+        time_of_day: crate::def::TimeOfDay::Day,
+        weather: crate::def::Weather::Clear,
+        agent_name: "Field Agent".into(),
+        agent_matricule: format!("CO-{year}-00-R"),
+        briefing: vec![
+            "TRAINING ANNEX, LIVE-FIRE RANGE. Every weapon the Directorate ever issued, from a 1950 Walther to a \
+             2014 carbine, lies on the long table under the lamps. The armourer counts them out and counts them back in."
+                .into(),
+            "Lanes at ten, twenty-five, fifty and a hundred metres. Targets pop up and move; the board keeps your \
+             score, your time and your hits per weapon. Barrels heat up and must cool down: the range teaches patience."
+                .into(),
+            "No dossier, no extraction, no clock you cannot stop. Shoot until you know each gun by its kick, then walk \
+             back to the menu with Esc or [M]. -- Range Officer, C.O.D."
+                .into(),
+        ],
+        film_inspirations: vec!["Every armoury scene ever filmed".into()],
+        loadout: ["p9", "smg9c", "ar556", "sg12p", "frag"].iter().map(|w| w.to_string()).collect(),
+        par_time_s: 0.0,
+    }
+}
+
+/// Scripted enemy entrances (wave 5 D5, TACTICS4): used sparingly, one beat per mission where the story calls for
+/// reinforcements. `yaw` = direction the squad moves out (forward (-sin, 0, -cos)); see `co_ai::entrance`.
+/// Placements are checked against the level by `co_ai/tests/entrances.rs` (and again at runtime).
+pub fn entrances(mission_id: u32) -> Vec<EntranceDef> {
+    use crate::def::{EntranceCue as C, EntranceKind as K};
+    let e = |id: u32, kind: K, pos: [f32; 3], yaw: f32, cue: C, roles: &[&str]| EntranceDef { id, kind, pos: Vec3::from_array(pos), yaw, cue, roles: roles.iter().map(|r| r.to_string()).collect() };
+    use std::f32::consts::{FRAC_PI_2, PI};
+    match mission_id {
+        // 1954: the bells ring -> the guardhouse door is kicked open and the castle guard pours out.
+        1 => vec![e(1, K::DoorBreach, [-18.0, 6.0, -46.15], PI, C::Alarm, &["guard", "guard", "heavy"])],
+        // 1972: the papers leave wagon seven -> Section Grey's van brakes in the fog, a dog handler jumps out.
+        5 => vec![e(1, K::Van, [27.0, 0.0, -32.0], PI, C::Objective(52), &["guard", "dog", "guard"])],
+        // 1977: the case changes hands -> the Carlotti buyers arrive by van at the quay gate.
+        6 => vec![e(1, K::Van, [-5.0, 0.0, 48.0], 0.0, C::Objective(62), &["guard", "heavy", "guard"])],
+        // 1985: the depot goes up -> the colonel's reserve jumps from the circling Islander.
+        7 => vec![e(1, K::Parachute, [22.0, 0.0, -28.0], 0.0, C::Objective(72), &["guard", "guard", "guard"])],
+        // 1988: the override relay dies -> DING, Kessel's men come up in the service lift.
+        8 => vec![e(1, K::Lift, [3.0, 10.8, -23.0], -FRAC_PI_2, C::Objective(82), &["guard", "heavy"])],
+        // 2010: on the rooftops -> Hollis's team rappels off the minaret house onto the terrace ahead.
+        10 => vec![e(1, K::Rappel, [-13.0, 7.0, 55.0], -FRAC_PI_2, C::Objective(101), &["guard", "guard"])],
+        // 2014: SETS5 authors the lair's five set-piece entrances in l11_lair.rs (they win via `entrances_for`).
+        _ => Vec::new(),
+    }
+}
+
+/// The entrances a level runs: SETS5's own `LevelDef::entrances` when it authored any, else `entrances(id)`.
+pub fn entrances_for(level: &LevelDef) -> Vec<EntranceDef> {
+    if level.entrances.is_empty() { entrances(level.mission_id) } else { level.entrances.clone() }
 }
 
 /// `CO-<year>-<2 digits>-<letter>` with the mission year.
@@ -667,5 +738,88 @@ mod tests {
         // unplaced ones land on the end zone with radius 0
         assert_eq!(lvl.objectives[0].pos, Vec3::new(0.0, 1.0, -40.0));
         assert_eq!(lvl.objectives[0].radius, 0.0);
+    }
+}
+
+#[cfg(test)]
+mod t4_probe {
+    /// TACTICS4 placement probe: `T4_PROBE=1 cargo test -p co_world t4_probe -- --nocapture --ignored`.
+    #[test]
+    #[ignore]
+    fn t4_probe() {
+        for id in 1..=12u32 {
+            let Some(mut l) = crate::maps::level(id) else { continue };
+            super::apply_specs(&mut l);
+            println!("== L{id} {} bounds {:?}..{:?} spawn {:?} yaw {:.2} end {:?}..{:?} bots {}", l.name, l.bounds.min, l.bounds.max, l.player_spawn, l.player_yaw, l.end_zone.min, l.end_zone.max, l.bots.len());
+            for o in &l.objectives {
+                println!("  OBJ {} {:?} r{:.1} {:?} '{}'", o.id, o.kind, o.radius, o.pos, o.label);
+            }
+            for i in &l.interactives {
+                if matches!(i.kind, crate::InteractiveKind::Door | crate::InteractiveKind::Vehicle | crate::InteractiveKind::Alarm) {
+                    println!("  INT {} {:?} c{:?} s{:?}", i.id, i.kind, i.center, i.size);
+                }
+            }
+            for s in &l.solids {
+                let t = s.tag.to_ascii_lowercase();
+                if t.contains("roof") || t.contains("lift") || t.contains("elevator") || t.contains("van") || t.contains("garage") || t.contains("road") {
+                    println!("  SOL '{}' c{:?} s{:?}", s.tag, s.center, s.size);
+                }
+            }
+            for e in &l.entrances {
+                println!("  ENT {:?}", e);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod t4_tests {
+    use super::*;
+
+    /// A5: objective lines are short, actionable imperatives (HUD récitatif + briefing panel), every mission 0..=11.
+    #[test]
+    fn objective_labels_are_short_imperatives() {
+        const VERBS: [&str; 22] = [
+            "Reach", "Get", "Tag", "Ride", "Grab", "Take", "Keep", "Climb", "Steal", "Snap", "Leave", "Plant", "Free", "Board",
+            "Crack", "Stay", "Seize", "Stop", "Jam", "Cross", "Blow", "Cut",
+        ];
+        const MORE: [&str; 4] = ["Recover", "Wipe", "Destroy", "Bring"];
+        for id in 0..=11 {
+            let specs = objective_specs(id);
+            assert!((3..=5).contains(&specs.len()), "mission {id}");
+            for s in specs {
+                let first = s.label.split_whitespace().next().unwrap_or("");
+                assert!(VERBS.contains(&first) || MORE.contains(&first), "mission {id} objective {} does not start with an action verb: {}", s.id, s.label);
+                assert!(s.label.len() <= 36, "mission {id} objective {} too long ({}): {}", s.id, s.label.len(), s.label);
+                assert!(s.label.is_ascii());
+            }
+        }
+    }
+
+    #[test]
+    fn range_has_its_own_training_dossier() {
+        let m = range_mission(2014);
+        assert_eq!(m.id, crate::def::RANGE_LEVEL_ID);
+        assert!(m.briefing.iter().any(|p| p.contains("[M]")), "the briefing tells how to leave");
+        assert!(objective_specs(crate::def::RANGE_LEVEL_ID).is_empty(), "no objectives on the range");
+        assert!(RANGE_DRILLS.iter().all(|d| d.len() <= 40));
+        for p in &m.briefing {
+            assert!(p.len() > 150 && !p.contains("  ") && p.is_ascii());
+        }
+    }
+
+    #[test]
+    fn entrance_ids_are_unique_and_squads_small() {
+        let mut used = 0;
+        for id in 1..=11 {
+            let list = entrances(id);
+            used += usize::from(!list.is_empty());
+            let mut ids: Vec<u32> = list.iter().map(|e| e.id).collect();
+            ids.sort();
+            ids.dedup();
+            assert_eq!(ids.len(), list.len());
+            assert!(list.iter().all(|e| (1..=4).contains(&e.roles.len())));
+        }
+        assert!(used >= 5, "entrances in {used} missions");
     }
 }

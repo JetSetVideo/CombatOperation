@@ -104,6 +104,53 @@ pub struct WeaponDef {
     /// Mechanical cone half-angle when fully aimed, degrees.
     pub accuracy_deg: f32,
     pub recoil: RecoilPattern,
+    /// B1 (ARMS): grenade-launcher ballistics; `Some` only for launchers (caliber is None, no `ShotFired`).
+    pub launcher: Option<LauncherSpec>,
+}
+
+/// 40 mm low-velocity grenade round fired by a break-action launcher (B1, ARMS). Game-tuned round numbers in the
+/// range of the 1960s 40x46 mm family: ~76 m/s, ~230 g, ~32 g of HE (~0.045 kg TNT eq.), arming after a few metres.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LauncherSpec {
+    pub muzzle_velocity: f32,
+    pub round_mass_kg: f32,
+    pub diameter_mm: f32,
+    /// Quadratic drag factor k (1/m): a = g - k |v| v.
+    pub drag_k: f32,
+    /// Fuse arms after this flight distance (m); an unarmed round bounces.
+    pub arm_m: f32,
+    /// Self-destruct / time fuse (s after firing).
+    pub fuse_s: f32,
+    /// TNT-equivalent charge (kg) -> `Explosion.energy_j = tnt_kg * 4.184e6`.
+    pub tnt_kg: f32,
+    /// Lethal blast radius (m) -> `Explosion.radius`.
+    pub radius_m: f32,
+    /// Steel fragments thrown on detonation.
+    pub fragments: u32,
+    /// Heat into the barrel per shot (J): low-pressure round, little heat.
+    pub barrel_heat_j: f32,
+    /// Muzzle climb per shot (deg): the launcher has no calibre, so its kick is explicit.
+    pub recoil_deg: f32,
+}
+
+pub const GL40: LauncherSpec = LauncherSpec {
+    muzzle_velocity: 76.0,
+    round_mass_kg: 0.23,
+    diameter_mm: 40.0,
+    drag_k: 0.0009,
+    arm_m: 8.0,
+    fuse_s: 9.0,
+    tnt_kg: 0.045,
+    radius_m: 8.0,
+    fragments: 120,
+    barrel_heat_j: 900.0,
+    recoil_deg: 7.0,
+};
+
+impl WeaponDef {
+    pub fn is_launcher(&self) -> bool {
+        self.launcher.is_some()
+    }
 }
 
 /// Recoil derivation: momentum of the ejecta (projectile x 1.5 for gases) over the
@@ -172,6 +219,10 @@ impl WeaponDef {
     pub fn reload_s(&self) -> f32 {
         // Bigger magazines and longer guns take longer; manual actions load one round at a time.
         let base = 1.1 + 0.6 * self.bulk;
+        if self.launcher.is_some() {
+            // Break open, extract the case, insert a round, close (B3: MOTION6 animates it over this time).
+            return 2.4;
+        }
         match self.mode {
             FireMode::Manual if self.mag > 1 && self.class == WeaponClass::Shotgun => base + 0.35 * self.mag as f32,
             _ => base,
@@ -227,7 +278,17 @@ fn w(
         suppressed,
         accuracy_deg,
         recoil: derive_recoil(caliber, mass_kg, class, seed),
+        launcher: None,
     }
+}
+
+/// Break-action 40 mm launcher (B1). Class `Shotgun` on purpose: a break-open single-shot shoulder weapon handles like
+/// the sawn double for camera/AI/gear fallbacks, and no new `WeaponClass` variant breaks other lanes' exhaustive matches.
+fn launcher(id: &'static str, name: &'static str, era_from: u16, spec: LauncherSpec, mass_kg: f32, length_m: f32) -> WeaponDef {
+    let mut d = w(id, name, WeaponClass::Shotgun, era_from, None, mass_kg, length_m, 12.0, 1, FireMode::Manual, false, 0.9);
+    d.launcher = Some(spec);
+    d.recoil = RecoilPattern { vertical_deg: spec.recoil_deg, horizontal_deg: spec.recoil_deg * 0.3, recovery_per_s: 6.0, seed: d.recoil.seed };
+    d
 }
 
 fn throwable(id: &'static str, name: &'static str, kind: Throwable, mass_kg: f32) -> WeaponDef {
@@ -268,6 +329,8 @@ pub fn catalogue() -> Vec<WeaponDef> {
         w("am50", ".50 anti-materiel rifle", Sniper, 1985, Some(Bmg50), 13.0, 1.45, 35.0, 10, Semi, false, 0.07),
         // Crossbow (XIII homage)
         w("xbow", "Pistol-grip crossbow", Crossbow, 1950, Some(Bolt), 3.0, 0.80, 8.0, 1, Manual, true, 0.25),
+        // Grenade launcher (B1, wave 5): break-action 40 mm, 1961+.
+        launcher("gl40", "40mm break-action launcher", 1961, GL40, 2.7, 0.73),
         // Throwables
         throwable("frag", "Frag grenade", self::Throwable::Frag, 0.45),
         throwable("flash", "Flash grenade", self::Throwable::Flash, 0.35),
@@ -301,7 +364,9 @@ pub fn table_markdown() -> String {
 pub fn era_loadout(year: u32) -> [&'static str; 5] {
     match year {
         0..=1959 => ["p22s", "smg9s", "br762", "xbow", "frag"],
-        1960..=1969 => ["p765", "smg9c", "ar762", "sg12p", "flash"],
+        // B1 (ARMS, wave 5): the 40 mm break-action launcher is the 1960s specialist (1961+). Levels without a mission
+        // loadout (Proving Ground 1965, the range) carry it in slot 4.
+        1960..=1969 => ["p765", "smg9c", "ar762", "gl40", "flash"],
         1970..=1979 => ["r357", "smg9c", "ar556", "sn762", "frag"],
         1980..=1989 => ["p9", "smg9c", "ar556", "sg12d", "flash"],
         1990..=1999 => ["p45", "smg9c", "cb556", "sn338", "smoke"],
@@ -333,6 +398,11 @@ mod tests {
             assert!(c.iter().any(|d| d.throwable == Some(t)));
         }
         assert!(c.iter().all(|d| (1950..=2015).contains(&d.era_from)));
+        // B1: exactly one launcher, single-shot, no calibre (fire() never emits ShotFired for it).
+        let gl: Vec<_> = c.iter().filter(|d| d.is_launcher()).collect();
+        assert_eq!(gl.len(), 1);
+        assert!(gl[0].caliber.is_none() && gl[0].mag == 1 && gl[0].throwable.is_none() && gl[0].era_from >= 1961);
+        assert!(gl[0].recoil.vertical_deg > 0.0 && gl[0].reload_s() > 2.0);
     }
 
     #[test]
@@ -388,6 +458,7 @@ mod tests {
 
     #[test]
     fn era_loadouts_resolve() {
+        assert!(era_loadout(1965).contains(&"gl40"));
         for y in [1950, 1965, 1972, 1984, 1995, 2010] {
             for id in era_loadout(y) {
                 let def = by_id(id).unwrap();

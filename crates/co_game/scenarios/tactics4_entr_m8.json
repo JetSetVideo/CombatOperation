@@ -1,0 +1,25 @@
+{
+ "duration": 14.0,
+ "mission": 8,
+ "god": true,
+ "shot_every": 0.5,
+ "keys": [
+  {
+   "t": 0.0,
+   "cam": {
+    "pos": [
+     10.0,
+     13.0,
+     -21.0
+    ],
+    "look_at": [
+     4.5,
+     11.8,
+     -23.0
+    ],
+    "fov": 55
+   },
+   "label": "TACTICS4 entrance lift M8 (CO_TACTICS4_TEST_ENTRANCE=all@0.3)"
+  }
+ ]
+}

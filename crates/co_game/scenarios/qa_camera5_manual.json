@@ -1,0 +1,17 @@
+{
+ "duration": 12,
+ "shot_every": 0.2,
+ "mission": 0,
+ "god": true,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "open ground (CO_CAMERA5_TEST_SWAP=1,2.5,4,5.5 CO_CAMERA5_TEST_KICK=7 CO_CAMERA5_TEST_IMPACT=8.5)"
+  },
+  {
+   "t": 0.2,
+   "aim_at": "point:0,1.5,-20",
+   "label": "stand, aim north"
+  }
+ ]
+}

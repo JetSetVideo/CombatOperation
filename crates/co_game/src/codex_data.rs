@@ -63,6 +63,58 @@ pub const FACTIONS: [(u32, &str, &str); 11] = [
     (11, "Terminus (Alaric Voss)", "Sixty years and four fortunes of other people's secrets, guarded by a war machine on an island at the end of the world."),
 ];
 
+/// Agent dossier lines in the comic's voice (one per CANON mission).
+pub fn agent_blurb(mission: u32) -> &'static str {
+    match mission {
+        1 => "The Directorate's first field man: ex-mountain trooper, white smock, silenced .22 and a talent for climbing things that do not want to be climbed.",
+        2 => "Cat burglar turned patriot. Works the Riviera rooftops in evening silk and leaves nothing behind but jasmine and an empty safe.",
+        3 => "Navy frogman with a slide rule in one pocket and a pistol in the other. Considers a beam transmitter a perfectly good reason to swim at night.",
+        4 => "Roman countess, card sharp, champion diver. Boards yachts uninvited and leaves them, as a rule, considerably less seaworthy.",
+        5 => "Railwayman with a forged pass for every checkpoint and a thermos that has never once held coffee.",
+        6 => "Ex-cop of the Vieux-Port: sideburns, a .357 and a long list of forgers who owe him an explanation.",
+        7 => "Jungle-trained, rain-proof, allergic to colonels. Moves through a plantation like a rumour.",
+        8 => "Hostage-rescue specialist who spends Christmas Eve forty floors up, because somebody has to.",
+        9 => "Forensic accountant with a carbine. Follows the money, then follows the men carrying it.",
+        10 => "Rooftop-raised in the White City; the last contractor of a programme nobody admits exists.",
+        11 => "Hugo's grandson. Inherited the matricule prefix, the cold-weather smock and the family habit of ending villains' careers.",
+        _ => "A recruit of the Directorate. File incomplete.",
+    }
+}
+
+/// Armoury lines in the comic's voice (catalogue id -> blurb).
+pub fn weapon_blurb(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "p22s" => "Whisper-quiet, pocket-sized, polite. The .22 that says excuse me before it says goodnight.",
+        "p765" => "Slips into a dinner jacket without spoiling the line. Seven-sixty-five millimetres of pure discretion.",
+        "p9" => "Fifteen rounds of nine-millimetre common sense. Every service has one; every villain has met one.",
+        "p45" => "Seven big, slow, persuasive arguments. It never needs to ask twice.",
+        "r357" => "Six chambers, no jams, no apologies. The revolver that makes a door reconsider.",
+        "r357s" => "Snub-nosed and short-tempered: the hideout gun for agents with nothing to hide but this.",
+        "smg9s" => "Stamped from sheet steel over a weekend; it will still be rattling when the castle falls.",
+        "smg45" => "The drum holds fifty, the noise holds the room. Gangster chic, government issue.",
+        "smg9c" => "Compact, fast, fond of corridors. Thirty rounds in the time it takes to shout 'freeze'.",
+        "br762" => "Full-power rifle for full-power problems. Heavy, honest, reaches the far side of the valley.",
+        "ar762" => "Mud, sand, snow: it shrugs and fires. The rifle every villain's army ordered in bulk.",
+        "ar556" => "Light, quick and black as a moonless night. Handles like a sports car, drinks like one too.",
+        "cb556" => "A rifle cut down for doorways, lifts and bad moods. Short barrel, short temper.",
+        "sg12p" => "Rack, BOOM, rack. The conversation-ender for close quarters.",
+        "sg12d" => "Two barrels, two decisions, no regrets. Sawn short for coats with deep pockets.",
+        "sn762" => "Bolt-action patience. One breath, one squeeze, one fewer guard on the wall.",
+        "sn338" => "For messages that must arrive a kilometre away, before sunset, with no reply expected.",
+        "am50" => "Built to stop trucks. Overkill is a matter of opinion.",
+        "xbow" => "Silent, old-fashioned and deeply unsporting. The bolt lands before anyone hears a thing.",
+        "frag" => "Pull the pin, count to three, throw. In that order. Always in that order.",
+        "flash" => "A second sun in a small room: everybody forgets what they were doing.",
+        "smoke" => "Instant fog bank. Walk through it like you own the weather.",
+        _ => return None,
+    })
+}
+
+/// Catalogue id -> display name (falls back to the id).
+pub fn weapon_name(id: &str) -> String {
+    co_combat::weapons::catalogue().into_iter().find(|w| w.id == id).map_or_else(|| id.to_string(), |w| w.name.to_string())
+}
+
 fn concept(id: &str) -> String {
     format!("concept/{id}.png")
 }
@@ -80,8 +132,15 @@ pub fn entries() -> Vec<CodexEntry> {
             name: m.agent_name.clone(),
             faction: "C.O.D. Directorate".into(),
             era: m.year,
-            blurb: format!("Operation {} ({}), {}, {}. Matricule {}.", m.codename, m.title, m.city, m.year, m.agent_matricule),
-            stats: vec![("Matricule".into(), m.agent_matricule.clone()), ("Mission".into(), m.id.to_string()), ("Loadout".into(), m.loadout.join(", "))],
+            blurb: agent_blurb(m.id).into(),
+            stats: vec![
+                ("Matricule".into(), m.agent_matricule.clone()),
+                ("Operation".into(), format!("{} · mission {}", m.codename, m.id)),
+                ("Posted to".into(), format!("{}, {}", m.city, m.country)),
+                ("Costume".into(), co_body::wardrobe::look_name(co_body::wardrobe::outfit_for(Archetype::Agent, if missions::agent_is_female(m.id) { Sex::Female } else { Sex::Male }, m.id, m.year, 0, true).look).to_string()),
+                ("Sidearm".into(), m.loadout.first().map(|w| weapon_name(w)).unwrap_or_default()),
+                ("Loadout".into(), m.loadout.iter().map(|w| weapon_name(w)).collect::<Vec<_>>().join(", ")),
+            ],
             model: CodexModel::Character { archetype: Archetype::Agent, sex: if missions::agent_is_female(m.id) { Sex::Female } else { Sex::Male }, mission: m.id },
         });
     }
@@ -96,17 +155,30 @@ pub fn entries() -> Vec<CodexEntry> {
             faction: name.into(),
             era: year,
             blurb: blurb.into(),
-            stats: vec![("First seen".into(), format!("Mission {mid}, {year}"))],
+            stats: {
+                let canon = CANON.iter().find(|c| c.0 == mid);
+                let look = co_body::wardrobe::outfit_for(Archetype::Guard, Sex::Male, mid, year, 0, false).look;
+                vec![
+                    ("First seen".into(), format!("Mission {mid}, {year}")),
+                    ("Turf".into(), canon.map_or(String::new(), |c| format!("{}, {}", c.3, c.4))),
+                    ("Hideout".into(), canon.map_or(String::new(), |c| c.2.to_string())),
+                    ("Uniform".into(), co_body::wardrobe::look_name(look).to_string()),
+                ]
+            },
             model: CodexModel::Character { archetype: Archetype::Guard, sex: Sex::Male, mission: mid },
         });
     }
     for w in co_combat::weapons::catalogue() {
         let id = format!("weapon_{}", w.id);
-        let mut stats = vec![("Class".into(), format!("{:?}", w.class)), ("Mass".into(), format!("{:.2} kg", w.mass_kg)), ("Length".into(), format!("{:.2} m", w.length_m))];
+        let mut stats = vec![("Class".into(), format!("{:?}", w.class)), ("In service".into(), format!("from {}", w.era_from)), ("Mass".into(), format!("{:.2} kg", w.mass_kg)), ("Length".into(), format!("{:.2} m", w.length_m))];
         if w.mag > 0 && w.caliber.is_some() {
             stats.push(("Magazine".into(), w.mag.to_string()));
             stats.push(("Rate".into(), format!("{:.0} rpm", w.rpm)));
             stats.push(("Accuracy".into(), format!("{:.2} deg", w.accuracy_deg)));
+            stats.push(("Fire mode".into(), format!("{:?}", w.mode)));
+            if w.suppressed {
+                stats.push(("Suppressed".into(), "yes".into()));
+            }
         }
         if let Some(c) = w.caliber {
             stats.push(("Calibre".into(), format!("{c:?}")));
@@ -118,7 +190,7 @@ pub fn entries() -> Vec<CodexEntry> {
             name: w.name.into(),
             faction: "Armoury".into(),
             era: w.era_from as u32,
-            blurb: format!("{} — in service from {}.", w.name, w.era_from),
+            blurb: weapon_blurb(w.id).map_or_else(|| format!("{}: in service from {}. Handle with the respect it demands.", w.name, w.era_from), str::to_string),
             stats,
             model: CodexModel::Weapon { id: w.id.into() },
         });
@@ -132,6 +204,7 @@ pub fn entries() -> Vec<CodexEntry> {
         era: 2014,
         blurb: "Two legs, two weapon arms, armour plates that come off and no conscience to appeal to. An arm that is gone no longer shoots.".into(),
         stats: vec![
+            ("Height".into(), format!("{:.1} m", co_body::robot::ROBOT_HEIGHT)),
             ("Parts".into(), co_core::RobotPart::COUNT.to_string()),
             ("Plates".into(), co_core::RobotPart::ALL.iter().filter(|p| p.is_plate()).count().to_string()),
             ("Total hp".into(), format!("{total_hp:.0}")),

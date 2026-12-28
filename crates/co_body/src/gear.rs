@@ -38,6 +38,8 @@ pub enum GunFamily {
     FragGrenade,
     FlashGrenade,
     SmokeGrenade,
+    /// Break-action single-shot 40 mm grenade launcher (CHAR5, wave 5 B1; ARMS catalogue id `gl40`).
+    Launcher,
 }
 
 impl GunFamily {
@@ -63,6 +65,8 @@ impl GunFamily {
             "frag" => FragGrenade,
             "flash" => FlashGrenade,
             "smoke" => SmokeGrenade,
+            // Wave 5 B1: ARMS' catalogue id (CHAR5 board) + aliases so a renamed entry still finds the model.
+            "gl40" | "m79" | "gl" | "gl40mm" | "launcher" => Launcher,
             _ => return None,
         })
     }
@@ -197,6 +201,63 @@ impl GunSpec {
         }
         (lo, hi)
     }
+
+    /// CHAR5 (B4 barrel glow): the parts that heat up and glow (barrel + suppressor), each fattened radially by
+    /// `grow` metres so the glow sleeve sits just proud of the steel (no z-fight). Empty for grenades / crossbow.
+    pub fn glow_parts(&self, grow: f32) -> Vec<GunPart> {
+        self.parts
+            .iter()
+            .filter(|p| matches!(p.tag, PartTag::Barrel | PartTag::Suppressor))
+            .map(|p| {
+                let mut q = *p;
+                q.size.x += 2.0 * grow;
+                q.size.y += 2.0 * grow;
+                q
+            })
+            .collect()
+    }
+
+    /// CHAR5 (B3 dropped magazine): the detachable magazine parts that leave the gun on a reload, in weapon-local
+    /// space. None for guns that reload without dropping one (revolver speed-loader, tube-fed pump, double gun,
+    /// bolt rifle stripper clips, crossbow, grenades). The launcher ejects its spent 40 mm case instead.
+    pub fn dropped_mag(&self) -> Option<Vec<GunPart>> {
+        use GunFamily::*;
+        match self.family {
+            PumpShotgun | DoubleShotgun | BoltSniper | Crossbow | FragGrenade | FlashGrenade | SmokeGrenade => None,
+            // Speed-loader (dropped after the reload: MOTION6 class 2).
+            Revolver => Some(vec![
+                GunPart { tag: PartTag::Magazine, mat: PartMat::Accent, shape: Shape::Cyl, center: Vec3::new(0.0, -0.006, -0.056), size: Vec3::new(0.04, 0.04, 0.02), rot: Quat::IDENTITY },
+                GunPart { tag: PartTag::Magazine, mat: PartMat::Metal, shape: Shape::Cyl, center: Vec3::new(0.0, -0.006, -0.042), size: Vec3::new(0.014, 0.014, 0.014), rot: Quat::IDENTITY },
+            ]),
+            Launcher => {
+                let bz = self.parts.iter().find(|p| p.tag == PartTag::Receiver).map_or(0.3, |p| -p.center.z + p.size.z * 0.5);
+                Some(vec![
+                    GunPart { tag: PartTag::Magazine, mat: PartMat::Accent, shape: Shape::Cyl, center: Vec3::new(0.0, 0.008, -(bz + 0.05)), size: Vec3::new(0.042, 0.042, 0.1), rot: Quat::IDENTITY },
+                    GunPart { tag: PartTag::Magazine, mat: PartMat::Metal, shape: Shape::Cyl, center: Vec3::new(0.0, 0.008, -(bz + 0.003)), size: Vec3::new(0.05, 0.05, 0.006), rot: Quat::IDENTITY },
+                ])
+            }
+            _ => {
+                let v: Vec<GunPart> = self.parts.iter().filter(|p| p.tag == PartTag::Magazine).copied().collect();
+                (!v.is_empty()).then_some(v)
+            }
+        }
+    }
+}
+
+/// CHAR5 (B4): glow colour of a barrel at `heat01` (0 = ambient, 1 = over-heat), linear RGB + emissive gain.
+/// Dark below 0.25 (None = no glow drawn), dull cherry red -> red -> orange -> yellow-orange at over-heat.
+pub fn barrel_glow(heat01: f32) -> Option<([f32; 3], f32)> {
+    let h = heat01.clamp(0.0, 1.2);
+    if h < 0.25 {
+        return None;
+    }
+    // Key colours (linear) at heat 0.25 / 0.5 / 0.75 / 1.0.
+    const K: [[f32; 3]; 4] = [[0.10, 0.012, 0.004], [0.55, 0.035, 0.01], [1.0, 0.22, 0.03], [1.0, 0.48, 0.10]];
+    let t = ((h - 0.25) / 0.25).min(3.0);
+    let i = (t.floor() as usize).min(2);
+    let f = t - i as f32;
+    let c = [0, 1, 2].map(|k| K[i][k] + (K[i + 1][k] - K[i][k]) * f);
+    Some((c, 0.5 + 3.5 * ((h - 0.25) / 0.75).clamp(0.0, 1.0)))
 }
 
 /// Longest stock (butt -> receiver), metres: keeps the length of pull human whatever the gun length.
@@ -266,7 +327,7 @@ pub fn furniture_for(family: GunFamily, era_from: u16) -> Furniture {
         FragGrenade | SmokeGrenade => Furniture::Olive,
         FlashGrenade => Furniture::Steel,
         TubeSmg => Furniture::Steel,
-        Revolver | DoubleShotgun | DrumSmg | ClassicAssault | BattleRifle | Crossbow => Furniture::Wood,
+        Revolver | DoubleShotgun | DrumSmg | ClassicAssault | BattleRifle | Crossbow | Launcher => Furniture::Wood,
         ModernAssault | Carbine | CompactSmg | HeavySniper => Furniture::Polymer,
         Pistol => {
             if era_from >= 1975 {
@@ -319,6 +380,9 @@ pub fn gun_spec(family: GunFamily, length: f32, suppressed: bool, era_from: u16)
                 b.bx(Receiver, Metal, 0.0, body, 0.0, 0.03, 0.032); // slide
                 b.bx(Detail, Furniture, 0.01, body * 0.92, -0.024, 0.026, 0.018); // frame
                 b.handle(Furniture, grip, -0.024, 0.095, 0.03, 0.045, 0.28);
+                // CHAR5 (B3): magazine inside the grip, floor plate 6 mm proud of its base (drops on a reload).
+                let rot = Quat::from_rotation_x(-0.28);
+                b.raw(Magazine, Metal, Shape::Box, Vec3::new(0.0, -0.024, -grip) + rot * Vec3::new(0.0, -0.053, 0.0), Vec3::new(0.024, 0.1, 0.036), rot);
                 b.sight(0.012, 0.016, 0.008);
                 b.sight(body - 0.012, 0.016, 0.008);
             }
@@ -559,6 +623,35 @@ pub fn gun_spec(family: GunFamily, length: f32, suppressed: bool, era_from: u16)
                 b.raw(String, Accent, Shape::Box, (tip + nut) * 0.5, Vec3::new(0.004, 0.004, d.length()), rot_s);
             }
             b.sight(l * 0.5, 0.03, 0.03);
+        }
+        Launcher => {
+            // CHAR5 (B1): M79-style break-action 40 mm. Fat short barrel (55 mm OD, 1.3x a rifle handguard) so the
+            // silhouette reads "launcher" at play scale, wooden butt with a rubber pad, wooden fore-end under the
+            // barrel, flip-up ladder sight, bright hinge pin + muzzle crown, a 40 mm round visible at the breech.
+            let stock = (l * 0.40).min(MAX_STOCK);
+            let recv = 0.085f32.min(l * 0.13);
+            let bz = stock + recv;
+            grip = stock + recv * 0.25;
+            fore = bz + (l - bz) * 0.38;
+            drop = 0.07;
+            two = true;
+            long = true;
+            b.bx(Stock, Furniture, 0.012, stock, -0.035, 0.048, 0.115);
+            b.bx(Detail, Metal, 0.0, 0.014, -0.035, 0.05, 0.12); // butt pad
+            b.handle(Furniture, grip, -0.035, 0.085, 0.034, 0.048, 0.38);
+            b.bx(Receiver, Metal, stock, bz, -0.004, 0.058, 0.075);
+            b.cyl(Barrel, Metal, bz, l, 0.008, 0.055);
+            b.cyl(Detail, Accent, l - 0.016, l, 0.008, 0.06); // muzzle crown
+            b.cyl(Detail, Accent, bz - 0.006, bz + 0.012, 0.008, 0.059); // breech ring (the break line)
+            b.raw(Detail, Accent, Shape::Cyl, Vec3::new(0.0, -0.03, -(bz + 0.004)), Vec3::new(0.014, 0.014, 0.066), Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)); // hinge pin
+            b.bx(Handguard, Furniture, bz + 0.03, bz + (l - bz) * 0.62, -0.03, 0.05, 0.03); // fore-end
+            b.bx(Detail, Accent, grip - 0.04, grip + 0.012, -0.05, 0.006, 0.006); // trigger guard
+            b.bx(Bolt, Accent, stock + 0.005, stock + 0.03, 0.04, 0.012, 0.022); // top lever (opens the action)
+            // Ladder sight: base + raised leaf frame.
+            let lz = bz + 0.03;
+            b.bx(Sight, Metal, lz, lz + 0.03, 0.043, 0.03, 0.012);
+            b.raw(Sight, Metal, Shape::Box, Vec3::new(0.0, 0.07, -(lz + 0.01)), Vec3::new(0.026, 0.05, 0.006), Quat::from_rotation_x(0.35));
+            b.sight(l - 0.03, 0.035, 0.016);
         }
         FragGrenade | FlashGrenade | SmokeGrenade => {
             grip = l * 0.5;
@@ -1181,5 +1274,41 @@ mod tests {
             d2.step(0.3, 0.0, 0.02);
         }
         assert!(d2.resting && d2.pos.is_finite());
+    }
+
+    #[test]
+    fn char5_launcher_glow_and_dropped_mags() {
+        // Launcher: fat barrel (>= 50 mm, ~2x a rifle barrel), wood, long gun, two hands, grip behind the fore-end.
+        assert_eq!(GunFamily::from_id("gl40"), Some(GunFamily::Launcher));
+        let s = gun_spec(GunFamily::Launcher, 0.73, false, 1961);
+        assert_eq!(s.furniture, Furniture::Wood);
+        assert!(s.long_gun && s.two_handed && s.grip_from_butt < s.foregrip_from_butt && s.foregrip_from_butt < s.length);
+        let barrel = s.parts.iter().find(|p| p.tag == PartTag::Barrel).unwrap();
+        let rifle = gun_spec(GunFamily::ClassicAssault, 0.88, false, 1955);
+        let rb = rifle.parts.iter().find(|p| p.tag == PartTag::Barrel).unwrap();
+        assert!(barrel.size.x >= 0.05 && barrel.size.x >= 2.0 * rb.size.x, "launcher barrel {} vs rifle {}", barrel.size.x, rb.size.x);
+        // At the jury scale (~467 px/m) the barrel is >= 23 px thick.
+        assert!(barrel.size.x * 467.0 >= 23.0);
+        // Glow: sleeve slightly fatter than the barrel; ramp dark -> red -> orange.
+        let g = s.glow_parts(0.0025);
+        assert_eq!(g.len(), 1);
+        assert!(g[0].size.x > barrel.size.x);
+        assert!(barrel_glow(0.1).is_none());
+        let (r1, _) = barrel_glow(0.4).unwrap();
+        let (r2, _) = barrel_glow(0.75).unwrap();
+        let (r3, e3) = barrel_glow(1.0).unwrap();
+        assert!(r1[0] > 5.0 * r1[1], "red at 0.4: {r1:?}");
+        assert!(r2[1] > r1[1] && r3[1] > r2[1], "greener (orange) as it heats");
+        assert!(e3 > barrel_glow(0.4).unwrap().1);
+        // Dropped mags: rifle yes (its banana segments), revolver / pump / bolt no, launcher drops its case.
+        assert!(rifle.dropped_mag().is_some_and(|v| v.len() >= 4));
+        assert!(gun_spec(GunFamily::Revolver, 0.28, false, 1955).dropped_mag().is_some(), "speed-loader");
+        assert!(gun_spec(GunFamily::Pistol, 0.17, false, 1950).dropped_mag().is_some(), "pistol mag in the grip");
+        assert!(gun_spec(GunFamily::PumpShotgun, 1.0, false, 1950).dropped_mag().is_none());
+        assert!(gun_spec(GunFamily::BoltSniper, 1.12, false, 1955).dropped_mag().is_none());
+        assert!(s.dropped_mag().is_some());
+        for fam in [GunFamily::FragGrenade, GunFamily::Crossbow] {
+            assert!(gun_spec(fam, 0.8, false, 1960).glow_parts(0.0).is_empty() || fam == GunFamily::Crossbow);
+        }
     }
 }

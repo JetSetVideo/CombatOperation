@@ -1,0 +1,10 @@
+{
+  "duration": 7,
+  "shots_at": [3.9, 4.05, 4.2, 4.4, 4.7, 5.2, 6.0],
+  "mission": 0,
+  "god": true,
+  "keys": [
+    {"t": 0.0, "label": "start"},
+    {"t": 0.5, "aim_at": "nearest_bot_chest", "aim": true, "label": "ARMS: look at the nearest bot (CO_ARMS_TEST_BLAST=4,bot,2 goes off 2 m in front of him)"}
+  ]
+}

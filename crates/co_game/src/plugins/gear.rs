@@ -35,7 +35,8 @@ impl Plugin for GearPlugin {
             .add_systems(Startup, init_gear_assets)
             .add_systems(PostStartup, gun_rack)
             .add_systems(Update, (attach_gear, write_grips).chain().in_set(CoSet::Movement))
-            .add_systems(Update, place_gear.in_set(CoSet::Rig));
+            .init_resource::<MagDrops>()
+            .add_systems(Update, (place_gear, barrel_glow, mag_drops).chain().in_set(CoSet::Rig));
     }
 }
 
@@ -53,6 +54,12 @@ pub struct GunModel {
     pub meshes: [Option<Handle<Mesh>>; 3],
     /// Index into `FURNITURE` (which furniture child shows the furniture mesh).
     pub furn: usize,
+    /// CHAR5 (B4): barrel/suppressor glow sleeve (weapon-local), None = nothing glows (grenades, crossbow).
+    pub glow: Option<Handle<Mesh>>,
+    /// CHAR5 (B3): dropped magazine mesh centred on its own centroid + that centroid (weapon-local) + half thickness.
+    pub mag: Option<(Handle<Mesh>, Vec3, f32)>,
+    /// CHAR5 (B3): metal group without the magazine (shown while MOTION6 reports the magazine out).
+    pub metal_nomag: Option<Handle<Mesh>>,
 }
 
 /// Furniture kinds, one child entity each per item (RENDER swaps every
@@ -128,6 +135,36 @@ pub struct Gear {
 pub struct GearItem {
     pub parts: [Entity; N_PARTS],
     pub model: usize,
+    /// CHAR5 (B4): glow sleeve child + its own unlit material (per item, so each gun glows on its own heat).
+    pub glow: Entity,
+    pub glow_mat: Handle<StandardMaterial>,
+    /// Model whose glow mesh the sleeve shows, and the last heat step written to the material (u8::MAX = none).
+    pub glow_model: usize,
+    pub glow_step: u8,
+    /// CHAR5 (B3): the metal child currently shows the magazine-less mesh.
+    pub mag_hidden: bool,
+}
+
+/// CHAR5: barrel glow sleeve child of a `GearItem`.
+#[derive(Component)]
+pub struct GlowMesh;
+
+/// CHAR5 (B3): a magazine that left the gun on a reload; falls and stays (oldest removed past `MAG_KEEP`).
+#[derive(Component)]
+pub struct DroppedMag;
+
+/// Dropped magazines kept on the ground at once.
+const MAG_KEEP: usize = 30;
+
+#[derive(Resource, Default)]
+struct MagDrops {
+    /// (entity, body, half thickness)
+    list: Vec<(Entity, DropBody, f32)>,
+    /// Scheduled drop: (time to release, model index).
+    pending: Option<(f32, usize)>,
+    /// No new drop before this time (one per reload).
+    next_ok: f32,
+    total: u32,
 }
 
 #[derive(Component)]
@@ -149,6 +186,15 @@ fn part_mesh(p: &cg::GunPart) -> Mesh {
         }),
         Shape::Ball => Sphere::new(0.5).mesh().uv(12, 8).transformed_by(Transform { translation: p.center, rotation: p.rot, scale: p.size }),
     }
+}
+
+fn merge_parts(parts: &[cg::GunPart]) -> Option<Mesh> {
+    let mut it = parts.iter().map(part_mesh);
+    let mut m = it.next()?;
+    for p in it {
+        let _ = m.merge(&p);
+    }
+    Some(m)
 }
 
 fn group_mesh(spec: &GunSpec, mat: PartMat) -> Option<Mesh> {
@@ -180,6 +226,9 @@ pub fn family_of(d: &cc::WeaponDef) -> GunFamily {
             Some(cc::Throwable::Smoke) => GunFamily::SmokeGrenade,
             _ => GunFamily::FragGrenade,
         },
+        // CHAR5 (B1): any class ARMS adds this wave (the 40 mm launcher) gets the launcher model.
+        #[allow(unreachable_patterns)]
+        _ => GunFamily::Launcher,
     })
 }
 
@@ -202,10 +251,21 @@ fn init_gear_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mu
             })
         });
         let furn = FURNITURE.iter().position(|f| *f == spec.furniture).unwrap_or(1);
+        let glow = merge_parts(&spec.glow_parts(0.0025)).map(|m| meshes.add(m));
+        let mag = spec.dropped_mag().and_then(|parts| {
+            let c = parts.iter().map(|p| p.center).sum::<Vec3>() / parts.len() as f32;
+            let half = parts.iter().map(|p| p.size.x.min(p.size.y).min(p.size.z)).fold(0.0f32, f32::max) * 0.5;
+            let shifted: Vec<cg::GunPart> = parts.iter().map(|p| cg::GunPart { center: p.center - c, ..*p }).collect();
+            merge_parts(&shifted).map(|m| (meshes.add(m), c, half.max(0.012)))
+        });
         by_id.insert(d.id, models.len());
         by_name.insert(d.name.to_string(), models.len());
         names.push(d.name);
-        models.push(GunModel { id: d.id, spec, meshes: groups, furn });
+        let metal_nomag = mag.as_ref().and_then(|_| {
+            let parts: Vec<cg::GunPart> = spec.parts.iter().filter(|p| p.mat == PartMat::Metal && p.tag != cg::PartTag::Magazine).copied().collect();
+            merge_parts(&parts).map(|m| meshes.add(m))
+        });
+        models.push(GunModel { id: d.id, spec, meshes: groups, furn, glow, mag, metal_nomag });
     }
     tel.set("gear_models", models.len() as f64);
     tel.set("gear_model_tris", tris as f64);
@@ -234,7 +294,7 @@ fn part_for(m: &GunModel, i: usize) -> Option<Handle<Mesh>> {
     }
 }
 
-fn spawn_item(commands: &mut Commands, a: &GearAssets, model: usize) -> Entity {
+fn spawn_item(commands: &mut Commands, a: &GearAssets, mats: &mut Assets<StandardMaterial>, model: usize) -> Entity {
     let m = &a.models[model];
     let mut parts = [Entity::PLACEHOLDER; N_PARTS];
     let root = commands.spawn((Name::new("GearItem"), Transform::default(), Visibility::Hidden)).id();
@@ -250,14 +310,19 @@ fn spawn_item(commands: &mut Commands, a: &GearAssets, model: usize) -> Entity {
         };
         parts[i] = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat), Transform::default(), vis, GearMesh, ChildOf(root))).id();
     }
-    commands.entity(root).insert(GearItem { parts, model });
+    // Unlit (RENDER leaves unlit materials alone), so `barrel_glow` can recolour it in place.
+    let glow_mat = mats.add(StandardMaterial { base_color: Color::BLACK, unlit: true, ..default() });
+    let glow = commands
+        .spawn((Name::new("GearGlow"), Mesh3d(m.glow.clone().unwrap_or_else(|| a.empty.clone())), MeshMaterial3d(glow_mat.clone()), Transform::default(), Visibility::Hidden, GlowMesh, ChildOf(root)))
+        .id();
+    commands.entity(root).insert(GearItem { parts, model, glow, glow_mat, glow_model: model, glow_step: u8::MAX, mag_hidden: false });
     root
 }
 
 /// QA hook (CHAR3, weapon silhouettes vs labels): `CO_CHAR3_GUNS=1` hangs every catalogue model on a
 /// rack 3 m in front (+X) of the player spawn, right side toward the spawn, muzzles to +Z, in two columns
 /// (catalogue order top-down, left column first). Static, never touched by `place_gear`.
-fn gun_rack(mut commands: Commands, assets: Option<Res<GearAssets>>, spawns: Option<Res<SpawnPoints>>, mut tel: ResMut<Telemetry>) {
+fn gun_rack(mut commands: Commands, assets: Option<Res<GearAssets>>, spawns: Option<Res<SpawnPoints>>, mut mats: ResMut<Assets<StandardMaterial>>, mut tel: ResMut<Telemetry>) {
     if !std::env::var("CO_CHAR3_GUNS").is_ok_and(|v| v == "1") {
         return;
     }
@@ -269,7 +334,7 @@ fn gun_rack(mut commands: Commands, assets: Option<Res<GearAssets>>, spawns: Opt
         // Weapon -Z (muzzle) -> world +Z; weapon +X (right side) -> world -X (toward the spawn).
         let rot = Quat::from_rotation_y(std::f32::consts::PI);
         let origin = sp.player + mid - rot * Vec3::new(0.0, 0.0, -m.spec.length * 0.5);
-        let e = spawn_item(&mut commands, &a, i);
+        let e = spawn_item(&mut commands, &a, &mut mats, i);
         commands.entity(e).insert((Transform { translation: origin, rotation: rot, ..default() }, Visibility::Inherited));
         eprintln!("[char3] rack col {col} row {row}: {} ({:?}, {:.2} m)", m.id, m.spec.family, m.spec.length);
     }
@@ -324,8 +389,9 @@ fn attach_gear(
     mut commands: Commands,
     assets: Option<Res<GearAssets>>,
     level: Option<Res<LevelInfo>>,
-    q: Query<(Entity, &Actor, Has<Player>, Option<&ProportionsC>, Option<&NeedsRig>, Option<&WeaponGrip>), (Without<Gear>, Without<Unarmed>)>,
+    q: Query<(Entity, &Actor, Has<Player>, Option<&ProportionsC>, Option<&NeedsRig>, Option<&WeaponGrip>), (Without<Gear>, Without<Unarmed>, Without<RobotState>)>,
     mut cost: ResMut<GearCost>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
 ) {
     let t0 = std::time::Instant::now();
     let Some(a) = assets else { return };
@@ -365,8 +431,8 @@ fn attach_gear(
             .collect();
         // Player starts on slot 2 (COMBAT's `loadout.active = 1`); bots on their only weapon.
         let current = loadout[if is_player { 1.min(loadout.len() - 1) } else { 0 }];
-        let hand = spawn_item(&mut commands, &a, current);
-        let carried: Vec<Entity> = if is_player { loadout.iter().map(|&m| spawn_item(&mut commands, &a, m)).collect() } else { Vec::new() };
+        let hand = spawn_item(&mut commands, &a, &mut mats, current);
+        let carried: Vec<Entity> = if is_player { loadout.iter().map(|&m| spawn_item(&mut commands, &a, &mut mats, m)).collect() } else { Vec::new() };
         let strap: Vec<Entity> = if is_player {
             (0..STRAP_SEGS)
                 .map(|_| commands.spawn((Name::new("GearStrap"), Mesh3d(a.strap_mesh.clone()), MeshMaterial3d(a.strap_mat.clone()), Transform::default(), Visibility::Hidden, StrapPiece)).id())
@@ -468,6 +534,7 @@ fn set_model(item: &mut GearItem, model: usize, a: &GearAssets, parts: &mut Quer
         return;
     }
     item.model = model;
+    item.mag_hidden = false;
     let m = &a.models[model];
     for i in 0..N_PARTS {
         let Ok((mut mesh, mut vis)) = parts.get_mut(item.parts[i]) else { continue };
@@ -812,4 +879,207 @@ fn place_gear(
     tel.set("gear_bot_fore_gap_mean_cm", if n_bot_long > 0 { (bot_fore_sum / n_bot_long as f32) as f64 } else { 0.0 });
     tel.set("gear_bot_long_n", n_bot_long as f64);
     tel.set("gear_bot_fore_worst_gait", bot_worst_gait as f64);
+}
+
+// --- CHAR5 (wave 5): barrel glow (B4) + dropped magazines (B3) ------------------------------------------
+
+fn char5_off() -> bool {
+    std::env::var("CO_CHAR5_OFF").is_ok_and(|v| v == "1")
+}
+
+/// B4: the held gun's barrel glows from `WeaponHeat.heat01` (ARMS): dark below 0.25, cherry red -> red -> orange
+/// -> yellow-orange at over-heat (`co_body::gear::barrel_glow`). One unlit sleeve child per item, recoloured only
+/// when the heat step (1/32) changes. QA: `CO_CHAR5_HEAT=<0..1.2>` forces the player's heat, `CO_CHAR5_HEAT=ramp`
+/// ramps 0 -> 1.1 over 10 s and back (visual test without firing). Telemetry `gear_glow_heat`, `gear_glow_on`,
+/// `gear_glow_r/g/b` (player), `gear_glow_items` (glowing guns this frame).
+#[allow(clippy::type_complexity)]
+fn barrel_glow(
+    time: Res<Time>,
+    assets: Option<Res<GearAssets>>,
+    actors: Query<(&Gear, Option<&WeaponHeat>, Has<Player>)>,
+    mut items: Query<(&mut GearItem, &Visibility), Without<GlowMesh>>,
+    mut glows: Query<(&mut Mesh3d, &mut Visibility), (With<GlowMesh>, Without<GearItem>)>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+    mut tel: ResMut<Telemetry>,
+    mut force: Local<Option<Option<String>>>,
+) {
+    let Some(a) = assets else { return };
+    let off = char5_off();
+    let force = force.get_or_insert_with(|| std::env::var("CO_CHAR5_HEAT").ok()).clone();
+    let mut n_on = 0u32;
+    for (gear, heat, is_player) in &actors {
+        let mut h = heat.map_or(0.0, |w| w.heat01);
+        if is_player {
+            match force.as_deref() {
+                Some("ramp") => {
+                    let t = time.elapsed_secs() % 20.0;
+                    h = if t < 10.0 { t / 10.0 * 1.1 } else { (20.0 - t) / 10.0 * 1.1 };
+                }
+                Some(v) => h = v.parse::<f32>().unwrap_or(h),
+                None => {}
+            }
+        }
+        let Ok((mut item, vis)) = items.get_mut(gear.hand) else { continue };
+        let model = item.model;
+        let Ok((mut mesh, mut gvis)) = glows.get_mut(item.glow) else { continue };
+        if item.glow_model != model {
+            item.glow_model = model;
+            mesh.0 = a.models[model].glow.clone().unwrap_or_else(|| a.empty.clone());
+        }
+        let glow = if off || a.models[model].glow.is_none() || *vis == Visibility::Hidden { None } else { cg::barrel_glow(h) };
+        match glow {
+            Some((c, gain)) => {
+                let step = (h.clamp(0.0, 1.2) * 32.0).round() as u8;
+                if step != item.glow_step {
+                    item.glow_step = step;
+                    if let Some(m) = mats.get_mut(&item.glow_mat) {
+                        m.base_color = Color::linear_rgb(c[0], c[1], c[2]);
+                        m.emissive = LinearRgba::rgb(c[0] * gain, c[1] * gain, c[2] * gain);
+                    }
+                }
+                *gvis = Visibility::Inherited;
+                n_on += 1;
+                if is_player {
+                    tel.set("gear_glow_r", c[0] as f64);
+                    tel.set("gear_glow_g", c[1] as f64);
+                    tel.set("gear_glow_b", c[2] as f64);
+                }
+            }
+            None => {
+                *gvis = Visibility::Hidden;
+                if is_player {
+                    for k in ["gear_glow_r", "gear_glow_g", "gear_glow_b"] {
+                        tel.set(k, 0.0);
+                    }
+                }
+            }
+        }
+        if is_player {
+            tel.set("gear_glow_heat", h as f64);
+            tel.set("gear_glow_on", glow.is_some() as u8 as f64);
+        }
+    }
+    tel.set("gear_glow_items", n_on as f64);
+}
+
+/// B3: on the player's reload (the reload press or an empty-gun trigger pull, with rounds in reserve, mag not full)
+/// the magazine leaves the held gun `CO_CHAR5_MAG_DELAY` s later (default 0.35 s, MOTION6's "mag out" beat), falls
+/// with `DropBody` (bounce, settle on its side) and STAYS on the ground (oldest removed past 30). Guns without a
+/// detachable magazine drop nothing; the launcher drops its spent 40 mm case. QA: `CO_CHAR5_MAG_TEST=<s>` drops one
+/// every s seconds. Telemetry `gear_mag_drops` (total), `gear_mags_ground`, `gear_mag_rest`, `gear_mag_last_y`.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn mag_drops(
+    mut commands: Commands,
+    time: Res<Time>,
+    assets: Option<Res<GearAssets>>,
+    solids: Res<WorldSolids>,
+    intent: Option<Res<PlayerIntent>>,
+    mut st: ResMut<MagDrops>,
+    player: Query<(&Gear, &Transform, Option<&LoadoutView>), With<Player>>,
+    mut items: Query<(&Transform, &mut GearItem), (Without<DroppedMag>, Without<Player>)>,
+    mut mags: Query<&mut Transform, (With<DroppedMag>, Without<GearItem>, Without<Player>)>,
+    mut parts: Query<&mut Mesh3d, (With<GearMesh>, Without<GearItem>, Without<DroppedMag>)>,
+    mut tel: ResMut<Telemetry>,
+    mut cfg: Local<Option<(f32, Option<f32>)>>,
+    mut m6_seen: Local<f64>,
+) {
+    let Some(a) = assets else { return };
+    if char5_off() {
+        return;
+    }
+    let (delay, test_every) = *cfg.get_or_insert_with(|| {
+        let f = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok());
+        (f("CO_CHAR5_MAG_DELAY").unwrap_or(0.35), f("CO_CHAR5_MAG_TEST"))
+    });
+    let now = time.elapsed_secs();
+    let dt = time.delta_secs();
+    if let Ok((gear, ptf, lo)) = player.single() {
+        let model = gear.current;
+        let has_mag = a.models[model].mag.is_some();
+        let cap = cc::weapons::by_id(a.models[model].id).map_or(0, |d| d.mag);
+        // MOTION6's reload animation (board MOTION6-2) publishes the drop beat: `motion6.mag_drops` increments at the
+        // drop with the world point `motion6.mag_drop_{x,y,z}`; `motion6.mag_in` == 0 while the magazine is out of the
+        // gun. When those counters exist they drive everything; else the intent rule below (COMBAT's reload trigger).
+        // MOTION6 is live as soon as it publishes `motion6.mag_in` (from the first frame); `motion6.mag_drops` only appears
+        // WITH the first drop, so a missing count = 0 (MOTION6-review: the first drop was missed / doubled otherwise).
+        let m6_drops = tel.counters.get("motion6.mag_in").map(|_| tel.counters.get("motion6.mag_drops").copied().unwrap_or(0.0));
+        let m6_at = match (tel.counters.get("motion6.mag_drop_x"), tel.counters.get("motion6.mag_drop_y"), tel.counters.get("motion6.mag_drop_z")) {
+            (Some(x), Some(y), Some(z)) => Some(Vec3::new(*x as f32, *y as f32, *z as f32)),
+            _ => None,
+        };
+        let mag_out = tel.counters.get("motion6.mag_in").is_some_and(|v| *v < 0.5);
+        let mut drop_now: Option<(usize, Option<Vec3>)> = None;
+        if let Some(n) = m6_drops {
+            // A missing key = 0 drops (the key appears WITH the first drop); a count that goes down (new run) re-seeds.
+            if n > *m6_seen && has_mag {
+                drop_now = Some((model, m6_at));
+            }
+            *m6_seen = n;
+        } else {
+            let wants = intent.as_ref().is_some_and(|i| i.reload_pressed || (i.fire_pressed && lo.is_some_and(|l| l.ammo_in_mag == 0)));
+            let can = lo.is_some_and(|l| l.ammo_reserve > 0 && l.ammo_in_mag < cap && l.switch_phase == 0);
+            if st.pending.is_none() && now >= st.next_ok && has_mag && wants && can {
+                st.pending = Some((now + delay, model));
+                st.next_ok = now + delay + 0.6;
+            }
+        }
+        if test_every.is_some_and(|e| now >= st.next_ok && now > e) && st.pending.is_none() && has_mag {
+            st.pending = Some((now + delay, model));
+            st.next_ok = now + test_every.unwrap_or(1.0).max(delay + 0.1);
+        }
+        if let Some((at, m)) = st.pending {
+            if now >= at {
+                st.pending = None;
+                drop_now = Some((m, None));
+            }
+        }
+        // Magazine-less gun while the magazine is out (MOTION6) or between our own trigger and the drop.
+        if let Ok((_, mut item)) = items.get_mut(gear.hand) {
+            let hide = !char5_off() && has_mag && (mag_out || st.pending.is_some_and(|(_, m)| m == model) && m6_drops.is_none());
+            if hide != item.mag_hidden && item.model == model {
+                if let (Some(nm), Ok(mut mesh)) = (a.models[model].metal_nomag.as_ref(), parts.get_mut(item.parts[0])) {
+                    mesh.0 = if hide { nm.clone() } else { a.models[model].meshes[0].clone().unwrap_or_else(|| a.empty.clone()) };
+                    item.mag_hidden = hide;
+                }
+            }
+            tel.set("gear_mag_hidden", item.mag_hidden as u8 as f64);
+        }
+        if let Some((m, at)) = drop_now {
+            {
+                if let (Some((mesh, centre, half)), Ok((itf, _))) = (a.models[m].mag.as_ref(), items.get(gear.hand)) {
+                    let pos = at.unwrap_or(itf.translation + itf.rotation * *centre);
+                    let side = ptf.rotation * Vec3::X;
+                    let k = st.total as f32;
+                    let body = DropBody::new(pos, itf.rotation, side * 0.35 + Vec3::Y * 0.2, Vec3::new(2.0 + (k * 1.3).sin(), 1.0, 1.5 * (k * 0.7).cos()));
+                    let e = commands
+                        .spawn((Name::new("DroppedMag"), Mesh3d(mesh.clone()), MeshMaterial3d(a.metal.clone()), Transform::from_translation(pos).with_rotation(itf.rotation), Visibility::Inherited, DroppedMag))
+                        .id();
+                    st.list.push((e, body, *half));
+                    st.total += 1;
+                    if st.list.len() > MAG_KEEP {
+                        let (old, _, _) = st.list.remove(0);
+                        commands.entity(old).despawn();
+                    }
+                }
+            }
+        }
+    }
+    let mut resting = 0u32;
+    let mut last_y = 0.0f32;
+    for (e, body, half) in st.list.iter_mut() {
+        if !body.resting {
+            let ground = solids.ground_height(body.pos.x, body.pos.z, body.pos.y + 0.05);
+            body.step(dt, ground, *half);
+        }
+        resting += body.resting as u32;
+        last_y = body.pos.y;
+        if let Ok(mut t) = mags.get_mut(*e) {
+            t.translation = body.pos;
+            t.rotation = body.rot;
+        }
+    }
+    tel.set("gear_mag_drops", st.total as f64);
+    tel.set("gear_mags_ground", st.list.len() as f64);
+    tel.set("gear_mag_rest", resting as f64);
+    tel.set("gear_mag_last_y", last_y as f64);
 }

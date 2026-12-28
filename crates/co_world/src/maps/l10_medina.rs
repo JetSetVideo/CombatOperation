@@ -114,6 +114,8 @@ fn gate(k: &mut Kit, rz: usize, z: f32) {
 
 pub fn build() -> Kit {
     let mut k = Kit::new(10, "Tangier Medina", 80.0, 80.0, 30.0);
+    // R5 (wave 5, SETS5): a hot spring day on the sun-baked roofs, >= 38 C (the hottest level; barrels cool slowest).
+    k.l.ambient_c = 38.0;
     k.ground(Dirt, srgb(0.78, 0.72, 0.62));
 
     // --- blocks (cafe at (3,8) and the safe house at (8,3) get real interiors)
@@ -271,6 +273,7 @@ pub fn build() -> Kit {
     rooftops(&mut k);
     market(&mut k);
     minaret(&mut k, mc);
+    wave5(&mut k);
     k
 }
 
@@ -495,4 +498,37 @@ fn minaret(k: &mut Kit, c: Vec3) {
     for p in &mut k.l.props[n0..] {
         p.tag = format!("{} minaret landmark", p.tag);
     }
+}
+
+/// Wave 5 (SETS5): D1 altitude piece, D2 biome layers (sky / mid / near, weather tie-in), PhysPropDef placements.
+fn wave5(k: &mut Kit) {
+    use super::kit_d as kd;
+    use crate::def::PropKind;
+    // D1: the tower of block (4,3) (roof 9.5) made reachable from the west-roof route block (5,3) (roof 6.5): a flight
+    // over the alley onto it, then a belvedere (14.0) with a kiosk on the tower roof.
+    let lime = [0.95, 0.94, 0.90];
+    // (the flight overhangs the 1.5 m alley and lands on the tower roof edge; it keeps 0.65 m off the x -9.25 route leg)
+    kd::flight(k, v(-9.9, 6.5, -31.0), Dir::W, 1.2, 3.0, Plaster, [0.90, 0.86, 0.78], BLUE, "d1 medina tower");
+    kd::flight(k, v(-14.0, 9.5, -31.0), Dir::W, 1.2, 4.5, Plaster, [0.90, 0.86, 0.78], BLUE, "d1 medina belvedere");
+    kd::terrace(k, -22.8, -33.0, -18.8, -29.0, 9.5, 14.0, Plaster, lime, BLUE, "belvedere");
+    for (a, b) in [(v(-22.7, 14.0, -32.9), v(-18.9, 14.0, -32.9)), (v(-22.7, 14.0, -29.1), v(-18.9, 14.0, -29.1)), (v(-22.7, 14.0, -32.9), v(-22.7, 14.0, -29.1))] {
+        kd::rail_props(k, a, b, CEDAR);
+    }
+    for (x, z) in [(-22.4f32, -32.6f32), (-19.2, -32.6), (-22.4, -29.4), (-19.2, -29.4)] {
+        k.prop(Cylinder, v(x, 15.2, z), v(0.18, 2.4, 0.18), Vec3::ZERO, CEDAR, Wood, "kiosk post landmark");
+    }
+    k.prop(Sphere, v(-20.8, 16.5, -31.0), v(4.4, 1.6, 4.4), Vec3::ZERO, TILES[0], Plaster, "kiosk dome landmark");
+    k.prop(Cylinder, v(-20.8, 17.5, -31.0), v(0.12, 0.8, 0.12), Vec3::ZERO, [0.85, 0.70, 0.25], Steel, "kiosk finial");
+    k.l.altitude_hint = 14.0;
+    kd::biome_layers(k, kd::Biome::Desert, 981, 16, 24);
+    // near layer on the reel line: right of the spawn's first 20 m
+    let (s, yaw) = (k.l.player_spawn, k.l.player_yaw);
+    let fwd = v(-yaw.sin(), 0.0, -yaw.cos());
+    kd::near_strip(k, s + fwd * 4.0, s + fwd * 22.0, 3.0, 8, kd::Biome::Desert, crate::def::Weather::Clear, 391);
+    kd::phys(k, PropKind::ExplosiveBarrel, v(76.0, 0.0, -58.0), 1.70, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(-42.0, 0.0, 76.0), 2.70, "w5 ammocrate");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(-62.0, 0.0, 76.0), 1.10, "w5 explosivebarrel");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(-70.0, 0.0, 0.0), 0.60, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(70.0, 0.0, 0.0), 2.50, "w5 ammocrate");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(76.0, 0.0, -42.0), 0.30, "w5 explosivebarrel");
 }

@@ -158,6 +158,37 @@ pub struct MotionState {
     /// weapon-local sample points: the clearance then tests the real stock/receiver/magazine.
     pub gun: Option<co_body::gear::GunSpec>,
     pub gun_pts: Vec<Vec3>,
+    /// MOTION6: action clocks (reload / swap / pickup / kick), set by the client before `step`.
+    pub action: crate::action::Driver,
+    /// MOTION6: cues crossed this step with their character-local point (cleared every step).
+    pub action_cues: Vec<(crate::action::Cue, Vec3)>,
+    /// MOTION6: this step's action outputs (telemetry / tests).
+    pub action_out: ActionOut,
+    /// MOTION6: GEAR model's magazine: (centre offset from the firing palm in the bore frame x right /
+    /// y up / z forward, half height), None = class defaults.
+    pub mag_part: Option<(Vec3, f32)>,
+    /// MOTION6: last support-palm override (smooths the jump when an action changes segment).
+    pub l_prev: Option<Vec3>,
+}
+
+/// MOTION6 action outputs of one step (character-local points).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ActionOut {
+    /// An action drives the support hand this step.
+    pub left_active: bool,
+    /// Support palm target and the palm the arm IK reached.
+    pub left_target: Vec3,
+    pub left_palm: Vec3,
+    /// The key-frame target before smoothing (the work point itself: well, slide, port, pouch).
+    pub left_key: Vec3,
+    /// Firing palm (on the grip) and the magazine well point.
+    pub right_palm: Vec3,
+    pub mag_well: Vec3,
+    /// Kick: ankle / ball of the kicking foot.
+    pub kick_ankle: Vec3,
+    pub kick_ball: Vec3,
+    pub props: crate::action::PropState,
+    pub hold_w: f32,
 }
 
 impl MotionState {
@@ -214,6 +245,11 @@ impl MotionState {
             hit_count: 0,
             gun: None,
             gun_pts: Vec::new(),
+            action: crate::action::Driver::default(),
+            action_cues: Vec::with_capacity(4),
+            action_out: ActionOut::default(),
+            mag_part: None,
+            l_prev: None,
         }
     }
 
@@ -228,6 +264,12 @@ impl MotionState {
         if !same {
             self.gun = spec.cloned();
             self.gun_pts = spec.map(crate::fit::spec_points).unwrap_or_default();
+            // MOTION6: the magazine part relative to the firing palm (bore frame), for the reload hands.
+            self.mag_part = spec.and_then(|sp| {
+                let m = sp.parts.iter().find(|p| p.tag == co_body::gear::PartTag::Magazine)?;
+                let c = m.center;
+                Some((Vec3::new(c.x, c.y + sp.grip_drop, -c.z - sp.grip_from_butt), m.size.y * 0.5))
+            });
         }
     }
 
@@ -396,6 +438,11 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
     let prm = MotionParams::from_skeleton(&sk, inp.loadout_mass, inp.loadout_bulk).with_mults(inp.extra.mults);
     st.params = prm;
     st.footfalls.clear();
+    // MOTION6: action clocks advance here (the client hands in the controller's copy rewound by the frame).
+    st.action_cues.clear();
+    let mut cues_now: Vec<crate::action::Cue> = Vec::new();
+    st.action.advance(dt, &mut cues_now);
+    let ap = st.action.sample();
     // Limp severity: limp multiplier 1.0 -> 0, 0.55 (badly hurt leg) -> 1.
     let limp_m = if inp.extra.limp > 0.0 { inp.extra.limp.clamp(0.3, 1.0) } else { 1.0 };
     let sev_t = ((1.0 - limp_m) / 0.45).clamp(0.0, 1.0);
@@ -434,6 +481,9 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
     let sneak = st.sneak > 0.5;
     let gs = shape(vn, sneak, st.crouch);
     let rest_h = sk.stand_pelvis - 0.025 * s - st.crouch * 0.36 * sk.leg - st.sneak * 0.06 * sk.leg - 0.03 * vn.min(2.0) * s;
+    // MOTION6 pickup squat (deeper than the crouch: the support hand reaches the floor) and kick dip.
+    let kick_k = ap.kick.map_or(0.0, |k| k.chamber.max(k.extend));
+    let rest_h = rest_h - PICK_SQUAT * sk.leg * ap.squat * (1.0 - st.crouch * 0.6) - 0.04 * sk.leg * kick_k;
 
     // ---- takeoff / landing / step-ups ---------------------------------------------------
     let landed = inp.grounded && !st.was_grounded;
@@ -772,6 +822,25 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
         pose.set(jt, to_local(toe));
     }
     st.ground_clearance_min = clearance;
+    // MOTION6 kick (C1): the right leg chambers then extends forward (push kick, heel leading); the planted
+    // foot state is untouched, so the leg returns onto it when the kick recovers.
+    if let (Some(kp), true) = (ap.kick, st.prone < 0.3) {
+        let hip = pose.get(Joint::HipR);
+        let (ank0, heel0, ball0, toe0) = (pose.get(Joint::AnkleR), pose.get(Joint::HeelR), pose.get(Joint::BallR), pose.get(Joint::ToeTipR));
+        let tgt = hip + crate::action::kick_ankle(ank0 - hip, sk.leg, kp);
+        let (knee, ankle) = two_bone(hip, tgt, sk.thigh, sk.shin, Vec3::new(0.0, 0.35, -1.0));
+        let shin0 = (ank0 - pose.get(Joint::KneeR)).normalize_or(Vec3::NEG_Y);
+        let shin1 = (ankle - knee).normalize_or(Vec3::NEG_Y);
+        // Foot follows the shin, then flexes toes-up at the strike (sole toward the target).
+        let q = Quat::from_axis_angle(Vec3::X, 0.75 * kp.extend - 0.35 * kp.chamber * (1.0 - kp.extend)) * Quat::from_rotation_arc(shin0, shin1);
+        pose.set(Joint::KneeR, knee);
+        pose.set(Joint::AnkleR, ankle);
+        pose.set(Joint::HeelR, ankle + q * (heel0 - ank0));
+        pose.set(Joint::BallR, ankle + q * (ball0 - ank0));
+        pose.set(Joint::ToeTipR, ankle + q * (toe0 - ank0));
+        st.action_out.kick_ankle = ankle;
+        st.action_out.kick_ball = ankle + q * (ball0 - ank0);
+    }
 
     // ---- upper body (local space) ---------------------------------------------------------
     let pel_l = to_local(pelvis_w);
@@ -783,6 +852,8 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
     // MOTION4: a crouched shooter aiming a long gun keeps the trunk more upright (head above the stock).
     let aim_pre = inp.ads.clamp(0.0, 1.0).max(st.shoulder) * matches!(inp.extra.grip, Some(g) if g.long_gun()) as i32 as f32;
     let lean_f = gs.lean + 0.35 * st.crouch * (1.0 - 0.5 * aim_pre) + 0.1 * st.sneak + SPRINT_LEAN * st.sprint - 0.30 * fl * fl_k * fd.z - crate::react::ROCK * rk;
+    // MOTION6: pickup bends over the item; the kick leans the trunk back against the strike.
+    let lean_f = lean_f + PICK_LEAN * ap.lean - 0.20 * ap.kick.map_or(0.0, |k| k.extend);
     let roll = 0.32 * st.lean + limp_lurch + 0.22 * fl * fl_k * fd.x - 0.03 * idle_side * iw * npc_k;
     let tw_aim = ang_diff(inp.aim_yaw, yaw).clamp(-1.5, 1.5);
     // Bladed stance with a long gun in both hands: the chest turns ~32 deg to the right of the
@@ -807,7 +878,7 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
     pose.set(Joint::Neck, neck);
     // Pose-level aim blend: ADS, or shouldered because this actor just fired; a flinch drops it.
     let handgun = matches!(inp.extra.grip, Some(g) if !g.long_gun() && g.length_m > 0.0);
-    let pose_ads = (inp.ads.clamp(0.0, 1.0).max(st.shoulder) * (1.0 - 0.6 * fl.min(1.0))).clamp(0.0, 1.0);
+    let pose_ads = (inp.ads.clamp(0.0, 1.0).max(st.shoulder) * (1.0 - 0.6 * fl.min(1.0))).clamp(0.0, 1.0).min(ap.ads_cap);
     st.pose_ads = pose_ads;
     // Head looks along the aim; at ADS with a long gun it tilts onto the stock (cheek weld).
     let cheek = match inp.extra.grip {
@@ -818,7 +889,7 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
     // MOTION5 (H1, J30 "head above the sight line, not behind it"): at ADS the head cants further and
     // the neck flexes toward the stock so the right eye comes over the bore (V3: eye 9-12 cm left of it).
     let weld_k = cheek / 0.26;
-    let qh = Quat::from_rotation_y(tw_aim + st.hits.twist * 0.5 + look_yaw) * Quat::from_rotation_z(-roll * 0.6 - cheek - WELD_CANT * weld_k) * Quat::from_rotation_x(-lean_f * 0.3 + pa * 0.55 - 1.7 * cheek);
+    let qh = Quat::from_rotation_y(tw_aim + st.hits.twist * 0.5 + look_yaw) * Quat::from_rotation_z(-roll * 0.6 - cheek - WELD_CANT * weld_k) * Quat::from_rotation_x(-lean_f * 0.3 + pa * 0.55 - 1.7 * cheek - ap.look);
     // Head snap (MOTION3): the head is thrown along the shot (headshots: 20-45 deg in ~50 ms).
     let sd = Vec3::new(st.hits.snap_dir.x, 0.0, st.hits.snap_dir.z).normalize_or(Vec3::Z);
     let qh = Quat::from_axis_angle(Vec3::Y.cross(sd).normalize_or(Vec3::X), st.hits.snap) * qh;
@@ -887,6 +958,15 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
         };
         d = d.lerp(port, sprint_k).normalize_or(d);
     }
+    // MOTION6: reload tilt (muzzle up / toward the support side so the well faces the support hand;
+    // break-open / revolver muzzle up-down) and the pickup's muzzle-down.
+    if ap.pitch != 0.0 || ap.yaw != 0.0 {
+        d = Quat::from_rotation_y(ap.yaw) * d;
+        let ax = d.cross(Vec3::Y).normalize_or(Vec3::X);
+        let cur = d.y.clamp(-1.0, 1.0).asin();
+        let pitch = (cur + ap.pitch).clamp(-1.35, 1.35) - cur;
+        d = (Quat::from_axis_angle(ax, pitch) * d).normalize_or(d);
+    }
     st.bore = d;
     let gr = d.cross(Vec3::Y).normalize_or(Vec3::X);
     let gu = gr.cross(d);
@@ -910,6 +990,10 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
         let w = smoothstep(st.hold) * g.held as i32 as f32;
         pose.set(Joint::ShoulderL, sh_l + (fc * HG_PROTRACT[0] + rc * HG_PROTRACT[1]) * s * w);
     }
+    // MOTION6 pickup: the support shoulder drops and reaches toward the item.
+    if ap.squat > 0.0 {
+        pose.set(Joint::ShoulderL, pose.get(Joint::ShoulderL) + (fc * 0.07 - uc * 0.05 - rc * 0.02) * s * ap.squat);
+    }
     let sh_l = pose.get(Joint::ShoulderL);
     let mut caps = Vec::new();
     if inp.extra.grip.is_some() && st.prone < 0.5 {
@@ -930,14 +1014,69 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
             pose.set(Joint::FingerTipL, wr_l + (d * 0.3 + gr * 0.4 - gu * 0.6).normalize_or(d) * sk.hand);
         }
         Some(g) => {
-            st.hold += ((g.held as i32 as f32) - st.hold) * (dt * 10.0).min(1.0);
+            match ap.hold_w {
+                // MOTION6: swap on COMBAT's switch clock (holster / draw shares, GEAR hands over at 50 %).
+                Some(hw) if g.length_m > 0.0 => st.hold = hw,
+                _ => st.hold += ((g.held as i32 as f32) - st.hold) * (dt * 10.0).min(1.0),
+            }
             // The model's points only when it matches the grip GEAR reports (same length).
             let gun = st.gun.as_ref().filter(|m| (m.length - g.length_m).abs() < 0.01).map(|m| (st.gun_pts.as_slice(), m.grip_drop));
-            let arm = ArmFrame { sk: &sk, sh_r, sh_l, rc, uc, fc, pel: pel_l, d, gr, gu, ads, phase: st.phase, moving, eye, sprint: sprint_k, kick, caps: &caps, gun, npc: inp.extra.npc, crouch: st.crouch, warm: st.gun_push };
-            let held = grip_targets(&arm, &g);
+            let pull = (rc * ap.pull.x + uc * ap.pull.y + fc * ap.pull.z) * s;
+            let arm = ArmFrame { sk: &sk, sh_r, sh_l, rc, uc, fc, pel: pel_l, d, gr, gu, ads, phase: st.phase, moving, eye, sprint: sprint_k, kick, caps: &caps, gun, npc: inp.extra.npc, crouch: st.crouch, warm: st.gun_push, pull };
+            let mut held = grip_targets(&arm, &g);
             st.gun_push = held.push;
             let away = holster_targets(&arm, &g);
             let w = smoothstep(st.hold);
+            // ---- MOTION6 actions on the held targets (gun pull applied in grip_targets before the clearance)
+            let pr = held.palm[0];
+            let class = st.action.reload.map(|r| r.plan.class);
+            let well = match (class, st.mag_part) {
+                (Some(c), Some((off, half))) if matches!(c, crate::action::ReloadClass::PistolMag) => off - Vec3::Y * (half * 0.9),
+                (Some(c), Some((off, _))) if matches!(c, crate::action::ReloadClass::SmgMag | crate::action::ReloadClass::RifleMag) => off,
+                (Some(c), _) => crate::action::work_points(c).1,
+                (None, _) => Vec3::new(0.0, -0.06, 0.12),
+            };
+            let gun_pt = |v: Vec3| pr + (gr * v.x + gu * v.y + d * v.z) * s;
+            let mag_well = gun_pt(well);
+            st.action_out.right_palm = pr;
+            st.action_out.mag_well = mag_well;
+            st.action_out.left_active = false;
+            if let Some((ta, tb, bw)) = ap.left {
+                use crate::action::Tgt;
+                let hold_l = held.palm[1];
+                let resolve = |t: Tgt| -> (Vec3, Vec3) {
+                    match t {
+                        Tgt::Hold => (held.palm[1], held.dir[1]),
+                        Tgt::Along(f, v) => (pr + (hold_l - pr) * f + (gr * v.x + gu * v.y + d * v.z) * s, if f > 0.9 { held.dir[1] } else { (d * 0.45 - gu * 0.55 - gr * 0.2).normalize_or(d) }),
+                        Tgt::Gun(v) => (gun_pt(v), (d * 0.45 - gu * 0.55 - gr * 0.2).normalize_or(d)),
+                        Tgt::Mag(v) => (gun_pt(well + v), (d * 0.35 + gr * 0.25 - gu * 0.6).normalize_or(d)),
+                        Tgt::Belt(v) => (pel_l + (rc * v.x + uc * v.y + fc * v.z) * s, (-uc * 0.8 + fc * 0.3).normalize_or(-uc)),
+                        Tgt::Chest(v) => (neck + (rc * v.x + uc * v.y + fc * v.z) * s, (fc * 0.7 + rc * 0.5).normalize_or(fc)),
+                        Tgt::World(p) => (to_local(p), (-Vec3::Y * 0.8 + fc * 0.4).normalize_or(-Vec3::Y)),
+                    }
+                };
+                let (pa_, da) = resolve(ta);
+                let (pb, db) = resolve(tb);
+                let mut palm = pa_.lerp(pb, bw);
+                if let Some(prev) = st.l_prev {
+                    palm = prev.lerp(palm, (dt * 30.0).min(1.0));
+                }
+                st.l_prev = Some(palm);
+                held.palm[1] = palm;
+                held.dir[1] = da.lerp(db, bw).normalize_or(db);
+                st.action_out.left_active = true;
+                // (the requested palm after the 33 ms smoothing: reach = IK miss, not transit lag)
+                st.action_out.left_target = palm;
+                st.action_out.left_key = pa_.lerp(pb, bw);
+            } else {
+                st.l_prev = None;
+            }
+            st.action_out.props = ap.props;
+            st.action_out.hold_w = st.hold;
+            // Swap transit: the firing hand arcs outside the torso (over the shoulder to the sling, beside
+            // the hip to the holster) instead of cutting through the chest.
+            let via = if g.long_gun() { (rc * 0.20 + uc * 0.12 + fc * 0.06) * s } else { (rc * 0.10 + fc * 0.12 + uc * 0.04) * s };
+            let arc_r = if ap.hold_w.is_some() { 4.0 * w * (1.0 - w) } else { 0.0 };
             // A bot's hit knocks the support hand off the weapon for a moment (reads in the main view).
             let release = if inp.extra.npc { (fl * 2.0).min(0.95) } else { 0.0 };
             let mix = |a: Vec3, b: Vec3| a.lerp(b, w);
@@ -948,7 +1087,8 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
                     let wl = w * (1.0 - release);
                     (away.palm[k].lerp(held.palm[k], wl), away.dir[k].lerp(held.dir[k], wl).normalize_or(held.dir[k]), away.pole[k].lerp(held.pole[k], wl))
                 } else {
-                    (mix(away.palm[k], held.palm[k]), mixd(away.dir[k], held.dir[k]), mix(away.pole[k], held.pole[k]))
+                    let arc = if k == 0 { via * arc_r } else { Vec3::ZERO };
+                    (mix(away.palm[k], held.palm[k]) + arc, mixd(away.dir[k], held.dir[k]), mix(away.pole[k], held.pole[k]))
                 };
                 // GEAR reads palm = Wrist + 0.42 (FingerTip - Wrist); hand axis = FingerTip - Wrist
                 // (right hand: exactly the bore direction `d`).
@@ -956,6 +1096,9 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
                 pose.set(je, el);
                 pose.set(jw, wr);
                 pose.set(jf, wr + hd * sk.hand);
+                if k == 1 {
+                    st.action_out.left_palm = wr + hd * PALM_AT * sk.hand;
+                }
             }
         }
     }
@@ -982,6 +1125,26 @@ pub fn step(st: &mut MotionState, inp: &MotionInput, dt: f32) -> Pose {
         pose.joints[j] += st.hits.off[j];
     }
     pose.root_offset = Vec3::new(0.0, pel_y - root.y - sk.stand_pelvis, 0.0);
+    // MOTION6: cue points (character-local): magazine at the well (pistol: falls free) or in the support
+    // hand (rifles / SMGs strip and drop it, revolver loader), shells at the hand, kick at the foot.
+    for c in cues_now {
+        use crate::action::{Cue, ReloadClass};
+        let o = &st.action_out;
+        let at = match c {
+            Cue::MagOut | Cue::MagIn => o.mag_well,
+            Cue::MagDrop => {
+                if st.action.reload.is_some_and(|r| r.plan.class == ReloadClass::PistolMag) || st.action_out.mag_well == Vec3::ZERO {
+                    o.mag_well
+                } else {
+                    o.left_palm
+                }
+            }
+            Cue::KickContact | Cue::KickDone => o.kick_ball,
+            Cue::CasesOut | Cue::Rack | Cue::BreakOpen | Cue::BreakClose | Cue::CylOut | Cue::CylIn | Cue::BoltOpen | Cue::BoltClose | Cue::ReloadDone => o.right_palm,
+            Cue::ShellIn | Cue::PickupGrab | Cue::PickupDone => o.left_palm,
+        };
+        st.action_cues.push((c, at));
+    }
 
     // ---- outputs --------------------------------------------------------------------------
     let contact = if !inp.grounded {
@@ -1052,6 +1215,10 @@ pub const SHORT_LOW: f32 = -0.68;
 /// MOTION5: support shoulder roll forward / in with a two-hand handgun hold (x scale, m).
 pub const HG_PROTRACT: [f32; 2] = [0.09, 0.05];
 
+/// MOTION6: pickup squat (share of the leg the pelvis drops, on top of the crouch) and trunk lean (rad).
+pub const PICK_SQUAT: f32 = 0.55;
+pub const PICK_LEAN: f32 = 1.0;
+
 /// Palm position along the hand (wrist -> finger tip), shared with GEAR's `place_gear`.
 pub const PALM_AT: f32 = 0.42;
 /// MOTION4: bots' hit reaction gain (torso throw, knee dip, weapon knocked down) over the player's.
@@ -1092,6 +1259,8 @@ struct ArmFrame<'a> {
     crouch: f32,
     /// Last frame's clearance push (warm start).
     warm: Vec3,
+    /// MOTION6: action pull of the whole weapon (reload: in toward the chest), before the clearance.
+    pull: Vec3,
 }
 
 /// MOTION4 clearance of the weapon whose bore point at the butt is `butt` (MOTION's palm rule:
@@ -1189,6 +1358,8 @@ fn grip_targets(a: &ArmFrame, g: &GripInput) -> ArmTargets {
         // clearance, so the kick never drives the butt INTO the shoulder: the body takes it).
         pr -= d * a.kick;
         pl -= d * a.kick;
+        pr += a.pull;
+        pl += a.pull;
         // MOTION4: keep the stock/receiver/magazine out of the cheek, vest and shoulder (capsule
         // clearance on GEAR's model: a translation, so the bore keeps its direction).
         let push = clear(a, pr - d * gfb + gu * 0.065 * s, gfb, g.length_m.max(gfb + 0.1));
@@ -1229,6 +1400,7 @@ fn grip_targets(a: &ArmFrame, g: &GripInput) -> ArmTargets {
         if over > 0.0 {
             pr -= d * over * 1.1;
         }
+        pr += a.pull;
         // MOTION4: keep the gun and the gun hand out of the thighs / belly (crouched low ready).
         let butt = pr - d * g.grip_from_butt.max(0.03) + gu * 0.06 * s;
         let push = clear(a, butt, g.grip_from_butt.max(0.03), g.length_m.max(0.12));
@@ -1260,9 +1432,10 @@ fn holster_targets(a: &ArmFrame, g: &GripInput) -> ArmTargets {
         return ArmTargets { palm: [hang_r, hang_l], dir: [down, down], pole: [-a.fc + a.rc * 0.3, -a.fc - a.rc * 0.3], push: Vec3::ZERO };
     }
     if g.long_gun() {
-        // Hand at the sling over the right shoulder, behind the clavicle.
-        let pr = a.sh_r - a.fc * 0.10 * s + a.uc * 0.05 * s - a.rc * 0.02 * s;
-        ArmTargets { palm: [pr, hang_l], dir: [a.uc, down], pole: [a.fc * 0.8 - a.uc * 0.3 + a.rc * 0.4, -a.fc - a.rc * 0.3], push: Vec3::ZERO }
+        // Hand at the sling behind the right shoulder (MOTION6: lower and further back, ~17 cm from GEAR's
+        // back-carry grip, so the hand-over at 50 % of the holster is short; elbow up and out).
+        let pr = a.sh_r - a.fc * 0.13 * s - a.uc * 0.14 * s - a.rc * 0.03 * s;
+        ArmTargets { palm: [pr, hang_l], dir: [(a.uc * 0.3 - a.fc * 0.7).normalize_or(a.uc), down], pole: [a.rc * 0.7 + a.uc * 0.45 - a.fc * 0.1, -a.fc - a.rc * 0.3], push: Vec3::ZERO }
     } else {
         // Hand on the holster at the right hip.
         let pr = a.pel + a.rc * (sk.hip_half + 0.09 * s) - a.uc * 0.04 * s + a.fc * 0.01 * s;

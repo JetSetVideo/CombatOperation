@@ -183,6 +183,7 @@ pub fn build() -> Kit {
     plaza_street(&mut k);
     skyline(&mut k);
     stairwell_bay(&mut k, &fy);
+    wave5(&mut k);
     k
 }
 
@@ -550,4 +551,24 @@ fn skyline(k: &mut Kit) {
         k.prop(Box, v(x, 7.0, 72.0), v(22.0, 14.0, 10.0), Vec3::ZERO, [0.16, 0.15, 0.18], Brick, "street block");
         k.glow(Box, v(x, 1.6, 66.9), v(16.0, 2.4, 0.1), Vec3::ZERO, if i % 2 == 0 { LIT_WARM } else { NEON_PINK }, 1.2, "shopfront");
     }
+}
+
+/// Wave 5 (SETS5): D1 altitude piece, D2 biome layers (sky / mid / near, weather tie-in), PhysPropDef placements.
+fn wave5(k: &mut Kit) {
+    use super::kit_d as kd;
+    // D1 target relief = the highest walkable surface built (test sets5_d1_altitude)
+    k.l.altitude_hint = 30.0;
+    kd::belvedere(k, v(-17.2, 18.0, -43.8), Dir::S, 12.0, co_core::MaterialId::Steel, [0.40, 0.44, 0.50], [0.95, 0.75, 0.20], "roof helipad stair");
+    use crate::def::PropKind;
+    kd::stepped_hill(k, -40.0, -50.0, 14.0, 2, 2.4, Dir::S, co_core::MaterialId::Concrete, [0.42, 0.44, 0.48], [0.85, 0.70, 0.30], Some([0.20, 0.36, 0.22]), "plaza terraces");
+    kd::biome_layers(k, kd::Biome::Metro, 265, 12, 12);
+    // near layer on the reel line: right of the spawn's first 20 m
+    let (s, yaw) = (k.l.player_spawn, k.l.player_yaw);
+    let fwd = v(-yaw.sin(), 0.0, -yaw.cos());
+    kd::near_strip(k, s + fwd * 4.0, s + fwd * 22.0, 3.0, 8, kd::Biome::Metro, crate::def::Weather::Clear, 465);
+    kd::phys(k, PropKind::ExplosiveBarrel, v(32.0, 0.0, -24.0), 2.80, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(22.0, 0.0, -42.0), 2.80, "w5 ammocrate");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(34.0, 0.0, 24.0), 0.00, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(22.0, 0.0, -8.0), 0.60, "w5 ammocrate");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(24.0, 0.0, 50.0), 0.80, "w5 explosivebarrel");
 }

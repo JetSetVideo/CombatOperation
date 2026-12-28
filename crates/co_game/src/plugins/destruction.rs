@@ -154,7 +154,8 @@ fn mat_for(a: &DAssets, m: MaterialId) -> Handle<StandardMaterial> {
 }
 
 fn build_world(mut commands: Commands, solids: Res<WorldSolids>, q_mat: Query<&MeshMaterial3d<StandardMaterial>>) {
-    let input: Vec<(Aabb, MaterialId, bool)> = solids.solids.iter().map(|s| (s.aabb, s.material, s.alive && default_destructible(s.material))).collect();
+    // `chunk == u32::MAX` = a PROPS collider (plugins/props.rs simulates it): never cut into cells here.
+    let input: Vec<(Aabb, MaterialId, bool)> = solids.solids.iter().map(|s| (s.aabb, s.material, s.alive && s.chunk != u32::MAX && default_destructible(s.material))).collect();
     let t0 = std::time::Instant::now();
     let mut w = DestructionWorld::new(&input);
     // Dead-at-load solids never collide.

@@ -1,0 +1,25 @@
+{
+ "duration": 14.0,
+ "mission": 10,
+ "god": true,
+ "shot_every": 0.5,
+ "keys": [
+  {
+   "t": 0.0,
+   "cam": {
+    "pos": [
+     -4.0,
+     8.5,
+     58.0
+    ],
+    "look_at": [
+     -11.5,
+     6.0,
+     55.0
+    ],
+    "fov": 55
+   },
+   "label": "TACTICS4 entrance rappel M10 (CO_TACTICS4_TEST_ENTRANCE=all@0.3)"
+  }
+ ]
+}

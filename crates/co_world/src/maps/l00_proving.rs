@@ -77,6 +77,7 @@ pub fn build() -> Kit {
     k.l.ink = i;
     k.l.accents = a;
     dress(&mut k);
+    wave5(&mut k);
     k
 }
 
@@ -197,3 +198,21 @@ fn dress(k: &mut Kit) {
     k.prop(Cone, v(18.7, 4.8, -27.5), v(0.4, 1.3, 0.4), v(0.0, 0.0, FRAC_PI_2 + 0.25), [1.0, 0.45, 0.1], Fabric, "windsock");
 }
 
+/// Wave 5 (SETS5): D1 altitude piece, D2 biome layers (sky / mid / near, weather tie-in), PhysPropDef placements.
+fn wave5(k: &mut Kit) {
+    use super::kit_d as kd;
+    // D1 target relief = the highest walkable surface built (test sets5_d1_altitude)
+    k.l.altitude_hint = 7.2;
+    use crate::def::PropKind;
+    kd::stepped_hill(k, -45.0, -65.0, 14.0, 3, 2.4, Dir::S, co_core::MaterialId::Concrete, [0.62, 0.62, 0.58], [0.36, 0.36, 0.34], Some([0.42, 0.52, 0.30]), "training bastion");
+    kd::biome_layers(k, kd::Biome::Riviera, 671, 8, 10);
+    // near layer on the reel line: right of the spawn's first 20 m
+    let (s, yaw) = (k.l.player_spawn, k.l.player_yaw);
+    let fwd = v(-yaw.sin(), 0.0, -yaw.cos());
+    kd::near_strip(k, s + fwd * 4.0, s + fwd * 22.0, 3.0, 8, kd::Biome::Riviera, crate::def::Weather::Clear, 191);
+    kd::phys(k, PropKind::ExplosiveBarrel, v(7.0, 0.0, -43.0), 1.30, "w5 explosivebarrel");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(7.0, 0.0, -21.0), 1.70, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(15.0, 0.0, 1.0), 1.50, "w5 ammocrate");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(1.0, 0.0, -45.0), 2.70, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(3.0, 0.0, 7.0), 1.10, "w5 ammocrate");
+}

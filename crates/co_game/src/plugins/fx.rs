@@ -18,18 +18,29 @@ use co_core::events::NoiseKind;
 use co_core::{Caliber, GameEvent, MaterialId, Rng};
 use std::time::Instant;
 
+pub mod comic;
+pub mod world5;
+
 pub struct FxPlugin;
 
 impl Plugin for FxPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(FxRng(Rng::new(7)))
             .init_resource::<FxState>()
-            .add_systems(Startup, setup_fx)
-            .add_systems(Update, (fx_events, fx_particles, fx_tracers, fx_words, fx_word_ink).chain().in_set(CoSet::Hud));
+            .init_resource::<comic::ComicFx>()
+            .init_resource::<world5::FxWorld5>()
+            .add_systems(Startup, (setup_fx, comic::setup_comic))
+            .add_systems(
+                Update,
+                (fx_events, world5::fx_w5_events, world5::fx_conditions, fx_particles, fx_tracers, fx_words, fx_word_ink, comic::comic_overlay, comic::fx_hitstop, comic::comic_telemetry)
+                    .chain()
+                    .in_set(CoSet::Hud),
+            );
     }
 }
 
-pub const MAX_PARTICLES: usize = 384;
+/// FX6: 384 -> 640 (weather, fires, fireballs and barrel smoke share the pool).
+pub const MAX_PARTICLES: usize = 640;
 /// The HUD's lettering family, heavy weight (Shantell Sans Informal ExtraBold, OFL).
 pub const FONT_SFX: &str = "fonts/ShantellSans-InformalExtraBold.ttf";
 /// Muzzle star: rendered frames it stays on screen (1-2, F6).
@@ -351,9 +362,17 @@ pub enum FxInk {
     Star,
     /// Shaded underside of a smoke-grenade cloud.
     SmokeShade,
+    /// FX6: flame tongues / fireball body.
+    Fire,
+    /// FX6: robot oil.
+    Oil,
+    /// FX6: fire / explosion smoke.
+    SmokeDark,
+    /// FX6: rain splash crowns.
+    Rain,
 }
 
-const INKS: [FxInk; 13] = [
+const INKS: [FxInk; 17] = [
     FxInk::Ink,
     FxInk::Flash,
     FxInk::Core,
@@ -367,6 +386,10 @@ const INKS: [FxInk; 13] = [
     FxInk::Brass,
     FxInk::Star,
     FxInk::SmokeShade,
+    FxInk::Fire,
+    FxInk::Oil,
+    FxInk::SmokeDark,
+    FxInk::Rain,
 ];
 
 fn ink_color(i: FxInk) -> Color {
@@ -384,6 +407,10 @@ fn ink_color(i: FxInk) -> Color {
         FxInk::Brass => Color::srgb(0.85, 0.65, 0.22),
         FxInk::Star => Color::srgb(1.0, 0.92, 0.30),
         FxInk::SmokeShade => Color::srgb(0.70, 0.71, 0.72),
+        FxInk::Fire => Color::srgb(0.98, 0.36, 0.06),
+        FxInk::Oil => Color::srgb(0.10, 0.08, 0.05),
+        FxInk::SmokeDark => Color::srgb(0.30, 0.29, 0.29),
+        FxInk::Rain => Color::srgb(0.80, 0.90, 1.0),
     }
 }
 
@@ -514,6 +541,9 @@ pub struct FxState {
     pub smoke_events: u64,
     /// Words hidden by the settings (onomatopoeia off) or a cinematic shot this frame.
     pub words_muted: bool,
+    /// FX6 E1: lettering era of the level (None = FX6 off: wave-4 words and style).
+    pub era: Option<comic::Era>,
+    pub era_words: u64,
 }
 
 impl FxState {
@@ -562,11 +592,31 @@ impl FxState {
                 }
             }
         }
+        // FX6 E1: the era letters the word (size, tilt, manga ink-on-paper / noir muted fills).
+        let w = match self.era {
+            Some(era) => {
+                let es = comic::era_style(era);
+                let (color, shadow) = comic::era_colors(era, w.color, w.shadow);
+                Word { base: w.base * es.size, tilt: w.tilt * es.tilt, color, shadow, ..w }
+            }
+            None => w,
+        };
         if let Some(s) = self.words.get_mut(slot) {
             *s = Word { active: true, age: 0.0, dirty: true, ..w };
         }
         self.w_cursor = (slot + 1) % n;
         slot
+    }
+
+    /// FX6 E1: the era's word for `ev` (wave-4 `old` word when FX6 is off).
+    pub fn sfx(&mut self, ev: comic::Sfx, old: &'static str, seed: u32) -> &'static str {
+        match self.era {
+            Some(era) => {
+                self.era_words += 1;
+                comic::era_word(era, ev, seed)
+            }
+            None => old,
+        }
     }
 
     /// True if an active word with the same text sits within `r` m and is younger than `age`.
@@ -668,7 +718,10 @@ fn setup_fx(
     mut mats: ResMut<Assets<StandardMaterial>>,
     asset_server: Res<AssetServer>,
     mut st: ResMut<FxState>,
+    level: Res<LevelInfo>,
 ) {
+    // FX6 E1: the level's lettering era picks the SFX font and word library.
+    st.era = (!comic::fx6_off()).then(|| comic::era_for_year(level.era_year));
     let shapes = [
         meshes.add(Rectangle::new(1.0, 1.0)),
         meshes.add(star_mesh(8, 0.42)),
@@ -682,7 +735,7 @@ fn setup_fx(
         .collect();
     let streak_mesh = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
     // SFX in the HUD's one lettering family (heavy weight).
-    let font = asset_server.load(FONT_SFX);
+    let font = asset_server.load(st.era.map_or(FONT_SFX, comic::era_font));
     for i in 0..MAX_PARTICLES {
         commands.spawn((
             Mesh3d(shapes[0].clone()),
@@ -952,7 +1005,8 @@ fn fx_events(
                 let floor = solids.ground_height(pos.x, pos.z, pos.y + 0.5);
                 smoke_cloud_sized(st, rng, *pos, floor, *radius, *seconds);
                 // FUMP is the smoke / launcher word (never a gunshot).
-                st.say(Word { text: "FUMP!", pos: Vec3::new(pos.x, floor + radius * 0.9, pos.z), life: 0.9, base: 40.0, color: paper, shadow: ink, tilt: -0.12, shooter: u32::MAX, ..default() });
+                let text = st.sfx(comic::Sfx::Smoke, "FUMP!", st.smoke_events as u32);
+                st.say(Word { text, pos: Vec3::new(pos.x, floor + radius * 0.9, pos.z), life: 0.9, base: 40.0, color: paper, shadow: ink, tilt: -0.12, shooter: u32::MAX, ..default() });
             }
             GameEvent::ShotFired { shooter, origin, dir, caliber, suppressed } => {
                 let props = caliber.props();
@@ -996,7 +1050,11 @@ fn fx_events(
                 let own = Some(*shooter) == pid || origin.distance(cam_pos) < 4.0;
                 let at = if own { *origin + Vec3::Y * 0.55 + right * 0.8 } else { *origin + Vec3::Y * 0.35 + right * 0.25 };
                 let shrink = if own { 0.6 } else { 1.0 };
-                let text = word_for_class(class, *suppressed, burst);
+                let text = match st.era {
+                    Some(era) if wname.to_lowercase().contains("launcher") => comic::era_word(era, comic::Sfx::Launcher, 0),
+                    Some(era) => comic::era_shot_word(era, class, *suppressed, burst),
+                    None => word_for_class(class, *suppressed, burst),
+                };
                 let slot = match prev {
                     Some(i) if burst && st.words.get(st.last_shot[i].2).is_some_and(|w| w.active && w.shooter == sid) => {
                         let ws = st.last_shot[i].2;
@@ -1045,8 +1103,11 @@ fn fx_events(
                 let floor = solids.ground_height(pos.x, pos.z, pos.y + 0.1);
                 spawn_impact(st, rng, *pos, *normal, kind, impact_count(kind, *energy_j), floor);
                 let text = word_for_material(*material);
+                let text = if text.is_empty() { text } else { st.sfx(comic::Sfx::Impact(kind), text, (pos.x * 7.3 + pos.z * 3.1) as i32 as u32) };
                 // Misses: a dust/debris puff + a small paper material word (never the red hit word).
-                if !text.is_empty() && pos.distance(cam_pos) < 70.0 && !st.recent_word_near(text, *pos, 1.5, 0.25) {
+                // PROPS review: blast fragments spammed overlapping miss words -> one miss word per 2.5 m per 0.35 s, any text
+                let crowded = st.words.iter().any(|w| w.active && w.age < 0.35 && w.pos.distance(*pos) < 2.5);
+                if !text.is_empty() && pos.distance(cam_pos) < 70.0 && !crowded && !st.recent_word_near(text, *pos, 1.5, 0.25) {
                     st.miss_words += 1;
                     st.say(Word { text, pos: *pos + *normal * 0.2, life: 0.6, base: 24.0, color: paper, shadow: ink, tilt: rng.range(-0.3, 0.3), shooter: u32::MAX, ..default() });
                 }
@@ -1059,8 +1120,9 @@ fn fx_events(
             }
             GameEvent::Ricochet { pos, new_dir, .. } => {
                 spawn_impact(st, rng, *pos, *new_dir, ImpactKind::Sparks, 4, f32::NAN);
-                if !st.recent_word_near("PIOUU", *pos, 2.0, 0.3) {
-                    st.say(Word { text: "PIOUU", pos: *pos + Vec3::Y * 0.2, life: 0.5, base: 24.0, color: paper, shadow: ink, tilt: 0.25, shooter: u32::MAX, ..default() });
+                let text = st.sfx(comic::Sfx::Ricochet, "PIOUU", (pos.x * 5.0) as i32 as u32);
+                if !st.recent_word_near(text, *pos, 2.0, 0.3) {
+                    st.say(Word { text, pos: *pos + Vec3::Y * 0.2, life: 0.5, base: 24.0, color: paper, shadow: ink, tilt: 0.25, shooter: u32::MAX, ..default() });
                 }
             }
             GameEvent::BodyHit { pos, dir, part, shooter, victim, .. } => {
@@ -1076,12 +1138,14 @@ fn fx_events(
                 // G6 hit vs miss: the player's confirmed hits letter a big RED word on the body
                 // (a headshot gets the HUD's HEADSHOT! + strip instead); a hit on the player a
                 // small red "UNH!" beside them (the HUD adds the edge vignette + direction tick).
-                if Some(*shooter) == pid && !part.is_headshot() && !st.recent_word_near("WHAK!", *pos, 1.0, 0.2) {
+                let whak = st.sfx(comic::Sfx::BodyHit, "WHAK!", st.hit_words);
+                let unh = st.sfx(comic::Sfx::Hurt, "UNH!", st.hit_words);
+                if Some(*shooter) == pid && !part.is_headshot() && !st.recent_word_near(whak, *pos, 1.0, 0.2) {
                     st.hit_words += 1;
-                    st.say(Word { text: "WHAK!", pos: *pos + Vec3::Y * 0.3, life: 0.6, base: 36.0, color: red, shadow: ink, tilt: -0.2, shooter: u32::MAX, ..default() });
-                } else if Some(*victim) == pid && !st.recent_word_near("UNH!", *pos, 2.0, 0.4) {
+                    st.say(Word { text: whak, pos: *pos + Vec3::Y * 0.3, life: 0.6, base: 36.0, color: red, shadow: ink, tilt: -0.2, shooter: u32::MAX, ..default() });
+                } else if Some(*victim) == pid && !st.recent_word_near(unh, *pos, 2.0, 0.4) {
                     let side = Vec3::new(dir.z, 0.0, -dir.x).normalize_or(Vec3::X);
-                    st.say(Word { text: "UNH!", pos: me + Vec3::Y * 1.9 + side * 0.6, life: 0.5, base: 24.0, color: red, shadow: ink, tilt: 0.15, shooter: u32::MAX, ..default() });
+                    st.say(Word { text: unh, pos: me + Vec3::Y * 1.9 + side * 0.6, life: 0.5, base: 24.0, color: red, shadow: ink, tilt: 0.15, shooter: u32::MAX, ..default() });
                 }
             }
             GameEvent::Noise { pos, loudness, kind, source } => match kind {
@@ -1094,7 +1158,8 @@ fn fx_events(
                         }
                         st.steps_words += 1;
                         let base = 16.0 + 10.0 * loudness.min(1.0);
-                        st.say(Word { text: "TAP TAP", pos: *pos + Vec3::Y * 0.15, life: 0.5, base, color: ink, shadow: paper, tilt: 0.1, shooter: u32::MAX, ..default() });
+                        let text = st.sfx(comic::Sfx::Footstep, "TAP TAP", st.steps_words as u32);
+                        st.say(Word { text, pos: *pos + Vec3::Y * 0.15, life: 0.5, base, color: ink, shadow: paper, tilt: 0.1, shooter: u32::MAX, ..default() });
                     }
                 }
                 NoiseKind::Crack if Some(*source) != pid => {
@@ -1113,7 +1178,8 @@ fn fx_events(
                         let r = rand_dir(rng);
                         emit_outlined(st, Particle { shape: FxShape::Disc, ink: FxInk::Dust, pos: *pos, vel: Vec3::new(r.x, 0.2, r.z) * 1.5, drag: 3.0, life: 0.6, size: 0.1, grow: 2.5, ..default() }, 1.2);
                     }
-                    st.say(Word { text: "THUMP", pos: *pos + Vec3::Y * 0.2, life: 0.5, base: 26.0, color: ink, shadow: paper, tilt: -0.1, shooter: u32::MAX, ..default() });
+                    let text = st.sfx(comic::Sfx::Landing, "THUMP", 0);
+                    st.say(Word { text, pos: *pos + Vec3::Y * 0.2, life: 0.5, base: 26.0, color: ink, shadow: paper, tilt: -0.1, shooter: u32::MAX, ..default() });
                 }
                 NoiseKind::Explosion => {
                     ink_star(st, *pos + Vec3::Y * 0.5, 1.6 * loudness.clamp(0.6, 2.0), 0.25, FxInk::Flash);
@@ -1122,10 +1188,12 @@ fn fx_events(
                         smoke_puff(st, rng, *pos + Vec3::Y * 0.4, d * 2.0, 0.35, 1.6);
                     }
                     spawn_impact(st, rng, *pos, Vec3::Y, ImpactKind::Sparks, 10, f32::NAN);
-                    st.say(Word { text: "BOOOM", pos: *pos + Vec3::Y * 1.2, life: 1.2, base: 84.0, color: red, shadow: ink, tilt: rng.range(-0.15, 0.15), shooter: u32::MAX, ..default() });
+                    let text = st.sfx(comic::Sfx::Explosion, "BOOOM", (pos.x * 3.0) as i32 as u32);
+                    st.say(Word { text, pos: *pos + Vec3::Y * 1.2, life: 1.2, base: 84.0, color: red, shadow: ink, tilt: rng.range(-0.15, 0.15), shooter: u32::MAX, ..default() });
                 }
                 NoiseKind::Door => {
-                    st.say(Word { text: "KLAK", pos: *pos + Vec3::Y * 0.3, life: 0.5, base: 24.0, color: paper, shadow: ink, tilt: 0.0, shooter: u32::MAX, ..default() });
+                    let text = st.sfx(comic::Sfx::Door, "KLAK", 0);
+                    st.say(Word { text, pos: *pos + Vec3::Y * 0.3, life: 0.5, base: 24.0, color: paper, shadow: ink, tilt: 0.0, shooter: u32::MAX, ..default() });
                 }
                 _ => {}
             },
@@ -1133,8 +1201,9 @@ fn fx_events(
                 let kind = impact_kind(*material);
                 let floor = solids.ground_height(pos.x, pos.z, pos.y + 0.1);
                 spawn_impact(st, rng, *pos, Vec3::Y, kind, 8, floor);
-                if !st.recent_word_near("KRAKK!", *pos, 3.0, 0.4) {
-                    st.say(Word { text: "KRAKK!", pos: *pos + Vec3::Y * 0.5, life: 0.7, base: 40.0, color: yellow, shadow: ink, tilt: -0.15, shooter: u32::MAX, ..default() });
+                let text = st.sfx(comic::Sfx::Destroyed, "KRAKK!", (pos.x * 3.0) as i32 as u32);
+                if !st.recent_word_near(text, *pos, 3.0, 0.4) {
+                    st.say(Word { text, pos: *pos + Vec3::Y * 0.5, life: 0.7, base: 40.0, color: yellow, shadow: ink, tilt: -0.15, shooter: u32::MAX, ..default() });
                 }
             }
             GameEvent::Flash { pos, intensity } => {
@@ -1423,6 +1492,7 @@ fn fx_words(
     tel.set("fx_hit_words", st.hit_words as f64);
     tel.set("fx_miss_words", st.miss_words as f64);
     tel.set("fx_revolver_brass", st.revolver_brass as f64);
+    tel.set("fx_era_lib_words", st.era_words as f64);
 }
 
 /// Stroke width (px) of a word's ink outline at font size `fs`.

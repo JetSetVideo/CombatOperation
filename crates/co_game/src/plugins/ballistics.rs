@@ -13,6 +13,11 @@
 //!   Proving Ground material with several calibers on the harness clock;
 //! * env `CO_BOT_ARMOUR=1`: even-id bots wear a Kevlar vest + helmet (until a shared
 //!   armour field exists; see comms/requests-BALLISTICS.md).
+//! * ARMS (wave 5b, kill switch `CO_ARMS_OFF=1`): per-calibre drag (`co_ballistics::projectile::drag_k`, always on: pure
+//!   crate); a hot barrel adds `co_combat::heat::heat_spread_deg(WeaponHeat.heat01)` to each round's direction (same cone
+//!   heat.rs adds to the reticle); tracer every Nth round per shooter (`co_ballistics::is_tracer`) drawn as a bright
+//!   gizmo streak + `arms_tracers`; every `Explosion` throws `co_ballistics::blast` steel fragments (real projectiles:
+//!   cover stops them) — `arms_fragments`, `arms_fragment_hits`.
 use crate::state::*;
 use bevy::prelude::*;
 use co_ballistics::history::HitboxFrame;
@@ -31,10 +36,16 @@ impl Plugin for BallisticsPlugin {
             .insert_resource(BalConfig { gizmos, bot_armour: armour, debug: std::env::var("CO_BAL_DEBUG").is_ok() })
             .init_resource::<BallisticHistory>()
             .init_resource::<RangeRig>()
+            .init_gizmo_group::<ArmsTracerGizmos>()
+            .add_systems(Startup, |mut store: ResMut<GizmoConfigStore>| {
+                let (cfg, _) = store.config_mut::<ArmsTracerGizmos>();
+                cfg.line.width = 3.0;
+            })
+            .insert_resource(ArmsCfg { on: !std::env::var("CO_ARMS_OFF").is_ok_and(|v| v == "1"), ..default() })
             .add_systems(Startup, (zero_counters, spawn_range_dummy))
             .add_systems(
                 Update,
-                (assign_armour, record_hitboxes, range_rig, spawn_from_shots, step_projectiles, publish_view, draw_gizmo_tracers)
+                (assign_armour, record_hitboxes, range_rig, spawn_from_shots, spawn_fragments, step_projectiles, publish_view, draw_gizmo_tracers, draw_tracers)
                     .chain()
                     .in_set(CoSet::Ballistics),
             );
@@ -43,6 +54,21 @@ impl Plugin for BallisticsPlugin {
 
 #[derive(Resource)]
 struct BalRng(Rng);
+
+/// ARMS: own gizmo group for tracer streaks (3 px) — other lanes' gizmo widths stay untouched.
+#[derive(Default, Reflect, GizmoConfigGroup)]
+struct ArmsTracerGizmos;
+
+/// ARMS wave-5b additions (tracers, heat cone, blast fragments).
+#[derive(Resource, Default)]
+struct ArmsCfg {
+    on: bool,
+    /// Rounds fired per shooter (tracer every Nth).
+    rounds: std::collections::HashMap<EntityId, u64>,
+    tracers: u64,
+    fragments: u64,
+    heat_cone_last: f32,
+}
 
 #[derive(Resource)]
 struct BalConfig {
@@ -66,6 +92,8 @@ pub type BallisticHistory = crate::state::HitboxHistoryRes;
 /// One tracked projectile + what the view needs.
 struct Tracked {
     p: Projectile,
+    /// ARMS: tracer round (bright streak).
+    tracer: bool,
     prev: co_core::Vec3,
     /// Seconds since death (tracer fade), while it lingers.
     dead_for: f32,
@@ -316,11 +344,43 @@ fn range_rig(
     }
 }
 
-fn spawn_from_shots(mut ev: EventReader<SimEvent>, mut pj: ResMut<Projectiles>, mut rng: ResMut<BalRng>, cfg: Res<BalConfig>) {
+#[allow(clippy::too_many_arguments)]
+fn spawn_from_shots(
+    mut ev: EventReader<SimEvent>,
+    mut pj: ResMut<Projectiles>,
+    mut rng: ResMut<BalRng>,
+    cfg: Res<BalConfig>,
+    mut arms: ResMut<ArmsCfg>,
+    heat: Query<(&Actor, &WeaponHeat)>,
+    mut tel: ResMut<Telemetry>,
+) {
     for e in ev.read() {
         if let GameEvent::ShotFired { shooter, origin, dir, caliber, .. } = e.0 {
             if cfg.debug {
                 eprintln!("[bal] shot {shooter:?} {caliber:?} first_id {} origin {origin:?} dir {dir:?}", pj.next_id);
+            }
+            // ARMS: hot-barrel cone (uniform in the cone, deterministic stream) + tracer every Nth round per shooter.
+            let mut dir = dir;
+            let mut tracer = false;
+            if arms.on {
+                let h01 = heat.iter().find(|(a, _)| a.id == shooter).map(|(_, w)| w.heat01).unwrap_or(0.0);
+                let cone = co_combat::heat::heat_spread_deg(h01, caliber).to_radians();
+                if cone > 0.0 {
+                    let r = &mut rng.0;
+                    let (rr, th) = (r.f32().sqrt() * cone, r.f32() * std::f32::consts::TAU);
+                    let side = dir.cross(co_core::Vec3::Y).normalize_or(co_core::Vec3::X);
+                    let up = side.cross(dir).normalize_or(co_core::Vec3::Y);
+                    dir = (dir + side * rr * th.cos() + up * rr * th.sin()).normalize_or(dir);
+                    arms.heat_cone_last = cone.to_degrees();
+                    tel.set("arms_heat_cone_last_deg", arms.heat_cone_last as f64);
+                }
+                let k = arms.rounds.entry(shooter).or_insert(0);
+                tracer = co_ballistics::is_tracer(caliber, *k);
+                *k += 1;
+                if tracer {
+                    arms.tracers += 1;
+                    tel.set("arms_tracers", arms.tracers as f64);
+                }
             }
             let pellets = caliber.props().pellets.max(1);
             for _ in 0..pellets {
@@ -335,10 +395,51 @@ fn spawn_from_shots(mut ev: EventReader<SimEvent>, mut pj: ResMut<Projectiles>, 
                 let mut p = Projectile::new(id, shooter, caliber, origin, d, 0xC0DE);
                 p.max_age = 3.0;
                 if pj.list.len() < MAX_TRACKED {
-                    pj.list.push(Tracked { prev: origin, p, dead_for: 0.0 });
+                    pj.list.push(Tracked { prev: origin, p, dead_for: 0.0, tracer });
                 }
             }
         }
+    }
+}
+
+/// ARMS: steel fragments for every `Explosion` (count by source), real projectiles stepped like any round.
+fn spawn_fragments(mut ev: EventReader<Explosion>, mut pj: ResMut<Projectiles>, mut arms: ResMut<ArmsCfg>, solids: Res<WorldSolids>, mut tel: ResMut<Telemetry>) {
+    for e in ev.read() {
+        if !arms.on {
+            continue;
+        }
+        let n = co_ballistics::blast::FRAGMENTS_BY_SOURCE[match e.source {
+            ExplosionSource::Grenade => 0,
+            ExplosionSource::Barrel => 1,
+            ExplosionSource::FuelTank => 2,
+            ExplosionSource::AmmoCrate => 3,
+            ExplosionSource::Robot => 4,
+        }];
+        // Ground burst -> hemisphere; air burst -> full sphere.
+        let g = solids.ground_height(e.pos.x, e.pos.z, e.pos.y + 0.1);
+        let normal = if e.pos.y - g < 0.4 { co_core::Vec3::Y } else { co_core::Vec3::ZERO };
+        let seed = (e.pos.x.to_bits() as u64) ^ ((e.pos.z.to_bits() as u64) << 21) ^ ((e.pos.y.to_bits() as u64) << 42);
+        for mut f in co_ballistics::blast::fragments(e.pos, normal, n, e.by, seed) {
+            if pj.list.len() >= MAX_TRACKED {
+                break;
+            }
+            f.id = pj.next_id;
+            pj.next_id = pj.next_id.wrapping_add(1);
+            pj.list.push(Tracked { prev: f.pos, p: f, dead_for: 0.0, tracer: false });
+            arms.fragments += 1;
+        }
+        tel.set("arms_fragments", arms.fragments as f64);
+    }
+}
+
+/// ARMS: tracer rounds as a bright streak (FX6 may draw a nicer one from `co_ballistics::is_tracer`).
+fn draw_tracers(arms: Res<ArmsCfg>, pj: Res<Projectiles>, mut gizmos: Gizmos<ArmsTracerGizmos>) {
+    if !arms.on {
+        return;
+    }
+    for t in pj.list.iter().filter(|t| t.tracer && t.p.alive) {
+        let tail = t.p.pos - t.p.dir() * 6.0;
+        gizmos.line(tail, t.p.pos, Color::srgb(1.0, 0.55, 0.15));
     }
 }
 
@@ -441,6 +542,9 @@ fn step_projectiles(
                 BallisticEvent::BodyHit { victim, part, pos, dir, damage, energy_j, armour_stopped, .. } => {
                     out.write(SimEvent(GameEvent::BodyHit { victim, shooter: p.shooter, part, pos, dir, damage, energy_j, projectile: Some(p.id) }));
                     tel.add("body_hits", 1.0);
+                    if is_frag {
+                        tel.add("arms_fragment_hits", 1.0);
+                    }
                     tel.add(&format!("body_hits_{}", format!("{:?}", part.region()).to_lowercase()), 1.0);
                     if armour_stopped {
                         tel.add("armour_stops", 1.0);
@@ -466,7 +570,7 @@ fn step_projectiles(
         f.id = pj.next_id;
         pj.next_id = pj.next_id.wrapping_add(1);
         tel.add("spall_fragments", 1.0);
-        pj.list.push(Tracked { prev: f.pos, p: f, dead_for: 0.0 });
+        pj.list.push(Tracked { prev: f.pos, p: f, dead_for: 0.0, tracer: false });
     }
     pj.events = events;
     pj.spawned = spawned;

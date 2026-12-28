@@ -4,6 +4,15 @@
 //! `co_motion::MotionParams` (proportions + `LoadoutView.total_mass/bulk`): heavier kit =
 //! slower, shorter strides, lower jumps. `Kinematics.foot_contact/balance` are written by
 //! the animation system (co_motion's foot IK) right after this one, same frame.
+//!
+//! MOTION6 (wave 5b): `drive_actions` runs the player's ACTION clocks (`co_motion::action::Driver` in
+//! `Controller.driver`; animation.rs poses them): reload per weapon class mirrored from COMBAT's own rule
+//! (same intent, same `LoadoutView`, same `WeaponDef::reload_s()`), weapon swap on COMBAT's
+//! `switch_phase/progress`, pickup on `interact_pressed` next to a document / item (interactive
+//! `Document`), kick on [G] (interim key until INPUT adds a binding) with a 0.9 s cooldown. `kick_hits`
+//! tests the kick's hit volume at the contact frame and emits `state::KickHit` (actors / props / doors) +
+//! a `Noise`. Kill switch `CO_MOTION6_OFF=1`. QA hooks: `CO_MOTION6_TEST_KICK=<t0>[,period]`,
+//! `CO_MOTION6_TEST_PICKUP=<t0>[,period]`, `CO_MOTION6_TEST_RELOAD=<t0>[,period]` (sim seconds).
 use crate::state::*;
 use bevy::prelude::*;
 use co_core::EntityId;
@@ -13,7 +22,7 @@ pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_player).add_systems(Update, (sync_cast, apply_look, move_player).chain().in_set(CoSet::Movement));
+        app.add_systems(Startup, spawn_player).add_systems(Update, (sync_cast, apply_look, drive_actions, move_player, kick_hits).chain().in_set(CoSet::Movement));
     }
 }
 
@@ -28,6 +37,244 @@ pub struct Controller {
     pub windup: f32,
     /// Where this controller left the player last frame (detects other writers of the Transform).
     pub last_set: Option<Vec3>,
+    /// MOTION6: action clocks (reload / swap / pickup / kick); animation.rs poses a copy every frame.
+    pub driver: co_motion::Driver,
+    /// MOTION6: cues crossed this frame (kick contact -> `kick_hits`).
+    pub cues: Vec<co_motion::Cue>,
+    /// MOTION6: magazine count when the mirrored reload started (COMBAT refills at its end).
+    pub reload_ammo: u32,
+    /// MOTION6: COMBAT loaded rounds one at a time during this reload (interruptible gameplay seen).
+    pub per_round_seen: bool,
+    /// MOTION6: body yaw the kick goes out on (the aim yaw at the kick press).
+    pub kick_yaw: f32,
+}
+
+/// MOTION6 QA hook `CO_MOTION6_TEST_<X>=<t0>[,period]`: fires at sim t0, then every period.
+#[derive(Default)]
+pub struct TestTimer {
+    cfg: Option<Option<(f32, f32)>>,
+    next: u32,
+}
+
+impl TestTimer {
+    fn due(&mut self, var: &str, t: f32) -> bool {
+        let cfg = *self.cfg.get_or_insert_with(|| {
+            let v = std::env::var(var).ok()?;
+            let mut it = v.split(',').map(|x| x.trim().parse::<f32>().ok());
+            let t0 = it.next()??;
+            Some((t0, it.next().flatten().unwrap_or(0.0)))
+        });
+        let Some((t0, per)) = cfg else { return false };
+        let at = t0 + per * self.next as f32;
+        if t >= at && (self.next == 0 || per > 0.0) {
+            self.next += 1;
+            return true;
+        }
+        false
+    }
+}
+
+/// MOTION6: player action clocks (see the module doc).
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn drive_actions(
+    time: Res<Time>,
+    intent: Res<PlayerIntent>,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+    mut q: Query<(&Transform, &Kinematics, &AimState, &LoadoutView, &Health, &mut Controller), With<Player>>,
+    items: Query<(&InteractiveC, &GlobalTransform)>,
+    mut tele: ResMut<Telemetry>,
+    mut off: Local<Option<bool>>,
+    mut clock: Local<f32>,
+    mut timers: Local<(TestTimer, TestTimer, TestTimer)>,
+    mut cat: Local<(String, Option<co_combat::WeaponDef>)>,
+) {
+    if *off.get_or_insert_with(|| std::env::var("CO_MOTION6_OFF").is_ok_and(|v| v == "1")) {
+        return;
+    }
+    if time.delta_secs() <= 0.0 {
+        return;
+    }
+    let dt = time.delta_secs().clamp(1e-4, 0.25);
+    *clock += dt;
+    let Ok((tf, k, aim, lo, hp, mut ctl)) = q.single_mut() else { return };
+    let ctl = &mut *ctl;
+    ctl.cues.clear();
+    if !hp.alive {
+        ctl.driver = co_motion::Driver::default();
+        return;
+    }
+    let d = &mut ctl.driver;
+    // ---- swap: COMBAT's switch clock (holster then draw, per-weapon seconds) ---------------------
+    let was_swapping = d.swap.is_some();
+    d.swap = (lo.switch_phase != 0).then_some((lo.switch_phase, lo.switch_progress));
+    if d.swap.is_some() && !was_swapping {
+        d.cancel_reload(); // COMBAT zeroes its reload when a switch starts
+        tele.add("motion6.swaps", 1.0);
+    }
+    // ---- reload: COMBAT's rule, same frame (it runs after us in CoSet::Combat) ---------------------
+    if cat.0 != lo.weapon_name {
+        cat.0 = lo.weapon_name.clone();
+        cat.1 = co_combat::catalogue().into_iter().find(|w| w.name == lo.weapon_name);
+    }
+    let def = cat.1.clone();
+    let test_reload = timers.2.due("CO_MOTION6_TEST_RELOAD", *clock);
+    if let Some(def) = def.as_ref() {
+        let want = intent.reload_pressed || (intent.fire_pressed && lo.ammo_in_mag == 0) || test_reload;
+        if want && d.reload.is_none() && lo.switch_phase == 0 && lo.ammo_in_mag < def.mag && lo.ammo_reserve > 0 && def.throwable.is_none() {
+            let class = co_motion::ReloadClass::classify(def.id, def.name, def.length_m, def.mag, def.mode == co_combat::FireMode::Manual);
+            let need = (def.mag - lo.ammo_in_mag).min(lo.ammo_reserve);
+            if d.start_reload(co_motion::ReloadPlan::new(class, def.reload_s(), need)) {
+                ctl.reload_ammo = lo.ammo_in_mag;
+                ctl.per_round_seen = false;
+                tele.add("motion6.reloads_started", 1.0);
+                tele.set("motion6.reload_class", class.code() as f64);
+                tele.set("motion6.reload_total_s", def.reload_s() as f64);
+            }
+        }
+    }
+    if let Some(r) = ctl.driver.reload {
+        let shell = r.plan.class.shell_by_shell();
+        if lo.ammo_in_mag > ctl.reload_ammo {
+            if shell && r.t < r.post_at - 0.05 && lo.ammo_in_mag < ctl.reload_ammo + r.plan.shells {
+                ctl.per_round_seen = true; // COMBAT loads per round (ARMS): fire may interrupt
+            } else if shell {
+                ctl.driver.interrupt_reload(); // COMBAT finished: close the action now
+            }
+            ctl.reload_ammo = lo.ammo_in_mag;
+        }
+        let test_int = std::env::var("CO_MOTION6_INTERRUPT").is_ok_and(|v| v == "1");
+        if shell && intent.fire_pressed && (ctl.per_round_seen || test_int) && r.strokes_done(r.t) >= 1 && ctl.driver.interrupt_reload() {
+            tele.add("motion6.reload_interrupts", 1.0);
+        }
+    }
+    let d = &mut ctl.driver;
+    // ---- kick: [G] (interim) / QA hook -----------------------------------------------------------
+    let key_kick = keys.as_ref().is_some_and(|k| k.just_pressed(KeyCode::KeyG));
+    let test_kick = timers.0.due("CO_MOTION6_TEST_KICK", *clock);
+    if (key_kick || test_kick) && k.grounded && k.stance != Stance::Prone && d.start_kick() {
+        ctl.kick_yaw = aim.yaw;
+        tele.add("motion6.kicks_started", 1.0);
+    }
+    // ---- pickup: interact next to a document / item, or the QA hook ------------------------------
+    let root = tf.translation;
+    let mut pick: Option<Vec3> = None;
+    if intent.interact_pressed {
+        let mut best = 1.6f32;
+        for (it, gt) in &items {
+            if it.kind != co_world::InteractiveKind::Document || !it.on {
+                continue;
+            }
+            let p = gt.translation();
+            let dist = (p - root).with_y(0.0).length();
+            if dist < best && (p.y - root.y).abs() < 1.6 {
+                best = dist;
+                pick = Some(p);
+            }
+        }
+    }
+    if timers.1.due("CO_MOTION6_TEST_PICKUP", *clock) {
+        let (fwd, right) = co_motion::basis(k.body_yaw);
+        pick = Some(root + fwd * 0.55 - right * 0.15 + Vec3::Y * 0.10);
+    }
+    if let Some(p) = pick {
+        if k.grounded && k.stance != Stance::Prone && ctl.driver.start_pickup(p, co_motion::Driver::pickup_low(p.y, root.y)) {
+            tele.add("motion6.pickups_started", 1.0);
+        }
+    }
+    let mut cues = std::mem::take(&mut ctl.cues);
+    ctl.driver.advance(dt, &mut cues);
+    ctl.cues = cues;
+}
+
+/// MOTION6 C1: at the kick's contact frame, test the hit volume (sphere ahead of the hips) against bots'
+/// hit capsules, small level solids (PROPS' physical props: `Solid.entity`) and doors; emit `KickHit`.
+#[allow(clippy::type_complexity)]
+fn kick_hits(
+    q: Query<(&Transform, &Actor, &Controller), With<Player>>,
+    bots: Query<(&Actor, &Transform, Option<&HitboxSet>, Option<&Health>), Without<Player>>,
+    doors: Query<(&InteractiveC, &GlobalTransform)>,
+    solids: Res<WorldSolids>,
+    mut kick: EventWriter<KickHit>,
+    mut sim: EventWriter<SimEvent>,
+    mut tele: ResMut<Telemetry>,
+) {
+    let Ok((tf, me, ctl)) = q.single() else { return };
+    if !ctl.cues.contains(&co_motion::Cue::KickContact) {
+        return;
+    }
+    use co_motion::action::{KICK_HEIGHT, KICK_IMPULSE, KICK_RADIUS, KICK_REACH};
+    let (fwd, _) = co_motion::basis(ctl.kick_yaw);
+    let c = tf.translation + fwd * KICK_REACH + Vec3::Y * KICK_HEIGHT;
+    let mut n = 0u32;
+    // Actors: nearest point of any hit capsule within the sphere.
+    for (a, btf, hb, hp) in &bots {
+        if hp.is_some_and(|h| !h.alive) {
+            continue;
+        }
+        let near = match hb {
+            Some(h) if !h.parts.is_empty() => h
+                .parts
+                .iter()
+                .map(|(_, cap)| {
+                    let ab = cap.b - cap.a;
+                    let t = ((c - cap.a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                    let p = cap.a + ab * t;
+                    (p, (p - c).length() - cap.radius)
+                })
+                .min_by(|x, y| x.1.total_cmp(&y.1)),
+            _ => {
+                let p = btf.translation + Vec3::Y * KICK_HEIGHT;
+                Some((p, (p - c).length() - 0.3))
+            }
+        };
+        if let Some((p, dist)) = near {
+            if dist < KICK_RADIUS {
+                kick.write(KickHit { by: me.id, target: KickTarget::Actor(a.id), pos: p, dir: fwd, impulse: KICK_IMPULSE });
+                n += 1;
+                tele.add("motion6.kick_hits_actor", 1.0);
+            }
+        }
+    }
+    // Physical props / small solids (nearest one only).
+    let mut best: Option<(f32, Entity, Vec3)> = None;
+    for s in solids.solids.iter().filter(|s| s.alive) {
+        let Some(e) = s.entity else { continue };
+        let sz = s.aabb.max - s.aabb.min;
+        if sz.x > 2.5 || sz.z > 2.5 || sz.y > 2.6 || sz.x * sz.y * sz.z > 3.0 {
+            continue; // walls, floors, buildings
+        }
+        let p = c.clamp(s.aabb.min, s.aabb.max);
+        let dist = (p - c).length();
+        if dist < KICK_RADIUS && best.is_none_or(|b| dist < b.0) {
+            best = Some((dist, e, p));
+        }
+    }
+    if let Some((_, e, p)) = best {
+        kick.write(KickHit { by: me.id, target: KickTarget::Prop(e), pos: p, dir: fwd, impulse: KICK_IMPULSE });
+        n += 1;
+        tele.add("motion6.kick_hits_prop", 1.0);
+    }
+    for (it, gt) in &doors {
+        if it.kind != co_world::InteractiveKind::Door {
+            continue;
+        }
+        let p = gt.translation();
+        if (p - c).with_y(0.0).length() < KICK_RADIUS + 0.8 && (p.y - c.y).abs() < 1.6 {
+            kick.write(KickHit { by: me.id, target: KickTarget::Door(it.id), pos: c, dir: fwd, impulse: KICK_IMPULSE });
+            n += 1;
+            tele.add("motion6.kick_hits_door", 1.0);
+        }
+    }
+    if n > 0 {
+        sim.write(SimEvent(co_core::GameEvent::Noise { pos: c, loudness: 0.35, kind: co_core::events::NoiseKind::Impact, source: me.id }));
+    } else {
+        tele.add("motion6.kick_whiffs", 1.0);
+    }
+    tele.add("motion6.kick_contacts", 1.0);
+    tele.set("motion6.kick_vol_x", c.x as f64);
+    tele.set("motion6.kick_vol_y", c.y as f64);
+    tele.set("motion6.kick_vol_z", c.z as f64);
+    tele.set("motion6.kick_last_hits", n as f64);
 }
 
 fn spawn_player(mut commands: Commands, spawns: Res<SpawnPoints>) {
@@ -224,7 +471,9 @@ fn move_player(
     };
     // Leg injury limp from COMBAT (0 = not filled yet = healthy).
     let limp = if lo.limp > 0.0 { lo.limp } else { 1.0 };
-    let top = prm.top_speed(if moving { mgait } else { MGait::Walk }, mstance) * dir_mult * limp * wade * if aim.ads > 0.5 { 0.6 } else { 1.0 };
+    // MOTION6: a kick slows the agent to 30 % (planted on the support leg), a pickup stops him.
+    let act_mult = if ctl.driver.pickup.is_some() { 0.0 } else if ctl.driver.kick.is_some() { 0.3 } else { 1.0 };
+    let top = prm.top_speed(if moving { mgait } else { MGait::Walk }, mstance) * dir_mult * limp * wade * if aim.ads > 0.5 { 0.6 } else { 1.0 } * act_mult;
     let (sy, cy) = aim.yaw.sin_cos();
     let fwd = Vec3::new(-sy, 0.0, -cy);
     let right = Vec3::new(cy, 0.0, -sy);
@@ -300,7 +549,13 @@ fn move_player(
     tf.translation = p;
     ctl.last_set = Some(p);
     // Body turns toward movement, snaps to aim when aiming/firing/strafing slowly.
-    let target_yaw = if aim.ads > 0.1 || intent.fire_held || !moving || mv.y < -0.2 || k.stance == Stance::Prone { aim.yaw } else { (-wish.x).atan2(-wish.z) };
+    let target_yaw = if ctl.driver.kick.is_some() {
+        ctl.kick_yaw // the kick goes out where the agent looked when it was pressed
+    } else if aim.ads > 0.1 || intent.fire_held || !moving || mv.y < -0.2 || k.stance == Stance::Prone {
+        aim.yaw
+    } else {
+        (-wish.x).atan2(-wish.z)
+    };
     let dy = co_motion::ang_diff(target_yaw, k.body_yaw);
     let turn_rate = if k.stance == Stance::Prone { 3.0 } else { 12.0 };
     k.body_yaw += dy * (dt * turn_rate).min(1.0);

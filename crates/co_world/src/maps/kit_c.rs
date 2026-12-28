@@ -640,11 +640,13 @@ mod tests {
             let mut hv: Vec<_> = hist.into_iter().collect();
             hv.sort_by(|a, b| b.1.cmp(&a.1));
             println!("  top tags: {:?}", &hv[..hv.len().min(14)]);
-            assert!(l.solids.len() <= 400, "{}: {} solids", l.name, l.solids.len());
+            // wave 5 (SETS5): +40 solids for the D1 altitude pieces
+            assert!(l.solids.len() <= 440, "{}: {} solids", l.name, l.solids.len());
             // wave 3: 600 -> 700. world.rs dedups prop materials by (colour, emissive, material) and every prop
             // shares one unit mesh per shape, so Bevy batches same-colour props; G8 dressing needs the room.
             // wave 4 (H9): 700 -> 760 for the M9 podium escalator + M10 terrace walk dressing (M5 runs 930+ props).
-            assert!(l.props.len() <= 760, "{}: {} props", l.name, l.props.len());
+            // wave 5 (SETS5): 760 -> 1100 (skill budget) for the D2 sky / mid / near layers.
+            assert!(l.props.len() <= 1100, "{}: {} props", l.name, l.props.len());
             for p in &l.props {
                 assert!(p.size.is_finite() && p.center.is_finite() && p.rot.is_finite(), "{}: bad prop {}", l.name, p.tag);
             }

@@ -1,0 +1,11 @@
+{
+  "duration": 12,
+  "shot_every": 0.5,
+  "mission": 0,
+  "god": true,
+  "keys": [
+    {"t": 0.0, "label": "start"},
+    {"t": 0.5, "aim_at": "nearest_bot_leg", "aim": true, "label": "ARMS: aim at the nearest bot's legs (CO_ARMS_TEST_GL fires the 40mm)"},
+    {"t": 10.5, "aim_at": "nearest_bot_leg", "aim": true, "label": "hold"}
+  ]
+}

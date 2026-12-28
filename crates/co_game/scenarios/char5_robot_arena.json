@@ -1,0 +1,54 @@
+{
+ "_doc": "CHAR5 GOLIATH at SETS5's boss_spot (lair arena), intact; add CO_CHAR5_ROBOT_WALK=1.2 for the stomp. --no-hud",
+ "duration": 10.0,
+ "shot_every": 1000,
+ "mission": 11,
+ "shots_at": [
+  2.5,
+  3.5,
+  4.5,
+  7.5,
+  8.5,
+  9.5
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "front34",
+   "god": true,
+   "aim_at": "point:0,1.5,-38",
+   "cam": {
+    "pos": [
+     3.6,
+     2.3,
+     -31.0
+    ],
+    "look_at": [
+     0.0,
+     1.6,
+     -38.0
+    ],
+    "fov": 52
+   }
+  },
+  {
+   "t": 6.0,
+   "label": "side",
+   "god": true,
+   "aim_at": "point:0,1.5,-38",
+   "cam": {
+    "pos": [
+     -5.5,
+     1.8,
+     -36.0
+    ],
+    "look_at": [
+     0.0,
+     1.6,
+     -38.0
+    ],
+    "fov": 52
+   }
+  }
+ ]
+}

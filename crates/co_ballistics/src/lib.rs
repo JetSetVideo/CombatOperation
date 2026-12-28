@@ -13,15 +13,20 @@
 //! * body cost: the same law layer by layer (armour, skin/flesh, skull/ribs, long
 //!   bone), damage `= f(delivered) * part.damage_multiplier()` (see [`body`]).
 
+pub mod blast;
 pub mod body;
+pub mod grenade;
 pub mod history;
 pub mod mock;
 pub mod projectile;
 pub mod solid;
 pub mod step;
 pub mod table;
+pub mod tracer;
 pub mod world;
 
+pub use grenade::{preview, step_grenade, DetonateCause, GrenadeEvent, GrenadeParams, GrenadeRound, Preview};
+pub use tracer::{is_tracer, tracer_every};
 pub use body::{wound_damage, Armour, BodyResult};
 pub use history::HitboxHistory;
 pub use projectile::{Construction, Projectile, ProjectileKind};

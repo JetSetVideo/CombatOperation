@@ -47,9 +47,10 @@ impl Plugin for BotsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<AiWorld>()
             .init_resource::<NavRes>()
+            .init_resource::<BossRt>()
             .init_gizmo_group::<AiGizmos>()
             .add_systems(Startup, (spawn_bots, setup_ai_gizmos))
-            .add_systems(Update, (nav_sync, light_levels, brain, death_topple, ai_telemetry, nav_debug_draw).chain().in_set(CoSet::Ai));
+            .add_systems(Update, (nav_sync, light_levels, entrance_squads, entering_move, test_kicks, kick_reactions, brain, boss_brain, death_topple, ai_telemetry, nav_debug_draw).chain().in_set(CoSet::Ai));
     }
 }
 
@@ -146,6 +147,10 @@ pub struct Brain {
     pub avoid: Option<(Vec3, f32)>,
     /// Seconds the bot was ready to fire but its muzzle / eye line to the target was blocked (fires over nothing).
     pub shot_blocked: f32,
+    /// Wave 5 (TACTICS4, C1): seconds left lying on the ground after a kick knockdown (incl. the get-up).
+    pub down: f32,
+    /// Wave 5 (TACTICS4, D5): an entrance squad's first thought once it is in: (where to look, alarm is up).
+    pub boot: Option<(Vec3, bool)>,
 }
 
 /// The bot's firearm (catalogue id + display name). GEAR reads `WeaponGrip.name`.
@@ -266,6 +271,13 @@ pub struct AiWorld {
     pub onscreen_n: u32,
     pub onscreen_near_m: f32,
     pub view_us: f64,
+    /// Wave 5 (TACTICS4): spawn facts kept for entrance squads (set by `spawn_bots`).
+    pub spawn_ctx: Option<SpawnCtx>,
+    /// Kick reactions applied (stagger, knockdown) and entrance squad bots spawned / finished.
+    pub kicks_stagger: u32,
+    pub kicks_down: u32,
+    pub entrance_bots: u32,
+    pub entrance_done: u32,
 }
 
 /// Navigation grid of the running level + planner scratch.
@@ -360,95 +372,117 @@ fn spawn_bots(mut commands: Commands, spawns: Res<SpawnPoints>, level: Option<Re
         tac::is_pistol_level(&classes)
     });
     for (i, (pos, yaw, pts)) in spawns.bots.iter().enumerate() {
-        let tint = [Color::srgb(0.45, 0.38, 0.25), Color::srgb(0.35, 0.36, 0.33), Color::srgb(0.5, 0.18, 0.15)][i % 3];
         let (role, slot) = def.as_ref().and_then(|d| d.bots.get(i)).map_or((Role::Guard, 1), |b| (Role::parse(&b.role), b.weapon_slot));
-        let mut sk = skill::skill(role);
-        let armed_role = sk.fires;
-        if passive {
-            sk.fires = false;
-        }
-        let wid = skill::role_weapon_id(role, year, slot);
-        let (mut weapon, wname) = weapon_from_catalogue(wid, i);
-        let class = if armed_role { if role == Role::Heavy { ArmClass::Mg } else { arm_class(wid) } } else { ArmClass::Unarmed };
-        weapon.burst = skill::burst_len(weapon.burst, &sk);
-        let outfit = if role == Role::Civilian { Color::srgb(0.62, 0.55, 0.42) } else { tint };
-        commands.spawn((
-            (
-                Name::new(format!("Bot{i}")),
-                Bot,
-                Actor { id: EntityId(100 + i as u32), team: 1 },
-                Transform::from_translation(*pos).with_rotation(Quat::from_rotation_y(*yaw)),
-                Visibility::default(),
-                Kinematics { body_yaw: *yaw, grounded: true, foot_contact: 1.0, balance: 1.0, ..default() },
-                AimState { yaw: *yaw, ..default() },
-                Health::default(),
-                Stress::default(),
-                StealthSignature { visibility: 1.0, ..default() },
-                Awareness::default(),
-            ),
-            (
-                BotArms { id: wid, name: wname },
-                WeaponGrip { held: armed_role && !wname.is_empty(), name: wname.to_string(), ..default() },
-                NeedsRig { outfit, height: 1.72 + (i % 4) as f32 * 0.05, build: (i % 5) as f32 * 0.25, archetype: cast(role, year, i), ..default() },
-                Brain {
-                    mind: Mind::default(),
-                    activity: Activity::Patrol,
-                    role,
-                    skill: sk,
-                    nav: NavAgent::default(),
-                    patrol: pts.clone(),
-                    patrol_idx: 0,
-                    wait: 0.0,
-                    home: *pos,
-                    home_yaw: *yaw,
-                    gaze_yaw: *yaw,
-                    cover: None,
-                    cover_threat: Vec3::ZERO,
-                    cover_age: 99.0,
-                    search: Vec::with_capacity(4),
-                    search_idx: 0,
-                    reached_last_known: false,
-                    flee_to: None,
-                    reaction: beh::reaction_time(1000 + i as u64) * sk.reaction_mult,
-                    phase: (i as f32 * 1.37) % 3.2,
-                    weapon,
-                    mag: weapon.mag,
-                    burst_left: weapon.burst,
-                    cooldown: 0.0,
-                    reload_left: 0.0,
-                    contact_bursts: 0,
-                    crack_supp: 0.0,
-                    foot_heard: 0.0,
-                    foot_hold: 0.0,
-                    heard: 0.0,
-                    rng: Rng::new(0xB07 + i as u64),
-                    corpses_seen: Vec::new(),
-                    shouted: false,
-                    index: i,
-                    class,
-                    band: tac::band_on_level(class, pistol_level),
-                    posted: false,
-                    stop_yaw: Vec::new(),
-                    stop_cover: Vec::new(),
-                    flinch: 0.0,
-                    shove: Vec3::ZERO,
-                    idle_probe: Vec3::splat(f32::MAX),
-                    idle_near: false,
-                    out_band: 0.0,
-                    spawn_pos: *pos,
-                    spawn_yaw: *yaw,
-                    spawn_patrol: pts.clone(),
-                    view: ViewClock::default(),
-                    onscreen: false,
-                    low_blind: 0.0,
-                    cover_run: 0.0,
-                    blind_peek: 0.0,
-                    avoid: None,
-                    shot_blocked: 0.0,
-                },
-            ),
-        ));
+        let ctx = SpawnCtx { year, passive, pistol_level };
+        ai.spawn_ctx = Some(ctx);
+        spawn_bot(&mut commands, &ctx, i, 100 + i as u32, *pos, *yaw, pts, role, slot);
     }
+}
+
+/// Era / level facts every spawned bot needs (level bots at Startup, entrance squads later).
+#[derive(Clone, Copy, Debug)]
+pub struct SpawnCtx {
+    pub year: u32,
+    pub passive: bool,
+    pub pistol_level: bool,
+}
+
+/// Spawn one bot (index `i` seeds tint/body/rng; `id` = actor id). Returns the entity for extra components.
+#[allow(clippy::too_many_arguments)]
+fn spawn_bot(commands: &mut Commands, ctx: &SpawnCtx, i: usize, id: u32, pos: Vec3, yaw: f32, pts: &[Vec3], role: Role, slot: u8) -> Entity {
+    let (year, passive, pistol_level) = (ctx.year, ctx.passive, ctx.pistol_level);
+    let (pos, yaw) = (&pos, &yaw);
+    let pts = pts.to_vec();
+    let pts = &pts;
+    let tint = [Color::srgb(0.45, 0.38, 0.25), Color::srgb(0.35, 0.36, 0.33), Color::srgb(0.5, 0.18, 0.15)][i % 3];
+    let mut sk = skill::skill(role);
+    let armed_role = sk.fires;
+    if passive {
+        sk.fires = false;
+    }
+    let wid = skill::role_weapon_id(role, year, slot);
+    let (mut weapon, wname) = weapon_from_catalogue(wid, i);
+    let class = if armed_role { if role == Role::Heavy { ArmClass::Mg } else { arm_class(wid) } } else { ArmClass::Unarmed };
+    weapon.burst = skill::burst_len(weapon.burst, &sk);
+    let outfit = if role == Role::Civilian { Color::srgb(0.62, 0.55, 0.42) } else { tint };
+    commands.spawn((
+        (
+            Name::new(format!("Bot{i}")),
+            Bot,
+            Actor { id: EntityId(id), team: 1 },
+            Transform::from_translation(*pos).with_rotation(Quat::from_rotation_y(*yaw)),
+            Visibility::default(),
+            Kinematics { body_yaw: *yaw, grounded: true, foot_contact: 1.0, balance: 1.0, ..default() },
+            AimState { yaw: *yaw, ..default() },
+            Health::default(),
+            Stress::default(),
+            StealthSignature { visibility: 1.0, ..default() },
+            Awareness::default(),
+        ),
+        (
+            BotArms { id: wid, name: wname },
+            WeaponGrip { held: armed_role && !wname.is_empty(), name: wname.to_string(), ..default() },
+            NeedsRig { outfit, height: 1.72 + (i % 4) as f32 * 0.05, build: (i % 5) as f32 * 0.25, archetype: cast(role, year, i), ..default() },
+            Brain {
+                mind: Mind::default(),
+                activity: Activity::Patrol,
+                role,
+                skill: sk,
+                nav: NavAgent::default(),
+                patrol: pts.clone(),
+                patrol_idx: 0,
+                wait: 0.0,
+                home: *pos,
+                home_yaw: *yaw,
+                gaze_yaw: *yaw,
+                cover: None,
+                cover_threat: Vec3::ZERO,
+                cover_age: 99.0,
+                search: Vec::with_capacity(4),
+                search_idx: 0,
+                reached_last_known: false,
+                flee_to: None,
+                reaction: beh::reaction_time(1000 + i as u64) * sk.reaction_mult,
+                phase: (i as f32 * 1.37) % 3.2,
+                weapon,
+                mag: weapon.mag,
+                burst_left: weapon.burst,
+                cooldown: 0.0,
+                reload_left: 0.0,
+                contact_bursts: 0,
+                crack_supp: 0.0,
+                foot_heard: 0.0,
+                foot_hold: 0.0,
+                heard: 0.0,
+                rng: Rng::new(0xB07 + i as u64),
+                corpses_seen: Vec::new(),
+                shouted: false,
+                index: i,
+                class,
+                band: tac::band_on_level(class, pistol_level),
+                posted: false,
+                stop_yaw: Vec::new(),
+                stop_cover: Vec::new(),
+                flinch: 0.0,
+                shove: Vec3::ZERO,
+                idle_probe: Vec3::splat(f32::MAX),
+                idle_near: false,
+                out_band: 0.0,
+                spawn_pos: *pos,
+                spawn_yaw: *yaw,
+                spawn_patrol: pts.clone(),
+                view: ViewClock::default(),
+                onscreen: false,
+                low_blind: 0.0,
+                cover_run: 0.0,
+                blind_peek: 0.0,
+                avoid: None,
+                shot_blocked: 0.0,
+                down: 0.0,
+                boot: None,
+            },
+        ),
+    )).id()
 }
 
 fn map_gait(g: Gait) -> sn::Gait {
@@ -712,7 +746,7 @@ fn brain(
     mut ai: ResMut<AiWorld>,
     mut navr: ResMut<NavRes>,
     player_q: Query<(&Actor, &Transform, &Kinematics, &StealthSignature, &Health, Option<&HitboxSet>), (With<Player>, Without<Bot>)>,
-    mut bots: Query<(&Actor, &mut Transform, &mut Kinematics, &mut AimState, &mut Awareness, &mut Brain, &Health, &Stress, &StealthSignature), (With<Bot>, Without<Player>)>,
+    mut bots: Query<(&Actor, &mut Transform, &mut Kinematics, &mut AimState, &mut Awareness, &mut Brain, &Health, &Stress, &StealthSignature), (With<Bot>, Without<Player>, Without<Entering>)>,
     alarms: Query<(&InteractiveC, &GlobalTransform)>,
     spawns: Res<SpawnPoints>,
     cam_q: Query<(&GlobalTransform, &Projection), With<MainCamera>>,
@@ -1042,6 +1076,16 @@ fn brain(
         if alarm_fresh {
             s.alarm = alarm_any;
         }
+        // Wave 5 (TACTICS4): an entrance squad just landed / a kick connected -> first thought.
+        if let Some((p, alarm)) = br.boot.take() {
+            if alarm {
+                s.alarm = Some(p);
+            } else {
+                // "Something is up over there": a heard cue -> investigate / search (not combat until they SEE the agent).
+                s.hear_impulse = s.hear_impulse.max(0.6);
+                s.hear_pos = Some(p);
+            }
+        }
 
         br.heard = s.hear_cont.max(s.hear_impulse);
         let prev_state = br.mind.state;
@@ -1123,6 +1167,13 @@ fn brain(
         let face = |from: Vec3, to: Vec3| sn::yaw_toward((to - from).with_y(0.0).normalize_or_zero());
         let mut want_stance = Stance::Stand;
         let mut exposed = true;
+        if br.down > 0.0 {
+            // Kick knockdown (C1): on the ground (prone pose), then a crouched get-up; no move, no fire.
+            br.down -= dt;
+            stop(&mut k);
+            want_stance = if br.down > co_ai::kick::GET_UP_S { Stance::Prone } else { Stance::Crouch };
+            exposed = false;
+        } else {
         match act {
             Activity::Patrol => {
                 if br.patrol.len() >= 2 {
@@ -1313,6 +1364,7 @@ fn brain(
                 }
                 br.gaze_yaw = face(tf.translation, threat);
             }
+        }
         }
         if k.stance != want_stance {
             k.stance = want_stance;
@@ -1656,4 +1708,426 @@ fn nav_debug_draw(nav: Res<NavRes>, mut gizmos: Gizmos<AiGizmos>, bots: Query<(&
             gizmos.circle(Isometry3d::new(*last + lift, Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)), 0.5, col);
         }
     }
+}
+
+// ============================================================== wave 5 (TACTICS4): entrances, kicks, GOLIATH
+
+/// `CO_TACTICS4_OFF=1`: entrance squads, kick reactions and GOLIATH's brain do nothing (pre-wave-5 behaviour).
+fn tactics4_off() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var("CO_TACTICS4_OFF").is_ok_and(|v| v == "1"))
+}
+
+/// A bot playing its scripted entrance (D5): `co_ai::entrance::step` drives it until `done`, then it joins tactics.
+#[derive(Component, Clone, Debug)]
+pub struct Entering {
+    pub kind: co_ai::entrance::Kind,
+    pub anchor: Vec3,
+    pub yaw: f32,
+    pub ground: f32,
+    pub slot: usize,
+    pub t: f32,
+    /// The cue was the alarm (the squad knows where the agent is).
+    pub alarm: bool,
+}
+
+pub fn entrance_kind(k: co_world::EntranceKind) -> co_ai::entrance::Kind {
+    use co_ai::entrance::Kind as K;
+    match k {
+        co_world::EntranceKind::Rappel => K::Rappel,
+        co_world::EntranceKind::DoorBreach => K::DoorBreach,
+        co_world::EntranceKind::Van => K::Van,
+        co_world::EntranceKind::Lift => K::Lift,
+        co_world::EntranceKind::Parachute => K::Parachute,
+    }
+}
+
+/// Spawn the squad of every `EntranceTrigger` (entrances.rs decides when; the ids come from `entrance::bot_id`).
+#[allow(clippy::too_many_arguments)]
+fn entrance_squads(
+    mut commands: Commands,
+    mut trig: EventReader<EntranceTrigger>,
+    mut ai: ResMut<AiWorld>,
+    nav: Res<NavRes>,
+    level: Option<Res<LevelInfo>>,
+    mut tel: ResMut<Telemetry>,
+) {
+    if tactics4_off() {
+        trig.clear();
+        return;
+    }
+    let mission = level.as_ref().map_or(0, |l| l.mission_id);
+    let defs = co_world::maps::level(mission).map(|l| co_world::missions::entrances_for(&l)).unwrap_or_default();
+    let ctx = ai.spawn_ctx.unwrap_or(SpawnCtx { year: level.as_ref().map_or(1965, |l| l.era_year), passive: false, pistol_level: false });
+    for ev in trig.read() {
+        let Some((ei, def)) = defs.iter().enumerate().find(|(_, d)| d.id == ev.id) else { continue };
+        let kind = entrance_kind(def.kind);
+        let roles = co_ai::entrance::squad(&def.roles);
+        let ground = nav.grid.as_ref().map_or(def.pos.y, |g| {
+            let probe = if kind == co_ai::entrance::Kind::Rappel { def.pos + sn::yaw_forward(def.yaw) * 2.5 } else { def.pos + sn::yaw_forward(def.yaw) * 3.0 };
+            let top = if kind == co_ai::entrance::Kind::Rappel { def.pos.y - 0.5 } else { def.pos.y + 0.6 };
+            if kind == co_ai::entrance::Kind::Parachute { g.ground_at(def.pos.x, def.pos.z, def.pos.y + 0.6) } else { g.ground_at(probe.x, probe.z, top) }
+        });
+        let alarm = matches!(def.cue, co_world::EntranceCue::Alarm) || ai.alarm_raised;
+        for (slot, role) in roles.iter().enumerate() {
+            let id = co_ai::entrance::bot_id(ei, slot);
+            let st = co_ai::entrance::step(kind, def.pos, def.yaw, ground, slot, 0.0);
+            let i = 40 + (id - co_ai::entrance::ID_BASE) as usize;
+            let r = Role::parse(role);
+            let e = spawn_bot(&mut commands, &ctx, i, id, st.pos, st.yaw, &[], r, 1);
+            commands.entity(e).insert((Entering { kind, anchor: def.pos, yaw: def.yaw, ground, slot, t: 0.0, alarm }, if st.hidden { Visibility::Hidden } else { Visibility::Inherited }));
+            ai.entrance_bots += 1;
+        }
+        tel.add("tactics4_entrances_fired", 1.0);
+        info!("[tactics4] entrance {} {:?} at {:?}: {} bots", def.id, def.kind, def.pos, roles.len());
+    }
+}
+
+/// Play the entrance timeline; at the end hand the bot to the normal brain with a first thought.
+fn entering_move(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut ai: ResMut<AiWorld>,
+    player: Query<&Transform, (With<Player>, Without<Bot>)>,
+    mut q: Query<(Entity, &mut Entering, &mut Transform, &mut Kinematics, &mut AimState, &mut Brain, &mut Visibility, &Health), (With<Bot>, Without<Player>)>,
+) {
+    let dt = time.delta_secs().min(0.25);
+    let ppos = player.iter().next().map(|t| t.translation);
+    for (e, mut en, mut tf, mut k, mut aim, mut br, mut vis, hp) in &mut q {
+        en.t += dt;
+        let st = co_ai::entrance::step(en.kind, en.anchor, en.yaw, en.ground, en.slot, en.t);
+        if !hp.alive {
+            commands.entity(e).remove::<Entering>();
+            *vis = Visibility::Inherited;
+            continue;
+        }
+        let prev = tf.translation;
+        tf.translation = st.pos;
+        k.body_yaw = st.yaw;
+        tf.rotation = Quat::from_rotation_y(st.yaw);
+        aim.yaw = st.yaw;
+        br.gaze_yaw = st.yaw;
+        k.velocity = if dt > 0.0 { (st.pos - prev) / dt } else { Vec3::ZERO };
+        k.grounded = !st.airborne;
+        k.since_landed = if st.airborne { 0.0 } else { k.since_landed + dt };
+        k.gait = if st.airborne { Gait::Airborne } else if st.speed > 2.5 { Gait::Run } else if st.speed > 0.2 { Gait::Walk } else { Gait::Idle };
+        k.stance = Stance::Stand;
+        let want = if st.hidden { Visibility::Hidden } else { Visibility::Inherited };
+        if *vis != want {
+            *vis = want;
+        }
+        if st.done {
+            commands.entity(e).remove::<Entering>();
+            k.velocity = Vec3::ZERO;
+            k.gait = Gait::Idle;
+            br.home = st.pos;
+            br.home_yaw = st.yaw;
+            br.spawn_pos = st.pos;
+            br.spawn_yaw = st.yaw;
+            br.posted = true;
+            // First thought: the alarm -> straight at the agent; otherwise "something is up over there": search the
+            // area 10 m ahead of the entrance (fair: they still have to SEE the agent to fight).
+            let look = if en.alarm { ppos.unwrap_or(st.pos) } else { st.pos + sn::yaw_forward(en.yaw) * 10.0 };
+            br.boot = Some((look, en.alarm));
+            ai.entrance_done += 1;
+        }
+    }
+}
+
+/// C1: `KickHit` on a bot -> stagger (no fire, shove, balance dip) or knockdown (prone on the ground, then up).
+fn kick_reactions(mut kicks: EventReader<KickHit>, mut ai: ResMut<AiWorld>, mut q: Query<(&Actor, &mut Kinematics, &mut Brain, &Health), With<Bot>>, mut tel: ResMut<Telemetry>) {
+    if tactics4_off() {
+        kicks.clear();
+        return;
+    }
+    for kh in kicks.read() {
+        let KickTarget::Actor(id) = kh.target else { continue };
+        for (a, mut k, mut br, hp) in &mut q {
+            if a.id != id || !hp.alive {
+                continue;
+            }
+            let mass = match br.role {
+                Role::Dog => co_ai::kick::DOG_KG,
+                Role::Heavy => 105.0,
+                _ => co_ai::kick::HUMAN_KG,
+            };
+            let behind = co_ai::kick::from_behind(kh.dir, sn::yaw_forward(k.body_yaw));
+            let moving = k.velocity.with_y(0.0).length() > 1.5;
+            let o = co_ai::kick::react(kh.impulse, mass, k.stance == Stance::Crouch, behind, moving);
+            match o.reaction {
+                co_ai::kick::Reaction::None => {}
+                co_ai::kick::Reaction::Stagger => ai.kicks_stagger += 1,
+                co_ai::kick::Reaction::Knockdown => {
+                    ai.kicks_down += 1;
+                    br.down = o.stun_s;
+                }
+            }
+            br.flinch = br.flinch.max(o.stun_s);
+            br.cooldown = br.cooldown.max(o.stun_s);
+            br.burst_left = br.weapon.burst;
+            br.shove += kh.dir.with_y(0.0).normalize_or_zero() * o.shove;
+            br.cover_age = 99.0;
+            k.balance = k.balance.min(o.balance);
+            // Being kicked is a contact: the bot knows where the agent is (a hit from the kick's origin).
+            br.boot = Some((kh.pos - kh.dir * 0.8, true));
+            tel.set("tactics4_kick_last_reaction", o.reaction as u8 as f64);
+            tel.set("tactics4_kick_last_dv", co_ai::kick::effective_dv(kh.impulse, mass, k.stance == Stance::Crouch, behind, moving) as f64);
+        }
+    }
+    tset(&mut tel, "tactics4_kicks_stagger", ai.kicks_stagger as f64);
+    tset(&mut tel, "tactics4_kicks_down", ai.kicks_down as f64);
+    tset(&mut tel, "tactics4_entrance_bots", ai.entrance_bots as f64);
+    tset(&mut tel, "tactics4_entrance_done", ai.entrance_done as f64);
+}
+
+/// GOLIATH memory (D7). The robot entity itself (Actor 250, `RobotState`, model, part loss) is CHAR5's (`robot.rs`).
+#[derive(Resource, Default)]
+pub struct BossRt {
+    pub brain: co_ai::boss::Brain,
+    pub engaged: bool,
+    pub rng: Option<Rng>,
+    pub shots: u32,
+    pub stomps: u32,
+    pub charge_hits: u32,
+    pub charge_hit_done: bool,
+    pub stagger: f32,
+    pub prev_attached: Option<[bool; co_core::RobotPart::COUNT]>,
+    pub parts_lost: u32,
+    pub nav: NavAgent,
+    pub stuck_s: f32,
+}
+
+/// Point of a `HitboxSet` part (capsule centre / far end).
+fn cap_point(hb: Option<&HitboxSet>, part: co_core::BodyPart, far: bool) -> Option<Vec3> {
+    hb?.parts.iter().find(|(p, _)| *p == part).map(|(_, c)| if far { c.b } else { (c.a + c.b) * 0.5 })
+}
+
+/// GOLIATH's brain (D7): phases from part loss (`co_ai::boss::phase` -> `RobotState.phase`), telegraphed attacks,
+/// arm cannons as real `ShotFired` from the arms that still exist, stomp / charge `BodyHit`s, crawl when a leg is gone,
+/// kick = brief shudder. Publishes `boss_*` telemetry (attack code + wind-up = the telegraph for FX6 / CHAR5).
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn boss_brain(
+    time: Res<Time>,
+    solids: Res<WorldSolids>,
+    mut nav: ResMut<NavRes>,
+    ai: Res<AiWorld>,
+    mut rt: ResMut<BossRt>,
+    mut bus: SimBus,
+    mut kicks: EventReader<KickHit>,
+    mut tel: ResMut<Telemetry>,
+    player: Query<(&Actor, &Transform, &Health, Option<&HitboxSet>), (With<Player>, Without<RobotState>)>,
+    mut boss: Query<(&Actor, &mut Transform, Option<&mut Kinematics>, Option<&mut AimState>, &mut RobotState, Option<&HitboxSet>), (Without<Player>, Without<Bot>)>,
+) {
+    use co_ai::boss::{self, Attack};
+    use co_core::{BodyPart as BP, RobotPart as RP};
+    let events = bus.read_new();
+    let Some((actor, mut tf, mut k, mut aim, mut rs, hb)) = boss.iter_mut().next() else {
+        kicks.clear();
+        return;
+    };
+    tset(&mut tel, "boss_present", 1.0);
+    // `CO_AI_PASSIVE=1` (QA): GOLIATH walks and telegraphs but never deals damage (no rounds, stomp or charge hits).
+    let passive = ai.spawn_ctx.is_some_and(|c| c.passive) || std::env::var("CO_AI_PASSIVE").is_ok_and(|v| v == "1");
+    if tactics4_off() {
+        kicks.clear();
+        return;
+    }
+    let dt = time.delta_secs().min(0.1);
+    let me = actor.id;
+    let rng = rt.rng.get_or_insert_with(|| Rng::new(0x601A7));
+    let roll = rng.range(0.0, 1.0);
+    // Part-loss bookkeeping (CHAR5 flips `attached`): count losses, log what went.
+    if let Some(prev) = rt.prev_attached {
+        for p in RP::ALL {
+            if prev[p.index()] && !rs.attached[p.index()] {
+                rt.parts_lost += 1;
+                info!("[tactics4] GOLIATH lost {:?} -> phase {}", p, boss::phase_name(boss::phase(&rs.attached, &rs.hp)));
+            }
+        }
+    }
+    rt.prev_attached = Some(rs.attached);
+    let ph = boss::phase(&rs.attached, &rs.hp);
+    if rs.phase != ph {
+        rs.phase = ph;
+    }
+    let pos = tf.translation;
+    let Some((pa, ptf, php, phb)) = player.iter().next() else { return };
+    let pchest = cap_point(phb, BP::Chest, false).unwrap_or(ptf.translation + Vec3::Y * 1.3);
+    let eye = cap_point(hb, BP::Head, false).unwrap_or(pos + Vec3::Y * 3.0);
+    let occ = Occ(&solids);
+    let los = co_ai::visual_transmission(&occ, eye, pchest) >= 0.5;
+    // Engage: agent within 32 m in sight, any hit on the robot, a raised alarm.
+    let hit_me = events.iter().any(|e| matches!(e, GameEvent::BodyHit { victim, .. } if *victim == me));
+    if !rt.engaged && php.alive && ((los && pos.distance(ptf.translation) < 32.0) || hit_me || ai.alarm_raised) {
+        rt.engaged = true;
+        info!("[tactics4] GOLIATH engages");
+    }
+    // Kick: a man's kick barely registers on 900 kg; a strong one makes it shudder (no attack progress for a moment).
+    for kh in kicks.read() {
+        if kh.target == KickTarget::Actor(me) {
+            let o = co_ai::kick::react(kh.impulse, co_ai::kick::ROBOT_KG, false, false, false);
+            if o.reaction != co_ai::kick::Reaction::None {
+                rt.stagger = rt.stagger.max(o.stun_s.min(0.8));
+            }
+        }
+    }
+    rt.stagger = (rt.stagger - dt).max(0.0);
+    let step_dt = if rt.stagger > 0.0 { 0.0 } else { dt };
+    let inp = boss::In { dt: step_dt, pos, target: ptf.translation, los, engaged: rt.engaged && php.alive, roll };
+    let out = rt.brain.step(&inp, &rs.attached, &rs.hp);
+    let fwd = sn::yaw_forward(k.as_ref().map_or(0.0, |k| k.body_yaw));
+    let right = Vec3::new(-fwd.z, 0.0, fwd.x);
+    // Face the agent (slowly while telegraphing a charge: the lock happens at the end of the wind-up).
+    let want_yaw = sn::yaw_toward((ptf.translation - pos).with_y(0.0).normalize_or_zero());
+    let turn_rate = if out.attack == Attack::Charge && out.stage == boss::Stage::Active { 0.0 } else { 1.6 };
+    let mut yaw = k.as_ref().map_or(0.0, |k| k.body_yaw);
+    if ph < 4 && rt.engaged {
+        yaw = turn(yaw, want_yaw, turn_rate * dt);
+    }
+    // Move (direct, collision via the nav grid's body mover).
+    let mob = boss::mobility(&rs.attached);
+    let mut vel = Vec3::ZERO;
+    if ph < 4 && out.speed > 0.0 && step_dt > 0.0 {
+        let NavRes { grid, scratch, .. } = &mut *nav;
+        let mut dir = out.move_dir;
+        if let (Some(g), false) = (grid.as_ref(), out.attack == Attack::Charge) {
+            // Approach along a nav path (around the lair's cover), straight line while charging.
+            if rt.nav.needs_plan(pos, ptf.translation, g.version) {
+                rt.nav.plan(g, scratch, pos, ptf.translation);
+            }
+            if rt.nav.has_path {
+                if let Some(w) = rt.nav.waypoint(pos, dt) {
+                    dir = (w - pos).with_y(0.0).normalize_or_zero();
+                }
+            }
+        }
+        let stepv = dir * out.speed * dt;
+        let np = grid.as_ref().map_or(pos + stepv, |g| {
+            let np = g.move_body(pos, stepv);
+            if np != pos {
+                return np;
+            }
+            // A 2 m machine spawned hugging a stair or crate fails the bot body-clearance rule: let it shoulder past
+            // as long as the floor stays within a step and it does not walk INTO a solid.
+            let (x, z) = (pos.x + stepv.x, pos.z + stepv.z);
+            let gy = g.ground_at(x, z, pos.y);
+            if (gy - pos.y).abs() <= 0.5 && g.clear(x, z, gy, 0.0) { Vec3::new(x, gy, z) } else { pos }
+        });
+        if np == pos {
+            if rt.stuck_s < 1.0 && rt.stuck_s + dt >= 1.0 {
+                if let Some(g) = grid.as_ref() {
+                    let (x, z) = (pos.x + stepv.x, pos.z + stepv.z);
+                    let gy = g.ground_at(x, z, pos.y);
+                    warn!("[tactics4] GOLIATH stuck at {pos:?} step {stepv:?}: ground {gy:.2} clear0 {} clear.3 {} dir {dir:?}", g.clear(x, z, gy, 0.0), g.clear(x, z, gy, 0.3));
+                }
+            }
+            rt.stuck_s += dt;
+        } else {
+            rt.stuck_s = 0.0;
+        }
+        vel = (np - pos) / dt.max(1e-3);
+        tf.translation = np;
+    }
+    tf.rotation = Quat::from_rotation_y(yaw);
+    if let Some(k) = k.as_mut() {
+        k.body_yaw = yaw;
+        k.velocity = vel;
+        k.grounded = true;
+        k.gait = if vel.length() < 0.1 { Gait::Idle } else if out.speed > 3.0 { Gait::Run } else { Gait::Walk };
+        k.stance = if mob == boss::Mobility::Crawl { Stance::Prone } else { Stance::Stand };
+        k.balance = if rt.stagger > 0.0 { 0.4 } else { 1.0 };
+    }
+    // Fire: rounds from each arm the attack uses (sweep = every remaining arm), aimed at the chest, fair spread.
+    if out.rounds > 0 && php.alive && !passive {
+        let arms: Vec<(RP, BP, f32)> = match out.attack {
+            Attack::CannonL => vec![(RP::ArmL, BP::LowerArmL, -1.0)],
+            Attack::CannonR => vec![(RP::ArmR, BP::LowerArmR, 1.0)],
+            Attack::Sweep => vec![(RP::ArmL, BP::LowerArmL, -1.0), (RP::ArmR, BP::LowerArmR, 1.0)],
+            _ => vec![],
+        };
+        for _ in 0..out.rounds {
+            for (rp, bp, side) in &arms {
+                if !rs.attached[rp.index()] {
+                    continue;
+                }
+                let muzzle = cap_point(hb, *bp, true).unwrap_or(pos + Vec3::Y * 2.1 + right * (1.0 * side)) + fwd * 0.4;
+                let aim_pt = if out.attack == Attack::Sweep { muzzle + Quat::from_rotation_y(out.sweep) * (pchest - muzzle) } else { pchest };
+                let rngm = rt.rng.as_mut().expect("rng");
+                let dir = beh::aim_dir(muzzle, aim_pt, if out.attack == Attack::Sweep { 3.5 } else { 2.2 }, rngm);
+                if let Some(a) = aim.as_mut() {
+                    a.yaw = yaw;
+                    a.pitch = dir.y.asin();
+                }
+                bus.emit(GameEvent::ShotFired { shooter: me, origin: muzzle, dir, caliber: co_core::Caliber::Nato762, suppressed: false });
+                bus.emit(GameEvent::Noise { pos: muzzle, loudness: 1.2, kind: NoiseKind::Gunshot, source: me });
+                rt.shots += 1;
+            }
+        }
+    }
+    // Stomp shockwave: blunt hit on the agent inside STOMP_R (falls off with distance).
+    if out.stomp && !passive {
+        rt.stomps += 1;
+        bus.emit(GameEvent::Noise { pos, loudness: 1.4, kind: NoiseKind::Impact, source: me });
+        let d = pos.with_y(0.0).distance(ptf.translation.with_y(0.0));
+        if d < boss::STOMP_R && (ptf.translation.y - pos.y).abs() < 1.5 {
+            let dmg = 26.0 * (1.0 - d / boss::STOMP_R);
+            let dir = (ptf.translation - pos).with_y(0.0).normalize_or_zero();
+            bus.emit(GameEvent::BodyHit { victim: pa.id, shooter: me, part: BP::Chest, pos: pchest, dir, damage: dmg, energy_j: 800.0, projectile: None });
+        }
+    }
+    // Charge contact, once per charge.
+    if out.attack == Attack::Charge && out.stage == boss::Stage::Active {
+        if !passive && !rt.charge_hit_done && pos.with_y(0.0).distance(ptf.translation.with_y(0.0)) < boss::CHARGE_HIT_R {
+            rt.charge_hit_done = true;
+            rt.charge_hits += 1;
+            let dir = (ptf.translation - pos).with_y(0.0).normalize_or_zero();
+            bus.emit(GameEvent::BodyHit { victim: pa.id, shooter: me, part: BP::Chest, pos: pchest, dir, damage: 28.0, energy_j: 1500.0, projectile: None });
+            // The charge ends on contact (no grinding through the agent).
+            rt.brain.stage = boss::Stage::Recover;
+            rt.brain.t = 0.0;
+            bus.emit(GameEvent::Noise { pos, loudness: 1.2, kind: NoiseKind::Impact, source: me });
+        }
+    } else {
+        rt.charge_hit_done = false;
+    }
+    let weak = boss::weak_points(&rs.attached).len();
+    tset(&mut tel, "boss_phase", ph as f64);
+    tset(&mut tel, "boss_attack", out.attack.code() as f64);
+    tset(&mut tel, "boss_stage", out.stage as u8 as f64);
+    tset(&mut tel, "boss_windup01", out.windup01 as f64);
+    tset(&mut tel, "boss_crawl", f64::from(u8::from(mob == boss::Mobility::Crawl)));
+    tset(&mut tel, "boss_weak_n", weak as f64);
+    tset(&mut tel, "boss_health01", boss::health01(&rs.hp) as f64);
+    tset(&mut tel, "boss_shots", rt.shots as f64);
+    tset(&mut tel, "boss_stomps", rt.stomps as f64);
+    tset(&mut tel, "boss_charge_hits", rt.charge_hits as f64);
+    tset(&mut tel, "boss_windups", rt.brain.windups as f64);
+    tset(&mut tel, "boss_parts_lost", rt.parts_lost as f64);
+    tset(&mut tel, "boss_engaged", f64::from(u8::from(rt.engaged)));
+    tset(&mut tel, "boss_los", f64::from(u8::from(los)));
+    tset(&mut tel, "boss_stuck_s", rt.stuck_s as f64);
+    tset(&mut tel, "boss_x", tf.translation.x as f64);
+    tset(&mut tel, "boss_z", tf.translation.z as f64);
+    tset(&mut tel, "boss_dist", pos.distance(ptf.translation) as f64);
+    tset(&mut tel, "boss_speed", out.speed as f64);
+    tset(&mut tel, "boss_eye_y", (eye.y - pos.y) as f64);
+}
+
+/// QA `CO_TACTICS4_TEST_KICK=<period s>`: every period a real `KickHit` lands on the bot nearest the agent (from the
+/// agent's side), alternating a light (60 N*s: stagger) and a heavy (140 N*s: knockdown from behind / stagger braced)
+/// kick, until MOTION6's kick drives them in play.
+fn test_kicks(time: Res<Time>, mut out: EventWriter<KickHit>, mut st: Local<(Option<Option<f32>>, f32, u32)>, player: Query<(&Actor, &Transform), With<Player>>, bots: Query<(&Actor, &Transform, &Health), With<Bot>>) {
+    let period = *st.0.get_or_insert_with(|| std::env::var("CO_TACTICS4_TEST_KICK").ok().and_then(|v| v.parse().ok()));
+    let Some(period) = period else { return };
+    st.1 += time.delta_secs();
+    if st.1 < period {
+        return;
+    }
+    st.1 = 0.0;
+    let Some((pa, ptf)) = player.iter().next() else { return };
+    let Some((ba, btf, _)) = bots.iter().filter(|b| b.2.alive).min_by(|a, b| a.1.translation.distance(ptf.translation).total_cmp(&b.1.translation.distance(ptf.translation))) else { return };
+    st.2 += 1;
+    let dir = (btf.translation - ptf.translation).with_y(0.0).normalize_or_zero();
+    let impulse = if st.2 % 2 == 1 { 60.0 } else { 140.0 };
+    out.write(KickHit { by: pa.id, target: KickTarget::Actor(ba.id), pos: btf.translation + Vec3::Y * 1.0, dir, impulse });
 }

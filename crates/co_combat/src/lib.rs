@@ -2,6 +2,7 @@
 //! regeneration, injuries, state of mind and the camera-FX drive. Pure Rust, no Bevy.
 //! Owner: lane COMBAT (see docs/wave1/BRIEF.md). Formulas are documented at the top
 //! of each module; the client plugin (`co_game/src/plugins/combat.rs`) only wires them.
+pub mod heat;
 pub mod health;
 pub mod loadout;
 pub mod mind;
@@ -12,7 +13,8 @@ pub use health::{Injuries, RegenConfig, VitalEvent, Vitals};
 pub use loadout::{movement_modifiers, Loadout, MovementModifiers};
 pub use mind::{camera_fx, CameraFxDrive, CameraFxOut, Mind, StateOfMind, StressModel};
 pub use stability::{stability, Breath, RecoilState, Stability, StabilityInput, StanceK};
-pub use weapons::{by_id, catalogue, era_loadout, switch_time, FireMode, Throwable, WeaponClass, WeaponDef};
+pub use heat::{barrel_spec, barrel_spec_for_caliber, BarrelHeat, BarrelSpec, Climate};
+pub use weapons::{LauncherSpec, GL40, by_id, catalogue, era_loadout, switch_time, FireMode, Throwable, WeaponClass, WeaponDef};
 
 /// Cone half-angle (degrees) for an AI shooter.
 ///

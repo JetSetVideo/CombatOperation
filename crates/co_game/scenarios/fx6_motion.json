@@ -1,0 +1,52 @@
+{
+ "duration": 10.0,
+ "god": true,
+ "shot_every": 0.1,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "idle (run with CO_FX6_TEST_TONE=0.8 for the screen-tone bands)"
+  },
+  {
+   "t": 1.5,
+   "look": [
+    7.0,
+    0.0
+   ],
+   "label": "whip pan right: speed lines"
+  },
+  {
+   "t": 2.1,
+   "label": "settle"
+  },
+  {
+   "t": 3.5,
+   "look": [
+    -7.0,
+    0.0
+   ],
+   "label": "whip pan left"
+  },
+  {
+   "t": 4.1,
+   "label": "settle"
+  },
+  {
+   "t": 5.0,
+   "move": [
+    0.0,
+    1.0
+   ],
+   "sprint": true,
+   "label": "sprint: sprint speed lines"
+  },
+  {
+   "t": 7.5,
+   "label": "stop"
+  },
+  {
+   "t": 9.5,
+   "label": "end"
+  }
+ ]
+}

@@ -14,6 +14,7 @@
 pub mod debris;
 pub mod merge;
 pub mod power;
+pub mod props;
 pub mod sim;
 pub mod thermal;
 pub mod world;

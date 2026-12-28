@@ -1,0 +1,25 @@
+{
+ "duration": 4.5,
+ "shot_every": 1.0,
+ "mission": 3,
+ "god": true,
+ "keys": [
+  {
+   "t": 0.0,
+   "cam": {
+    "pos": [
+     -39.0,
+     20.0,
+     -20.0
+    ],
+    "look_at": [
+     -39.0,
+     10.0,
+     -36.0
+    ],
+    "fov": 60
+   },
+   "label": "D1 top-up L3"
+  }
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "duration": 14.0,
+ "mission": 5,
+ "god": true,
+ "shot_every": 0.5,
+ "keys": [
+  {
+   "t": 0.0,
+   "cam": {
+    "pos": [
+     22.0,
+     3.0,
+     -23.0
+    ],
+    "look_at": [
+     27.0,
+     1.2,
+     -30.5
+    ],
+    "fov": 55
+   },
+   "label": "TACTICS4 entrance van M5 (CO_TACTICS4_TEST_ENTRANCE=all@0.3)"
+  }
+ ]
+}

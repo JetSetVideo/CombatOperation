@@ -1,0 +1,16 @@
+{
+  "duration": 20,
+  "shot_every": 0.5,
+  "mission": 0,
+  "god": true,
+  "keys": [
+    {"t": 0.0, "aim_at": "point:1.5,1.8,12", "label": "VERIFY3 robot: GOLIATH 10 m ahead (CO_CHAR5_ROBOT_AT=1.5,12)"},
+    {"t": 0.5, "slot": 2, "aim_at": "point:1.5,1.8,12", "label": "rifle"},
+    {"t": 2.0, "aim_at": "point:1.5,1.9,12", "aim": true, "fire": true, "label": "fire chest"},
+    {"t": 6.0, "aim_at": "point:1.5,1.9,12", "aim": true, "fire": false, "reload": true, "label": "reload"},
+    {"t": 8.5, "aim_at": "point:0.7,2.2,12", "aim": true, "fire": true, "label": "fire left arm side"},
+    {"t": 12.0, "aim_at": "point:1.1,0.7,12", "aim": true, "fire": false, "reload": true, "label": "reload 2"},
+    {"t": 14.5, "aim_at": "point:1.1,0.7,12", "aim": true, "fire": true, "label": "fire left leg"},
+    {"t": 18.0, "aim_at": "point:1.5,1.0,12", "aim": false, "fire": false, "label": "watch"}
+  ]
+}

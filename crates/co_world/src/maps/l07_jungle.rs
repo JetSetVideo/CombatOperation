@@ -83,6 +83,8 @@ pub fn build() -> Kit {
     let wcol = Some(srgb(0.55, 0.42, 0.28));
     k.wall(hx0, hz1 - 0.1, hx1, hz1 - 0.1, hy, 2.4, 0.2, Wood, wcol, &[door(4.0)]);
     k.wall(hx0, hz0 + 0.1, hx1, hz0 + 0.1, hy, 2.4, 0.2, Wood, wcol, &[opening(4.0, 1.5)]);
+    // wave 5 (SETS5): a PROPS window pane in the north opening (cracks, shatters, shards crunch)
+    super::kit_d::pane(&mut k, v(hx0 + 4.0, hy + 0.9, hz0 + 0.1), 1.5, 1.3, true, "hut pane");
     k.wall(hx0 + 0.1, hz0 + 0.2, hx0 + 0.1, hz1 - 0.2, hy, 2.4, 0.2, Wood, wcol, &[]);
     k.wall(hx1 - 0.1, hz0 + 0.2, hx1 - 0.1, hz1 - 0.2, hy, 2.4, 0.2, Wood, wcol, &[window(2.8, 1.2)]);
     k.slab(hx0 - 0.5, hz0 - 0.5, hx1 + 0.5, hz1 + 0.5, hy + 2.7, 0.3, Fabric, "thatch");
@@ -140,6 +142,7 @@ pub fn build() -> Kit {
     k.bot(v(0.0, 0.3, -76.0), PI, "guard", 2, &[v(-8.0, 0.3, -76.0), v(8.0, 0.3, -76.0)]);
     k.bot(v(17.0, 0.0, -10.0), PI, "dog", 0, &[v(17.0, 0.0, -10.0), v(17.0, 0.0, -50.0)]);
     dress(&mut k, t1, t2, hy);
+    wave5(&mut k);
     k
 }
 
@@ -350,4 +353,26 @@ fn letter(k: &mut Kit) {
 
 fn r_top() -> f32 {
     4.0
+}
+
+/// Wave 5 (SETS5): D1 altitude piece, D2 biome layers (sky / mid / near, weather tie-in), PhysPropDef placements.
+fn wave5(k: &mut Kit) {
+    use super::kit_d as kd;
+    // D1 target relief = the highest walkable surface built (test sets5_d1_altitude)
+    k.l.altitude_hint = 16.0;
+    // the shrine on the temple top (12 -> 16 m)
+    kd::belvedere(k, v(50.0, 12.0, 58.3), Dir::S, 4.0, co_core::MaterialId::Concrete, [0.46, 0.48, 0.40], [0.30, 0.42, 0.24], "temple shrine");
+    use crate::def::PropKind;
+    kd::stepped_hill(k, 50.0, 62.0, 30.0, 5, 2.4, Dir::N, co_core::MaterialId::Concrete, [0.50, 0.52, 0.44], [0.30, 0.42, 0.24], Some([0.22, 0.42, 0.18]), "temple ruin");
+    kd::biome_layers(k, kd::Biome::Jungle, 257, 10, 16);
+    // near layer on the reel line: right of the spawn's first 20 m
+    let (s, yaw) = (k.l.player_spawn, k.l.player_yaw);
+    let fwd = v(-yaw.sin(), 0.0, -yaw.cos());
+    kd::near_strip(k, s + fwd * 4.0, s + fwd * 22.0, 3.0, 8, kd::Biome::Jungle, crate::def::Weather::Rain, 567);
+    kd::phys(k, PropKind::ExplosiveBarrel, v(-46.0, 0.0, 42.0), 2.10, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(-20.0, 0.0, 54.0), 2.20, "w5 ammocrate");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(8.0, 0.0, 42.0), 2.70, "w5 explosivebarrel");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(68.0, 0.0, 4.0), 2.30, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(14.0, 0.0, 68.0), 2.30, "w5 ammocrate");
+    kd::phys(k, PropKind::FuelTank, v(-28.0, 0.0, 54.0), 0.0, "w5 fueltank");
 }

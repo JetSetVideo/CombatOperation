@@ -113,6 +113,7 @@ pub mod cloth;
 pub mod face;
 pub mod gear;
 pub mod hitbox;
+pub mod robot;
 pub mod settle;
 pub mod skeleton;
 pub mod wardrobe;

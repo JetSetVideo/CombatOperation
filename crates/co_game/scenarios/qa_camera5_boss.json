@@ -1,0 +1,55 @@
+{
+ "duration": 14,
+ "shot_every": 0.5,
+ "mission": 0,
+ "god": true,
+ "keys": [
+  {
+   "t": 0.0,
+   "aim_at": "point:1.5,1.8,12",
+   "label": "robot ahead (CO_CHAR5_ROBOT=1 CO_CHAR5_ROBOT_AT=1.5,12)"
+  },
+  {
+   "t": 1.0,
+   "goto": [
+    0.6,
+    0,
+    19.0
+   ],
+   "wait": true,
+   "wait_max": 20,
+   "label": "walk toward the robot"
+  },
+  {
+   "t": 1.2,
+   "goto": [
+    1.2,
+    0,
+    14.2
+   ],
+   "wait": true,
+   "wait_max": 20,
+   "label": "close in (2.2 m)"
+  },
+  {
+   "t": 1.4,
+   "aim_at": "point:1.5,1.6,12",
+   "label": "BOSS 2.2 m, aim at the chest"
+  },
+  {
+   "t": 3.4,
+   "aim_at": "point:-1.5,1.6,10",
+   "label": "BOSS 2.2 m, aim 40 deg left"
+  },
+  {
+   "t": 5.4,
+   "aim_at": "point:4.5,1.6,10",
+   "label": "BOSS 2.2 m, aim 40 deg right"
+  },
+  {
+   "t": 7.4,
+   "aim_at": "point:4.5,1.6,10",
+   "label": "done"
+  }
+ ]
+}

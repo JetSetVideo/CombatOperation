@@ -1,0 +1,290 @@
+{
+  "version": 1,
+  "model": "google/gemini-3-pro-image",
+  "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+  "budget_usd": 5.0,
+  "est_cost_per_image_usd": 0.15,
+  "note": "Written by CHAR5 (wave 5b). Run tools/art/nanobanana.py (probe first, hard cap from usage.cost). Codex reads concept/<id>.png; ids match codex_data.rs where a page exists.",
+  "jobs": [
+    {
+      "id": "agent_m1",
+      "prompt": "Character turnaround sheet (front, 3/4, back) of Hugo Valcourt, 1954 secret agent in a white snow smock over grey wool, knit cap, binoculars, alpine castle silhouette behind. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: 1950s Franco-Belgian ligne claire bande dessinee (Herge / Jacobs), clean even ink, muted flat colours. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'AGENT 1954'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1954,
+      "target_use": "codex agent page m1; F2 silhouette/colour reference for co_body::wardrobe agent look 10",
+      "out": "assets/concept/agent_m1.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "agent_m2",
+      "prompt": "Character turnaround sheet (front, 3/4, back) of Celeste Marchand, 1959 lady spy in a wine-red cocktail dress, pearls, short white evening gloves, heels, tiny pistol in a clutch, Riviera villa garden. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: late-50s ligne claire with Riviera poster colours. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'AGENT 1959'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1959,
+      "target_use": "codex agent page m2; F2 silhouette/colour reference for co_body::wardrobe agent look 20",
+      "out": "assets/concept/agent_m2.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "agent_m3",
+      "prompt": "Character turnaround sheet (front, 3/4, back) of Nathaniel Crane, 1963 agent in a khaki bush shirt with sleeves rolled, olive trousers, Caribbean secret-base palm trees. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: early-60s pulp adventure comic, bold primaries. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'AGENT 1963'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1963,
+      "target_use": "codex agent page m3; F2 silhouette/colour reference for co_body::wardrobe agent look 30",
+      "out": "assets/concept/agent_m3.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "agent_m4",
+      "prompt": "Character turnaround sheet (front, 3/4, back) of Vittoria Lanza, 1968 cat-burglar spy in an aubergine roll-neck catsuit, soft shoes, black gloves, Monaco yacht deck at night. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: late-60s pop-art spy comic (Steranko), op-art accents. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'AGENT 1968'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1968,
+      "target_use": "codex agent page m4; F2 silhouette/colour reference for co_body::wardrobe agent look 40",
+      "out": "assets/concept/agent_m4.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "agent_m5",
+      "prompt": "Character turnaround sheet (front, 3/4, back) of Konrad Feld, 1972 agent in a quilted work jacket, corduroy trousers, flat cap and scarf, East Berlin rail yard in fog. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: early-70s Euro cold-war graphic novel, grey-green palette, heavy blacks. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'AGENT 1972'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1972,
+      "target_use": "codex agent page m5; F2 silhouette/colour reference for co_body::wardrobe agent look 50",
+      "out": "assets/concept/agent_m5.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "agent_m6",
+      "prompt": "Character turnaround sheet (front, 3/4, back) of Antoine Mercadier, 1977 agent in a tan leather jacket and denim flares, sideburns, Marseille docks cranes. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: 70s Franco-Belgian polar comic, warm ochres, film grain halftone. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'AGENT 1977'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1977,
+      "target_use": "codex agent page m6; F2 silhouette/colour reference for co_body::wardrobe agent look 60",
+      "out": "assets/concept/agent_m6.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "agent_m7",
+      "prompt": "Character turnaround sheet (front, 3/4, back) of Ray Calderon, 1985 commando in ERDL jungle fatigues and boonie hat, rain, plantation jungle. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: mid-80s action comic, saturated jungle greens, speed lines. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'AGENT 1985'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1985,
+      "target_use": "codex agent page m7; F2 silhouette/colour reference for co_body::wardrobe agent look 70",
+      "out": "assets/concept/agent_m7.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "agent_m8",
+      "prompt": "Character turnaround sheet (front, 3/4, back) of Dana Whitlock, 1988 agent in an ivory power blazer with big shoulder pads, sleeves pushed up, white blouse, charcoal slacks, barefoot, night skyscraper office. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: late-80s American action comic, neon-free night palette, crisp blacks. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'AGENT 1988'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1988,
+      "target_use": "codex agent page m8; F2 silhouette/colour reference for co_body::wardrobe agent look 80",
+      "out": "assets/concept/agent_m8.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "agent_m9",
+      "prompt": "Character turnaround sheet (front, 3/4, back) of Kit Lau Wing-kei, 1997 agent in a khaki hooded rain jacket, jeans, sneakers, Hong Kong mall atrium in rain at dusk. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: 90s Hong Kong manga / manhua, screentone, dynamic angle. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'AGENT 1997'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1997,
+      "target_use": "codex agent page m9; F2 silhouette/colour reference for co_body::wardrobe agent look 90",
+      "out": "assets/concept/agent_m9.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "agent_m10",
+      "prompt": "Character turnaround sheet (front, 3/4, back) of Nour Benali, 2010 agent in a terracotta hoodie, cargo pants, sneakers, Tangier medina rooftops in bright sun. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: 2000s-2010s graphic novel, muted naturalistic palette, sparse ink. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'AGENT 2010'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 2010,
+      "target_use": "codex agent page m10; F2 silhouette/colour reference for co_body::wardrobe agent look 100",
+      "out": "assets/concept/agent_m10.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "agent_m11",
+      "prompt": "Character turnaround sheet (front, 3/4, back) of Idris Valcourt, 2014 agent (grandson of the 1954 agent) in a dark rain shell over a slim suit, Kerguelen island lair in rain at night. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: 2010s graphic novel with a retro-futurist villain-lair flair, cold steel blues, sodium orange. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'AGENT 2014'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 2014,
+      "target_use": "codex agent page m11; F2 silhouette/colour reference for co_body::wardrobe agent look 110",
+      "out": "assets/concept/agent_m11.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "faction_m1",
+      "prompt": "Faction line-up (guard, heavy, officer, sniper silhouettes readable as black cut-outs) of The Grey Hand henchmen: field-grey mountain troops with ski caps, an officer in a black leather greatcoat, a sniper in white. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: 1950s Franco-Belgian ligne claire bande dessinee (Herge / Jacobs), clean even ink, muted flat colours. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'FACTION 1954'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1954,
+      "target_use": "codex faction page m1; F2 enemy-role silhouette reference",
+      "out": "assets/concept/faction_m1.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "faction_m3",
+      "prompt": "Faction line-up (guard, heavy, officer, sniper silhouettes readable as black cut-outs) of The Obsidian Foundation: guards in white overalls and hard hats with rifles, an officer in a pale suit, a heavy with a vest. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: early-60s pulp adventure comic, bold primaries. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'FACTION 1963'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1963,
+      "target_use": "codex faction page m3; F2 enemy-role silhouette reference",
+      "out": "assets/concept/faction_m3.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "faction_m4",
+      "prompt": "Faction line-up (guard, heavy, officer, sniper silhouettes readable as black cut-outs) of Varga's Household: bodyguards in dinner jackets, sailors in whites, Le Requin the gentleman boss. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: late-60s pop-art spy comic (Steranko), op-art accents. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'FACTION 1968'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1968,
+      "target_use": "codex faction page m4; F2 enemy-role silhouette reference",
+      "out": "assets/concept/faction_m4.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "faction_m5",
+      "prompt": "Faction line-up (guard, heavy, officer, sniper silhouettes readable as black cut-outs) of Section Grey: East German railway police in stone-grey greatcoats with dark-green collars, peaked caps, a dog handler. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: early-70s Euro cold-war graphic novel, grey-green palette, heavy blacks. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'FACTION 1972'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1972,
+      "target_use": "codex faction page m5; F2 enemy-role silhouette reference",
+      "out": "assets/concept/faction_m5.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "faction_m7",
+      "prompt": "Faction line-up (guard, heavy, officer, sniper silhouettes readable as black cut-outs) of Frente Sombra mercenaries in tiger-stripe fatigues, bandanas, a deposed colonel with a cap and sunglasses. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: mid-80s action comic, saturated jungle greens, speed lines. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'FACTION 1985'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1985,
+      "target_use": "codex faction page m7; F2 enemy-role silhouette reference",
+      "out": "assets/concept/faction_m7.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "faction_m8",
+      "prompt": "Faction line-up (guard, heavy, officer, sniper silhouettes readable as black cut-outs) of Kessel's Crew: professional thieves in charcoal assault kit, one in a grey suit, Swiss-clock precision poses. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: late-80s American action comic, neon-free night palette, crisp blacks. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'FACTION 1988'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1988,
+      "target_use": "codex faction page m8; F2 enemy-role silhouette reference",
+      "out": "assets/concept/faction_m8.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "faction_m9",
+      "prompt": "Faction line-up (guard, heavy, officer, sniper silhouettes readable as black cut-outs) of The Jade Lantern: debt collectors in black suits and sunglasses, one in a loud floral shirt, a boss with a jade ring. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: 90s Hong Kong manga / manhua, screentone, dynamic angle. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'FACTION 1997'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1997,
+      "target_use": "codex faction page m9; F2 enemy-role silhouette reference",
+      "out": "assets/concept/faction_m9.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "faction_m11",
+      "prompt": "Faction line-up (guard, heavy, officer, sniper silhouettes readable as black cut-outs) of Terminus security of Alaric Voss: matte-black armoured guards with visors, Alaric Voss himself, white-haired, in a cream turtleneck. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: 2010s graphic novel with a retro-futurist villain-lair flair, cold steel blues, sodium orange. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'FACTION 2014'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 2014,
+      "target_use": "codex faction page m11; F2 enemy-role silhouette reference",
+      "out": "assets/concept/faction_m11.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "robot_goliath",
+      "prompt": "GOLIATH, a 3.2 m bipedal war robot of the villain Alaric Voss: chunky retro-futurist armour plates (head, chest, back, shoulders, thighs) bolted over a dark steel frame, two weapon arms (rotary gun right, launcher left), glowing orange reactor core in the chest, hydraulic legs. Orthographic turnaround front / side / back. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: 2010s graphic novel with a retro-futurist villain-lair flair, cold steel blues, sodium orange. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'GOLIATH'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 2014,
+      "target_use": "codex robot page; F2/D7 model reference for co_body::robot plate layout",
+      "out": "assets/concept/robot_goliath.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "robot_goliath_damaged",
+      "prompt": "GOLIATH war robot after a fight: armour plates blown off showing wiring and pistons, left arm severed at the shoulder spitting sparks, one leg gone at the knee leaking black oil, crawling on its remaining arm toward the reader, dramatic manga speed lines. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: 2010s graphic novel with a retro-futurist villain-lair flair, cold steel blues, sodium orange. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'GOLIATH - DAMAGED'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 2014,
+      "target_use": "codex robot page alt; D7 crawl silhouette + spark/oil FX reference for FX6",
+      "out": "assets/concept/robot_goliath_damaged.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "weapon_gl40",
+      "prompt": "Break-action single-shot 40 mm grenade launcher (M79-style) with a wooden stock and fat short barrel, shown closed and broken open with a 40 mm round, side view, plus a tiny inset of the arcing shot. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: early-60s pulp adventure comic, bold primaries. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box '40MM LAUNCHER'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1963,
+      "target_use": "codex weapon page (ARMS catalogue id gl40); B1 model reference for co_body::gear",
+      "out": "assets/concept/weapon_gl40.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "weapons_sheet_1950s",
+      "prompt": "Weapon sheet, side views lined up: silenced .22 spy pistol, 7.65 pocket pistol, .45 service pistol, .357 revolver, stamped-steel 9mm SMG, .45 drum SMG, 7.62 battle rifle, pistol-grip crossbow. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: 1950s Franco-Belgian ligne claire bande dessinee (Herge / Jacobs), clean even ink, muted flat colours. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'ARMOURY 1950s'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1954,
+      "target_use": "codex weapon pages (crop per gun); F2 weapon silhouette reference",
+      "out": "assets/concept/weapons_sheet_1950s.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "weapons_sheet_1960s_80s",
+      "prompt": "Weapon sheet, side views lined up: 9mm compact SMG, 7.62x39 assault rifle with curved magazine, 5.56 assault rifle, 12ga pump shotgun, sawn-off double barrel, 7.62 bolt sniper rifle with scope, .50 anti-materiel rifle. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: 70s Franco-Belgian polar comic, warm ochres, film grain halftone. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'ARMOURY 60s-80s'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1977,
+      "target_use": "codex weapon pages; F2 weapon silhouette reference",
+      "out": "assets/concept/weapons_sheet_1960s_80s.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "weapons_sheet_1990s",
+      "prompt": "Weapon sheet, side views lined up: 5.56 short carbine with red-dot sight, .338 long-range rifle, frag grenade, flash grenade, smoke grenade, a dropped pistol magazine and a rifle magazine lying on the floor. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: 90s Hong Kong manga / manhua, screentone, dynamic angle. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'ARMOURY 90s'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1997,
+      "target_use": "codex weapon pages + B3 dropped magazine prop reference",
+      "out": "assets/concept/weapons_sheet_1990s.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "props_sheet",
+      "prompt": "Physical props sheet: red explosive barrel with hazard band, wooden ammo crate with stencils, cylindrical fuel tank on legs, a window pane cracking then shattering into shards, each with a comic onomatopoeia (KA-BOOM, KRAK, WHOOSH, KRSSH). Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: late-60s pop-art spy comic (Steranko), op-art accents. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'PROPS'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1968,
+      "target_use": "codex prop pages prop_*; D3/D4 look reference for PROPS/FX6",
+      "out": "assets/concept/props_sheet.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "weapon_heat_glow",
+      "prompt": "Close-up of a rifle barrel overheating in three stages: dark steel, dull cherry red, bright orange with heat shimmer and wisps of smoke, comic heat lines. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: mid-80s action comic, saturated jungle greens, speed lines. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'HOT BARREL'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1536x1024",
+      "aspect_ratio": "3:2",
+      "era": 1985,
+      "target_use": "B4 barrel-glow colour reference for gear.rs emissive ramp and FX6 smoke",
+      "out": "assets/concept/weapon_heat_glow.png",
+      "model": "google/gemini-3-pro-image"
+    },
+    {
+      "id": "menu_cover",
+      "prompt": "Comic-book cover for COMBAT OPERATION: eleven secret agents from 1954 to 2014 in a fanned line across the decades, the war robot GOLIATH looming behind, big retro title lettering 'COMBAT OPERATION', price box and issue number. Comic-book concept panel for the secret-agent game COMBAT OPERATION. Bold black ink contour lines (thick outer silhouette, thin inner lines), flat colour blocks, halftone dot shading, slight off-register print feel, a touch of funky tongue-in-cheek 60s-to-2010s spy humour. Era style: 2010s graphic novel with a retro-futurist villain-lair flair, cold steel blues, sodium orange. Full figure or object centred on a plain paper-cream background with a small hand-lettered caption box 'COMBAT OPERATION'. No photorealism, no 3D render look, no gradients, no watermark, no extra text besides the caption.",
+      "size": "1024x1536",
+      "aspect_ratio": "2:3",
+      "era": 2014,
+      "target_use": "front-end menu cover art (FRONT, A1)",
+      "out": "assets/concept/menu_cover.png",
+      "model": "google/gemini-3-pro-image"
+    }
+  ]
+}

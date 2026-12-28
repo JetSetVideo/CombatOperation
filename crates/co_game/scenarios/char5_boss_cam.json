@@ -1,0 +1,19 @@
+{
+ "_doc": "CHAR5 x CAMERA5 boss framing: CO_CHAR5_ROBOT=1 (GOLIATH 9 m ahead of the M0 spawn), gameplay camera (no cam override).",
+ "duration": 8.0,
+ "shot_every": 1000,
+ "mission": 0,
+ "shots_at": [
+  3.0,
+  5.0,
+  7.0
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "stand",
+   "god": true,
+   "aim_at": "point:0,1.7,13"
+  }
+ ]
+}

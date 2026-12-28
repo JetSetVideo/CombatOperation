@@ -23,3 +23,7 @@ __pycache__/
 /artifacts/render*/
 /artifacts/sets*/
 /artifacts/tactics*/
+
+# wave 5+ raw run output (metrics, frozen binaries)
+/artifacts/qa-wave*/
+/artifacts/fx6/

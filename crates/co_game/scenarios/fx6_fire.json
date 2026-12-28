@@ -1,0 +1,60 @@
+{
+ "duration": 14.0,
+ "god": true,
+ "shot_every": 0.15,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "idle (CO_AI_PASSIVE=1)"
+  },
+  {
+   "t": 1.0,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "aim at the nearest guard's head"
+  },
+  {
+   "t": 3.0,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "fire": true,
+   "label": "fire: headshot -> impact frame + hit-stop, era shot words"
+  },
+  {
+   "t": 3.6,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "hold"
+  },
+  {
+   "t": 6.0,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "fire": true,
+   "label": "fire again (next guard)"
+  },
+  {
+   "t": 6.6,
+   "aim_at": "nearest_bot_head",
+   "aim": true,
+   "label": "hold"
+  },
+  {
+   "t": 9.0,
+   "aim_at": "nearest_bot_chest",
+   "aim": true,
+   "fire": true,
+   "label": "body burst: hit words, era lettering"
+  },
+  {
+   "t": 10.5,
+   "aim_at": "nearest_bot_chest",
+   "aim": true,
+   "label": "hold"
+  },
+  {
+   "t": 12.5,
+   "label": "end"
+  }
+ ]
+}

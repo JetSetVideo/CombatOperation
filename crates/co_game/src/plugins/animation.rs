@@ -7,6 +7,13 @@
 //! Also writes `Kinematics.foot_contact` / `Kinematics.balance` for EVERY actor (player and
 //! bots) and emits `GameEvent::Noise { Footstep | Landing }` at every foot plant (player AND
 //! bots), loudness from gait x load x the material under the foot (co_motion::footstep).
+//! MOTION6 (wave 5b): poses the player's action clocks (`player.rs` `Controller.driver`: reloads per weapon
+//! class, weapon swap, pickup, kick) through co_motion's hands and publishes their cues as telemetry
+//! (`motion6.*`): `motion6.mag_drops` (count) + `motion6.mag_drop_{x,y,z,t}` (world point / sim time where a
+//! magazine or speed-loader leaves the gun and falls: CHAR5's dropped-mag prop, FX6's clatter),
+//! `motion6.cue_<name>` counters + `motion6.last_cue{,_x,_y,_z}` for every cue (mag out / in, shell in, rack,
+//! break open / close, cases out, cylinder, bolt, kick contact, pickup grab), `motion6.mag_in`,
+//! `motion6.open01`, `motion6.rack01`, `motion6.mag_in_hand` (prop state of the weapon in the hands).
 use crate::state::*;
 use bevy::prelude::*;
 use co_core::events::NoiseKind;
@@ -205,7 +212,9 @@ fn animate(
         Option<&ProportionsC>,
         Option<&WeaponGrip>,
         Has<Player>,
+        Option<&super::player::Controller>,
     )>,
+    mut m6_clock: Local<f32>,
 ) {
     let t0 = std::time::Instant::now();
     *frame_no += 1;
@@ -214,6 +223,8 @@ fn animate(
         return; // sim paused (briefing / pause menu): hold every pose
     }
     let dt = time.delta_secs().clamp(1e-4, 0.25);
+    *m6_clock += dt;
+    let m6_t = *m6_clock;
     surf.refresh(level.map_or(0, |l| l.mission_id));
     let fake = *fake.get_or_insert_with(fake_grip);
     // Body hits this frame (rare): route to the victim's springs and remember the last one.
@@ -281,7 +292,7 @@ fn animate(
     let (mut rag_h_max, mut rag_ground_min, mut n_old) = (0.0f32, f32::MAX, 0u32);
     let (mut idle_cm_max, mut n_idle_shift) = (0.0f32, 0u32);
     let (mut bot_flinch_max, mut n_bot_react) = (0.0f32, 0u32);
-    for (tf, mut k, mut mc, mut pc, aim, lo, hp, actor, props, grip, is_player) in &mut q {
+    for (tf, mut k, mut mc, mut pc, aim, lo, hp, actor, props, grip, is_player, ctl) in &mut q {
         n += 1;
         let mc = &mut *mc;
         if let Some(p) = props {
@@ -463,6 +474,13 @@ fn animate(
         let mut pose = co_body::Pose::default();
         let mut falls = std::mem::take(&mut mc.footfall_buf);
         falls.clear();
+        // MOTION6: the controller's action clocks (already advanced by this frame in CoSet::Movement),
+        // wound back by the frame and re-advanced in the substeps so cues land on their substep.
+        if let Some(c) = ctl {
+            mc.state.action = c.driver.clone();
+            mc.state.action.rewind(dt);
+        }
+        let mut m6_cues: Vec<(co_motion::Cue, Vec3)> = Vec::new();
         for i in 0..n_sub {
             let mut sub = MotionInput { ..input };
             sub.position = from.lerp(root, (i + 1) as f32 / n_sub as f32);
@@ -471,6 +489,10 @@ fn animate(
             }
             pose = co_motion::step(&mut mc.state, &sub, dt / n_sub as f32);
             falls.extend(mc.state.footfalls.iter().copied());
+            if ctl.is_some() {
+                let q = Quat::from_rotation_y(k.body_yaw);
+                m6_cues.extend(mc.state.action_cues.iter().map(|(c, p)| (*c, sub.position + q * *p)));
+            }
         }
         pc.pose = pose;
         pc.ragdoll = false;
@@ -625,6 +647,65 @@ fn animate(
                 }
             }
             tele.set("motion2.top_speed_anim", st.params.top_run as f64);
+            // ---- MOTION6 action telemetry (pair with screenshots; cues for CHAR5 / FX6) ----------------
+            let t6 = std::time::Instant::now();
+            let a = &st.action;
+            let o = &st.action_out;
+            let qy = Quat::from_rotation_y(k.body_yaw);
+            for (c, w) in m6_cues.iter() {
+                tele.add(&format!("motion6.cue_{c:?}"), 1.0);
+                tele.set("motion6.last_cue", c.code() as f64);
+                tele.set("motion6.last_cue_t", m6_t as f64);
+                tele.set("motion6.last_cue_x", w.x as f64);
+                tele.set("motion6.last_cue_y", w.y as f64);
+                tele.set("motion6.last_cue_z", w.z as f64);
+                if *c == co_motion::Cue::MagDrop {
+                    tele.add("motion6.mag_drops", 1.0);
+                    tele.set("motion6.mag_drop_x", w.x as f64);
+                    tele.set("motion6.mag_drop_y", w.y as f64);
+                    tele.set("motion6.mag_drop_z", w.z as f64);
+                    tele.set("motion6.mag_drop_t", m6_t as f64);
+                    tele.set("motion6.mag_drop_class", a.reload.map_or(0.0, |r| r.plan.class.code() as f64));
+                }
+                if *c == co_motion::Cue::KickContact {
+                    tele.set("motion6.kick_foot_fwd_m", (-o.kick_ball.z) as f64);
+                    tele.set("motion6.kick_foot_h_m", o.kick_ball.y as f64);
+                }
+            }
+            tele.set("motion6.reloading", a.reload.is_some() as u8 as f64);
+            if let Some(r) = a.reload {
+                tele.set("motion6.reload_class", r.plan.class.code() as f64);
+                tele.set("motion6.reload_t", r.t as f64);
+                tele.set("motion6.reload_prog", (r.t / r.end().max(1e-3)) as f64);
+                tele.set("motion6.reload_strokes", r.strokes_done(r.t) as f64);
+            }
+            tele.set("motion6.kick_t", a.kick.map_or(-1.0, |t| t as f64));
+            tele.set("motion6.pickup_t", a.pickup.map_or(-1.0, |p| p.0 as f64));
+            tele.set("motion6.swap_phase", a.swap.map_or(0.0, |s| s.0 as f64));
+            tele.set("motion6.hold_w", st.hold as f64);
+            tele.set("motion6.reloads", a.reloads as f64);
+            tele.set("motion6.kicks", a.kicks as f64);
+            tele.set("motion6.pickups", a.pickups as f64);
+            tele.set("motion6.mag_in", o.props.mag_in as u8 as f64);
+            tele.set("motion6.mag_in_hand", o.props.mag_in_hand as u8 as f64);
+            tele.set("motion6.open01", o.props.open01 as f64);
+            tele.set("motion6.rack01", o.props.rack01 as f64);
+            if o.left_active {
+                // Support palm vs the palm asked for (IK reach) and vs the work point itself.
+                tele.set("motion6.left_reach_cm", ((o.left_palm - o.left_target).length() * 100.0) as f64);
+                tele.set("motion6.left_work_cm", ((o.left_palm - o.left_key).length() * 100.0) as f64);
+                let lw = root + qy * o.left_palm;
+                tele.set("motion6.left_palm_x", lw.x as f64);
+                tele.set("motion6.left_palm_y", lw.y as f64);
+                tele.set("motion6.left_palm_z", lw.z as f64);
+            }
+            if a.kick.is_some() {
+                let kb = root + qy * o.kick_ball;
+                tele.set("motion6.kick_ball_x", kb.x as f64);
+                tele.set("motion6.kick_ball_y", kb.y as f64);
+                tele.set("motion6.kick_ball_z", kb.z as f64);
+            }
+            tele.set("motion6_us", t6.elapsed().as_secs_f64() * 1.0e6);
         }
     }
     tele.set("motion.actors", n as f64);

@@ -1,0 +1,25 @@
+{
+ "duration": 14.0,
+ "mission": 7,
+ "god": true,
+ "shot_every": 0.5,
+ "keys": [
+  {
+   "t": 0.0,
+   "cam": {
+    "pos": [
+     28.0,
+     3.0,
+     -44.0
+    ],
+    "look_at": [
+     22.0,
+     7.0,
+     -29.5
+    ],
+    "fov": 55
+   },
+   "label": "TACTICS4 entrance chute M7 (CO_TACTICS4_TEST_ENTRANCE=all@0.3)"
+  }
+ ]
+}

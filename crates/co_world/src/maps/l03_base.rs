@@ -155,6 +155,7 @@ pub fn build() -> Kit {
         k.post_cover(q, [0.62, 0.56, 0.40], Wood);
     }
     dress(&mut k, f1);
+    wave5(&mut k);
     k
 }
 
@@ -362,4 +363,27 @@ fn dress(k: &mut Kit, f1: f32) {
         let r = 6.0 + jitter(i + 600) * 5.0;
         k.prop(PropShape::Sphere, v(x, r * 0.6, z), v(r * 2.2, r * 1.4, r * 2.0), Vec3::ZERO, if i % 2 == 0 { [0.16, 0.36, 0.18] } else { [0.22, 0.44, 0.22] }, Wood, "jungle canopy");
     }
+}
+
+/// Wave 5 (SETS5): D1 altitude piece, D2 biome layers (sky / mid / near, weather tie-in), PhysPropDef placements.
+fn wave5(k: &mut Kit) {
+    use super::kit_d as kd;
+    // D1 target relief = the highest walkable surface built (test sets5_d1_altitude)
+    k.l.altitude_hint = 15.0;
+    kd::belvedere(k, v(-39.2, 6.8, -38.8), Dir::S, 8.4, co_core::MaterialId::Concrete, [0.60, 0.60, 0.56], [0.95, 0.75, 0.10], "radar gantry");
+    use crate::def::PropKind;
+    kd::stepped_hill(k, -75.0, -35.0, 24.0, 4, 2.4, Dir::E, co_core::MaterialId::Concrete, [0.50, 0.50, 0.46], [0.95, 0.75, 0.10], Some([0.32, 0.50, 0.26]), "rocket bastion");
+    kd::biome_layers(k, kd::Biome::Tropic, 822, 10, 14);
+    // near layer on the reel line: right of the spawn's first 20 m
+    let (s, yaw) = (k.l.player_spawn, k.l.player_yaw);
+    let fwd = v(-yaw.sin(), 0.0, -yaw.cos());
+    kd::near_strip(k, s + fwd * 4.0, s + fwd * 22.0, 3.0, 8, kd::Biome::Tropic, crate::def::Weather::Clear, 912);
+    kd::phys(k, PropKind::ExplosiveBarrel, v(22.0, 0.0, 66.0), 1.10, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(28.0, 0.0, -62.0), 1.00, "w5 ammocrate");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(12.0, 0.0, -74.0), 1.70, "w5 explosivebarrel");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(-58.0, 0.0, -2.0), 2.20, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(-74.0, 0.0, 12.0), 1.40, "w5 ammocrate");
+    kd::phys(k, PropKind::ExplosiveBarrel, v(26.0, 0.0, 8.0), 2.00, "w5 explosivebarrel");
+    kd::phys(k, PropKind::AmmoCrate, v(-16.0, 0.0, -74.0), 0.70, "w5 ammocrate");
+    kd::phys(k, PropKind::FuelTank, v(50.0, 0.0, 12.0), 0.0, "w5 fueltank");
 }

@@ -1,0 +1,63 @@
+{
+ "duration": 10.3,
+ "shot_every": 1.0,
+ "mission": 6,
+ "god": true,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "spawn OTS"
+  },
+  {
+   "t": 2.0,
+   "cam": {
+    "pos": [
+     26.0,
+     16.0,
+     25.0
+    ],
+    "look_at": [
+     31,
+     3.0,
+     55
+    ],
+    "fov": 60
+   },
+   "label": "D1 piece L6"
+  },
+  {
+   "t": 4.5,
+   "cam": {
+    "pos": [
+     0,
+     30,
+     0
+    ],
+    "look_at": [
+     60,
+     10,
+     60
+    ],
+    "fov": 70
+   },
+   "label": "skyline NE"
+  },
+  {
+   "t": 7.0,
+   "cam": {
+    "pos": [
+     0,
+     30,
+     0
+    ],
+    "look_at": [
+     -60,
+     10,
+     -60
+    ],
+    "fov": 70
+   },
+   "label": "skyline SW"
+  }
+ ]
+}

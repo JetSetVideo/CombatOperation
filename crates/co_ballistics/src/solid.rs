@@ -115,6 +115,9 @@ pub fn bend_toward(d: Vec3, target: Vec3, angle: f32) -> Vec3 {
 ///   `0.25 * sin(incidence) * path / (path + 0.15)` rad, then tumbles on exit by
 ///   `(cost / E) * (0.02 + 0.1 * sin(exit angle))` rad in the `scatter` direction.
 #[allow(clippy::too_many_arguments)]
+/// Extra exit deflection through glass (rad per unit of the gauss `scatter`): ~1 deg typical, ~2 deg at 2 sigma.
+pub const GLASS_DEFLECT_RAD: f32 = 0.0125;
+
 pub fn penetrate(p: &Projectile, dir: Vec3, n_in: Vec3, n_out: Vec3, path_m: f32, m: MaterialId, roll: f32, scatter: Vec3) -> SolidInteraction {
     let mp = m.props();
     let e = p.energy();
@@ -181,7 +184,9 @@ pub fn penetrate(p: &Projectile, dir: Vec3, n_in: Vec3, n_out: Vec3, path_m: f32
             deform_after,
         };
     }
-    let tumble = (cost / e.max(1e-6)) * (0.02 + 0.1 * exit_deg.to_radians().sin());
+    // D4 / ARMS wave 5b: glass is brittle and uneven — a round leaves a pane deflected ~0.5-2 deg whatever its energy.
+    let glass = if m == MaterialId::Glass { GLASS_DEFLECT_RAD } else { 0.0 };
+    let tumble = (cost / e.max(1e-6)) * (0.02 + 0.1 * exit_deg.to_radians().sin()) + glass;
     let sc = scatter - d1 * scatter.dot(d1);
     let d2 = (d1 + sc * tumble).normalize_or_zero();
     SolidInteraction {
@@ -259,6 +264,26 @@ mod tests {
         assert_eq!(slab(Caliber::Para9, MaterialId::Concrete, 0.3, 0.0).outcome, Outcome::Stop);
         assert_eq!(slab(Caliber::Para9, MaterialId::Plywood, 0.04, 0.0).outcome, Outcome::Pass);
         assert_eq!(slab(Caliber::Bmg50, MaterialId::Brick, 0.3, 0.0).outcome, Outcome::Pass);
+    }
+
+    #[test]
+    fn glass_deflects_a_round_by_about_a_degree() {
+        let p = round(Caliber::Nato556);
+        let mut devs = Vec::new();
+        let mut rng = co_core::Rng::new(5);
+        for _ in 0..200 {
+            let sc = Vec3::new(rng.gauss(), rng.gauss(), rng.gauss());
+            let r = penetrate(&p, -Vec3::Z, Vec3::Z, -Vec3::Z, 0.02, MaterialId::Glass, 0.99, sc);
+            assert_eq!(r.outcome, Outcome::Pass);
+            devs.push(r.dir_out.angle_between(-Vec3::Z).to_degrees());
+        }
+        devs.sort_by(f32::total_cmp);
+        let med = devs[100];
+        println!("5.56 through 2 cm glass: deflection median {med:.2} deg, p95 {:.2} deg", devs[190]);
+        assert!(med > 0.4 && med < 1.6 && devs[190] < 3.0);
+        // Plywood (no glass term) barely deflects a rifle round square-on.
+        let w = penetrate(&p, -Vec3::Z, Vec3::Z, -Vec3::Z, 0.02, MaterialId::Plywood, 0.99, Vec3::X);
+        assert!(w.dir_out.angle_between(-Vec3::Z).to_degrees() < 0.2);
     }
 
     #[test]

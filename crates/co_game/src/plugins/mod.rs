@@ -70,6 +70,6 @@ pub struct MenuPlugins;
 
 impl PluginGroup for MenuPlugins {
     fn build(self) -> PluginGroupBuilder {
-        PluginGroupBuilder::start::<Self>().add(progress::ProgressStorePlugin).add(menu::MenuPlugin).add(codex::CodexPlugin)
+        PluginGroupBuilder::start::<Self>().add(progress::ProgressStorePlugin).add(settings::MenuSettingsPlugin).add(menu::MenuPlugin).add(codex::CodexPlugin)
     }
 }

@@ -31,7 +31,7 @@ impl Plugin for MissionPlugin {
             .add_systems(PostStartup, cast_agent)
             .add_systems(
                 Update,
-                (briefing_input, pause_menu, track_mission, show_debrief, sim_clock, trace_run, end_hook).chain().after(CoSet::Destruction).before(CoSet::Camera),
+                (briefing_input, pause_menu, track_mission, show_debrief, sim_clock, trace_run, end_hook, objective_markers, range_exit).chain().after(CoSet::Destruction).before(CoSet::Camera),
             );
     }
 }
@@ -101,7 +101,22 @@ struct MissionRt {
     test_debrief_at: Option<f32>,
     /// ABORT MISSION chosen in the pause menu: debrief as a failed run.
     aborted: bool,
+    /// Wave 5 R1 (TACTICS4): the shooting range (level 12): no objectives, no end zone, Esc / [M] -> menu.
+    range: bool,
+    /// Wave 5 D7: GOLIATH went down (RobotState phase 4 or `Killed`).
+    boss_down: bool,
+    /// R1: Esc / [M] on the range: finish the run (progress records the visit), then relaunch the menu.
+    range_leave: bool,
 }
+
+/// `CO_TACTICS4_OFF=1`: pre-wave-5 mission behaviour (no world markers, range runs like the Proving Ground).
+fn tactics4_off() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var("CO_TACTICS4_OFF").is_ok_and(|v| v == "1"))
+}
+
+/// GOLIATH's actor id as CHAR5 spawns it (`robot.rs`, Actor 900); the live id is re-read from the `RobotState` entity.
+const BOSS_ACTOR: u32 = 900;
 
 /// Pause menu (CAMPAIGN). Keyboard P toggles it while a mission runs (Esc / Start stay INPUT's
 /// settings key until the shared `UiFlow` lands, requests-CAMPAIGN C2; pad Select is Sneak). Entries:
@@ -185,13 +200,16 @@ fn setup_mission(
     mut tel: ResMut<Telemetry>,
 ) {
     let id = args.mission;
-    let def = missions::mission(id).unwrap_or_else(|| proving_ground_def(level.era_year));
+    let range = id == co_world::RANGE_LEVEL_ID && !tactics4_off();
+    rt.range = range;
+    let def = missions::mission(id).or_else(|| range.then(|| missions::range_mission(level.era_year.max(2014)))).unwrap_or_else(|| proving_ground_def(level.era_year));
     let end_c = level.end_zone.center();
     let lvl: Option<LevelDef> = maps::level(id).map(|mut l| {
         missions::apply_specs(&mut l);
         l
     });
     let defs = match &lvl {
+        _ if range => Vec::new(),
         Some(l) if !l.objectives.is_empty() => l.objectives.clone(),
         _ if id > 0 => missions::objective_defs(id, end_c),
         _ => vec![co_world::ObjectiveDef { id: 1, kind: ObjectiveKind::Reach, pos: end_c, radius: 0.0, label: "Cross the range to the extraction flag".into(), optional: false, score: 500 }],
@@ -209,6 +227,10 @@ fn setup_mission(
         });
         let idx = l.bots.iter().position(|b| b.role == "officer").or(nearest);
         rt.target = idx.map(|i| EntityId(100 + i as u32));
+        // Mission 11: the Eliminate objective is GOLIATH itself.
+        if id == co_world::FINALE_MISSION_ID && !tactics4_off() {
+            rt.target = Some(EntityId(BOSS_ACTOR));
+        }
         tel.set("mission_target_actor", rt.target.map_or(-1.0, |e| e.0 as f64));
     }
     // Loadout ids must resolve in COMBAT's catalogue and fit the era (COMBAT-2).
@@ -486,6 +508,7 @@ fn track_mission(
     projectiles: Res<ProjectileView>,
     player: Query<(&Actor, &GlobalTransform), With<Player>>,
     bots: Query<(&Actor, &Awareness, &GlobalTransform), With<Bot>>,
+    robots: Query<(&Actor, &RobotState)>,
 ) {
     let t0 = std::time::Instant::now();
     let events = bus.read_new();
@@ -545,6 +568,9 @@ fn track_mission(
                 if *victim == pid {
                     rt.player_dead = true;
                 }
+                if robots.iter().any(|(a, _)| a.id == *victim) {
+                    rt.boss_down = true;
+                }
                 if *killer == pid && *victim != pid {
                     rt.stats.kills += 1;
                     rt.kill_times.push(now);
@@ -578,6 +604,22 @@ fn track_mission(
         }
     }
     rt.stats.multi_kill_extras = scoring::multi_kill_extras(&rt.kill_times, scoring::MULTI_KILL_WINDOW_S);
+    // GOLIATH counts as eliminated when its brain reports phase 4 (core / torso destroyed), whoever's round did it.
+    let boss_id = robots.iter().next().map(|(a, _)| a.id);
+    if rt.target == Some(EntityId(BOSS_ACTOR)) {
+        if let Some(id) = boss_id {
+            rt.target = Some(id);
+        }
+    }
+    if robots.iter().any(|(_, r)| r.phase >= 4) {
+        rt.boss_down = true;
+    }
+    if rt.boss_down && boss_id.is_some_and(|id| rt.target == Some(id)) {
+        for o in rt.objs.iter_mut().filter(|o| o.kind == ObjectiveKind::Eliminate && !o.done) {
+            o.done = true;
+            completed_ids.push(o.id);
+        }
+    }
 
     // ---- alarm / detection
     // `InteractiveC.on` on an Alarm means "powered" (WORLD spawns it on), not "ringing": the AI
@@ -595,7 +637,8 @@ fn track_mission(
     }
 
     // ---- positional objectives
-    let in_end = in_zone(&level.end_zone, ppos);
+    // R1: the range has no end zone (the run only ends through Esc / [M] -> menu).
+    let in_end = !rt.range && in_zone(&level.end_zone, ppos);
     for o in rt.objs.iter_mut().filter(|o| !o.done && !o.failed) {
         let unplaced = o.radius <= 0.0;
         match o.kind {
@@ -628,10 +671,11 @@ fn track_mission(
             completed_ids.push(o.id);
         }
     }
-    let in_end = in_end || forced;
+    let in_end = in_end || forced || rt.range_leave;
 
     // ---- finish
-    let required_done = rt.objs.iter().filter(|o| !o.optional && o.kind != ObjectiveKind::StayUndetected).all(|o| o.done);
+    // Range: no objectives; the run ends (and is recorded as a visit) through Esc / [M] or the forced test debrief.
+    let required_done = (rt.range && (forced || rt.range_leave)) || !rt.range && rt.objs.iter().filter(|o| !o.optional && o.kind != ObjectiveKind::StayUndetected).all(|o| o.done);
     if let Some(completed) = finish_state(in_end, required_done, rt.player_dead, rt.aborted) {
         rt.stats.completed = completed;
         if rt.stats.completed {
@@ -656,6 +700,9 @@ fn track_mission(
 
 fn write_status(rt: &MissionRt, status: &mut MissionStatus, tel: &mut Telemetry) {
     status.objectives.clear();
+    if rt.range {
+        status.objectives.push((0, "Free practice - Esc / [M] menu".to_string(), rt.phase == Phase::Debrief, true));
+    }
     for o in &rt.objs {
         let label = if o.failed { format!("{} (BLOWN)", o.label) } else { o.label.clone() };
         status.objectives.push((o.id, label, o.done, o.optional));
@@ -907,7 +954,14 @@ fn spawn_briefing(commands: &mut Commands, assets: &AssetServer, def: &MissionDe
                             }
                         });
                         c.spawn(txt(&f.hand, "start = green   exit = red", 13.0, INK));
-                        c.spawn(txt(&f.type_, "OBJECTIVES", 18.0, INK));
+                        if def.id == co_world::RANGE_LEVEL_ID && objs.is_empty() {
+                            c.spawn(txt(&f.type_, "DRILLS", 18.0, INK));
+                            for (i, d) in missions::RANGE_DRILLS.iter().enumerate() {
+                                c.spawn(txt(&f.type_, format!("{}. {d}", i + 1), 13.5, INK));
+                            }
+                        } else {
+                            c.spawn(txt(&f.type_, "OBJECTIVES", 18.0, INK));
+                        }
                         for o in objs {
                             let opt = if o.optional { " (optional)" } else { "" };
                             c.spawn(txt(&f.type_, format!("[ ] {}. {}{}  +{}", o.id % 10, o.label, opt, o.score), 13.5, INK));
@@ -1069,5 +1123,144 @@ mod tests {
         let (a, b) = (Vec3::ZERO, Vec3::new(10.0, 0.0, 0.0));
         assert!(seg_dist(Vec3::new(5.0, 0.5, 0.0), a, b) <= LINK_M);
         assert!(seg_dist(Vec3::new(12.0, 0.0, 0.0), a, b) > LINK_M);
+    }
+}
+
+// ============================================================== wave 5 (TACTICS4): world markers, range exit
+
+/// A5: one floating comic marker per objective (yellow = required, cyan = optional, green = exit once every required
+/// objective is done). Reach/Retrieve/Sabotage/Rescue sit over their spot (unplaced ones over the exit); Eliminate
+/// follows its target actor; StayUndetected has nothing to point at. Hidden when done / failed.
+#[derive(Component)]
+struct ObjMarker {
+    /// Objective id, or 0 = the exit.
+    id: u32,
+}
+
+#[derive(Default)]
+struct MarkerSt {
+    built: bool,
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn objective_markers(
+    mut commands: Commands,
+    mut st: Local<MarkerSt>,
+    rt: Res<MissionRt>,
+    level: Res<LevelInfo>,
+    real: Res<Time<Real>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+    actors: Query<(&Actor, &GlobalTransform), Without<ObjMarker>>,
+    mut markers: Query<(&ObjMarker, &mut Transform, &mut Visibility)>,
+    mut tel: ResMut<Telemetry>,
+) {
+    if tactics4_off() || rt.objs.is_empty() && !rt.range {
+        return;
+    }
+    if !st.built {
+        st.built = true;
+        if rt.range {
+            return;
+        }
+        let mesh = meshes.add(Cuboid::new(0.42, 0.42, 0.42));
+        let stem = meshes.add(Cuboid::new(0.06, 0.9, 0.06));
+        let mat = |m: &mut Assets<StandardMaterial>, c: Color| m.add(StandardMaterial { base_color: c, emissive: c.to_linear() * 3.0, unlit: true, ..default() });
+        let yellow = mat(&mut mats, Color::srgb(1.0, 0.82, 0.10));
+        let cyan = mat(&mut mats, Color::srgb(0.25, 0.85, 1.0));
+        let green = mat(&mut mats, Color::srgb(0.30, 0.95, 0.35));
+        let ink = mat(&mut mats, Color::srgb(0.05, 0.05, 0.06));
+        let mut ids: Vec<(u32, Handle<StandardMaterial>)> = rt.objs.iter().filter(|o| o.kind != ObjectiveKind::StayUndetected).map(|o| (o.id, if o.optional { cyan.clone() } else { yellow.clone() })).collect();
+        ids.push((0, green));
+        for (id, m) in ids {
+            commands
+                .spawn((Name::new(format!("ObjMarker{id}")), ObjMarker { id }, Transform::from_xyz(0.0, -100.0, 0.0), Visibility::Hidden))
+                .with_children(|c| {
+                    c.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(m.clone()), Transform::from_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_4))));
+                    c.spawn((Mesh3d(stem.clone()), MeshMaterial3d(ink.clone()), Transform::from_xyz(0.0, -0.7, 0.0)));
+                });
+        }
+        return;
+    }
+    let t = real.elapsed_secs();
+    let required_done = rt.objs.iter().filter(|o| !o.optional && o.kind != ObjectiveKind::StayUndetected).all(|o| o.done);
+    let exit = level.end_zone.center().with_y(level.end_zone.min.y);
+    let running = rt.phase == Phase::Running;
+    let (mut shown, mut missing) = (0u32, 0u32);
+    for (m, mut tf, mut vis) in &mut markers {
+        let spot: Option<Vec3> = if m.id == 0 {
+            required_done.then_some(exit)
+        } else {
+            rt.objs.iter().find(|o| o.id == m.id).filter(|o| !o.done && !o.failed).and_then(|o| match o.kind {
+                ObjectiveKind::Eliminate => match rt.target.and_then(|id| actors.iter().find(|(a, _)| a.id == id)) {
+                    Some((_, g)) => Some(g.translation() + Vec3::Y * if m.id / 10 == co_world::FINALE_MISSION_ID { 2.6 } else { 0.6 }),
+                    None => {
+                        missing += 1;
+                        None
+                    }
+                },
+                _ if o.radius <= 0.0 => Some(exit),
+                _ => Some(o.pos),
+            })
+        };
+        match (spot, running) {
+            (Some(p), true) => {
+                tf.translation = p + Vec3::Y * (2.3 + 0.12 * (t * 2.2 + m.id as f32).sin());
+                tf.rotation = Quat::from_rotation_y(t * 1.4);
+                if *vis != Visibility::Inherited {
+                    *vis = Visibility::Inherited;
+                }
+                shown += 1;
+            }
+            _ => {
+                if *vis != Visibility::Hidden {
+                    *vis = Visibility::Hidden;
+                }
+            }
+        }
+    }
+    tel.set("mission_markers_shown", shown as f64);
+    tel.set("mission_markers_missing", missing as f64);
+}
+
+/// R1: on the range, Esc or [M] (pad Select is Sneak, so keyboard only) returns to the menu by re-executing the
+/// binary (`flow::relaunch --menu`). Harness runs never relaunch: they only count the request in telemetry.
+fn range_exit(
+    mut rt: ResMut<MissionRt>,
+    mode: Res<AppMode>,
+    args: Res<Args>,
+    real: Res<Time<Real>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut exit: EventWriter<AppExit>,
+    mut tel: ResMut<Telemetry>,
+    mut st: Local<(Option<f32>, bool)>,
+) {
+    if !rt.range {
+        return;
+    }
+    if rt.phase == Phase::Running && !rt.range_leave {
+        let test = std::env::var("CO_TACTICS4_RANGE_EXIT_AT").ok().and_then(|v| v.parse::<f32>().ok()).is_some_and(|at| rt.run_t >= at);
+        if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyM) || test {
+            // track_mission finishes the run next frame (completed visit -> progress.json), then we relaunch the menu.
+            rt.range_leave = true;
+            tel.add("range_exit_requests", 1.0);
+        }
+        return;
+    }
+    if !rt.range_leave || rt.phase != Phase::Debrief || st.1 {
+        return;
+    }
+    let since = *st.0.get_or_insert(real.elapsed_secs());
+    // Give progress.rs a moment to write progress.json; harness runs never relaunch.
+    if real.elapsed_secs() - since < 0.4 || *mode != AppMode::Mission {
+        return;
+    }
+    match crate::flow::relaunch(&["--menu".to_string()], &args.passthrough, &[]) {
+        Ok(pid) => {
+            info!("[range] back to the menu (pid {pid}); exiting");
+            st.1 = true;
+            exit.write(AppExit::Success);
+        }
+        Err(e) => warn!("[range] relaunch failed: {e}"),
     }
 }
