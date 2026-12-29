@@ -1,0 +1,44 @@
+M1  127 s for   12, 335 m running  | the bells ring: the Grey Hand burns its archive
+      missed: Moves { to: Place { name: "safe in the keep", at: [-25.5, 6.0, -60.0], room: [-28.0, -62.0, -8.0, -46.0], anchor: "x0: -28.0, z0: -62.0, x1: -8.0, z1: -46.0" }, why: "the tower copy is ash, the second film lies in the keep" }
+      lie: tower door on the west side | [15.0, 6.0, -52.0]
+      secrets: Snowdrop's room, Pension Edelweiss [23.0, 0.0, 54.0]; radio room, tower 1st floor [17.5, 9.2, -61.0]
+M2  191 s for   22, 265 m  | she is over the garden wall: the buyer comes at midnight
+      missed: Moves { to: Place { name: "the buyer's case on the jetty", at: [35.0, 0.6, -63.0], room: [33.0, -78.0, 37.0, -58.2], anchor: "v(33.0, 0.0, -78.0), v(37.0, 0.6, -58.2)" }, why: "the necklace is sold and walks to the boat" }
+      lie: study in the east wing | [-12.0, 3.0, -45.0]
+      secrets: the cat's cache under the pergola [15.5, 9.8, -45.5]; guests' films, pool house [27.0, 1.5, 6.5]
+M3  104 s for   32, 140 m  | he stands on the mangrove path: the rocket lifts off soon
+      missed: Adds { at: Place { name: "generator by the tanks", at: [12.0, 0.0, -50.4], room: [10.0, -53.0, 14.0, -49.0], anchor: "v(12.0, 0.0, -52.0)" }, why: "the beam is on, its power must be cut before anybody climbs up" }
+      lie: surveyor in the decontamination block (bunker) | [-65.0, 0.0, -6.0]
+      secrets: the dragon, end of the east boardwalk [41.0, 0.5, 33.0]; crates behind the seaplane [33.0, 0.0, -72.5]
+M4  174 s for   42, 240 m  | mission start: Varga fetches his ledger for the last game
+      missed: Moves { to: Place { name: "bridge above the cabin", at: [1.0, 6.0, -47.5], room: [-3.0, -50.0, 5.0, -45.0], anchor: "x0: -3.0, z0: -50.0, x1: 5.0, z1: -45.0" }, why: "the ledger lies beside the chessboard on the bridge" }
+      lie: gangway at the stern | [12.0, 1.2, -40.0]
+      secrets: harbour master's log, upper floor [-49.0, 4.9, -14.0]; Varga's private table, casino upstairs [-12.0, 5.1, 80.0]
+M5   90 s for   53,  98 m  | the papers leave wagon 7: Section Grey opens crates
+      missed: Moves { to: Place { name: "checkpoint booth", at: [7.0, 0.0, -72.0], room: [5.0, -74.0, 9.0, -70.0], anchor: "x0: 5.0, z0: -74.0, x1: 9.0, z1: -70.0" }, why: "they found Kestrel and hold him at the barrier" }
+      lie: crate stands in wagon 7 | [-47.0, 0.0, -55.5]
+      secrets: lever 7 in the signal box [44.5, 3.2, -7.8]; water tower walkway [-43.0, 8.0, 28.0]
+M6  185 s for   62, 140 m  | mission start: the freighter loads at noon
+      missed: Moves { to: Place { name: "freighter deck, beside Le Chimiste", at: [63.0, 6.0, 0.0], room: [55.0, -40.0, 72.0, 8.0], anchor: "v(63.0, 6.0, 0.0)" }, why: "the case is on board" }
+      lie: the case is in warehouse 14 | [23.0, 6.4, 39.5]
+      secrets: the printing press, warehouse 12 [-62.5, 0.0, -35.0]; freighter bow locker [63.0, 6.0, -36.0]
+M7  214 s for    0, 297 m  | the depot goes up: the helicopter waits so long and no longer
+      missed: Adds { at: Place { name: "the colonel's map table: keys of his gunship", at: [4.0, 3.2, -46.2], room: [-10.0, -50.0, 10.0, -38.0], anchor: "v(2.0, f1, -48.0), v(6.0, f1 + 0.8, -47.0)" }, why: "the rescue has left, the parked gunship has not" }
+      lie: Dr Ruiz in the command hut | [-46.0, 2.4, -27.0]
+      secrets: the watcher's perch on the south ridge [-40.0, 4.0, 37.5]; vanished patrol's kit, barracks [-50.0, 0.0, -64.0]
+M8   90 s for 8990,  30 m  | she walks onto the party floor (wave 6's bomb)
+      missed: Costs { why: "the east half of the party floor is gone" }
+      lie: a whole floor above the lobby (sales brochure) | [11.5, 0.0, -14.5]
+      secrets: plant room roof [12.0, 21.0, -13.0]; the crew's van papers, loading dock [29.0, 1.2, -36.0]
+M9   90 s for   92, 131 m running  | the alarm: the office starts wiping the disk
+      missed: Promotes { objective: 93, why: "the only other copy is Cheung's own" }
+      lie: the only way up is inside the atrium | [10.6, 5.0, 30.0]
+      secrets: counting room behind the red screen [-1.0, 5.0, -45.5]; empty shop, 2nd floor west [-30.0, 10.0, -34.0]
+M10 191 s for  102, 240 m  | mission start: Hollis is looking for the same drive
+      missed: Promotes { objective: 103, why: "Hollis has the drive in his jacket" }
+      lie: safe house door on the north lane | [31.0, 0.0, -25.65]
+      secrets: walled court, west [-43.5, 0.0, -18.5]; foot of the minaret [39.5, 0.0, -53.0]
+M11  90 s for  112, 127 m running  | the sirens: Voss sends the archive to his satellite
+      missed: Adds { at: Place { name: "equipment hut on the dish plateau", at: [29.5, 4.8, 5.0], room: [16.4, -12.0, 40.0, 14.0], anchor: "v(28.0, Y2, 1.0), v(31.0, Y2 + 2.4, 4.0)" }, why: "the uplink must be cut before the core is worth wiping" }
+      lie: control room at yard level (whalers' plan of 1961) | [-17.5, 0.0, -8.0]
+      secrets: cabin of the wrecked catcher [17.0, 0.0, 54.5]; the oldest file, archive safe [-20.2, 0.0, -2.5]

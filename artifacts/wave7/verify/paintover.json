@@ -1,0 +1,239 @@
+{
+ "version": 1,
+ "row": "I4",
+ "state": "blocked: no image credit on OpenRouter (HTTP 402 on 27 Dec, assets/concept/jobs.jsonl)",
+ "model": "google/gemini-3-pro-image",
+ "est_cost_per_image_usd": 0.15,
+ "cap_usd": 3.0,
+ "send_width_px": 1600,
+ "run": "python3 artifacts/wave7/verify/paintover.py --go",
+ "note": "The sources predate gate 7.1. A paint-over is a drawing to argue from, not evidence that the game looks so.",
+ "after": [
+  "For each job put source and result side by side and answer every line of `compare` with a number or yes/no, first for the source, then for the result.",
+  "Reject a result that moved the horizon by more than 2 % of the height, or added or lost a person: it cannot be compared.",
+  "Write at most five differences per job, each with a row id, the parameter or function that would make it, and the wanted value.",
+  "Change code, photograph the same scenario again, answer the same lines a third time. The row is done when the new screenshot beats the source on every line, whatever the paint-over shows."
+ ],
+ "jobs": [
+  {
+   "id": "page_calm",
+   "source": "docs/jury/V3/inputs/full/M9_J3.png",
+   "rows": [
+    "A1",
+    "A2",
+    "B1",
+    "B2",
+    "B3",
+    "B7",
+    "B8",
+    "C6"
+   ],
+   "lanes": [
+    "RADAR",
+    "VITALS",
+    "STYLE"
+   ],
+   "aspect_ratio": "16:9",
+   "prompt": "Paint over this screenshot of the third-person game COMBAT OPERATION as a finished comic-book panel. Keep the camera, the horizon, the size and place of every person, building and prop exactly as they are, and invent no new person, building or weapon. Ink: black contour, thickest round the person nearest to the reader. Colours: flat, and only the colour families already in the picture. No photographic texture, no soft airbrush, no lens blur, no real brand, no signature, no extra text except what is asked below. Interface: remove the lower left card with the bars SEEN, NOISE, ALERT and HEALTH, and all plain rectangles. Redraw the round radar in the upper right as a scrap of printed paper, opaque in the middle and clear at its rim, with a sharp black N on the rim. The player is a small arrow in its centre with two thin circles round it for his noise. Walls are a few sketch lines. Show no enemy on it. Round the disc draw one dark crimson arc (sRGB 158, 5, 51) cut in five segments, all full, with the number 100 set inside the arc. There is no second arc: nobody is alarmed. In the lower right replace the numbers 5 / 15 by a row of five small drawn revolver cartridges, all full.",
+   "compare": [
+    "Read health and rounds in 1 s without help: yes or no, for source and paint-over",
+    "Where does the disc's paper end: opacity at 0, 50, 90 % of the radius against radar::disc_alpha",
+    "Does any box survive? Count plain rectangles: source against paint-over",
+    "Ink share of the disc area (more = harder to read men on it)"
+   ]
+  },
+  {
+   "id": "page_red",
+   "source": "docs/jury/V3/inputs/full/M8_J5.png",
+   "rows": [
+    "A1",
+    "A2",
+    "B4",
+    "B5",
+    "C3",
+    "C4",
+    "C6"
+   ],
+   "lanes": [
+    "ALERT",
+    "RADAR",
+    "VITALS"
+   ],
+   "aspect_ratio": "16:9",
+   "prompt": "Paint over this screenshot of the third-person game COMBAT OPERATION as a finished comic-book panel. Keep the camera, the horizon, the size and place of every person, building and prop exactly as they are, and invent no new person, building or weapon. Ink: black contour, thickest round the person nearest to the reader. Colours: flat, and only the colour families already in the picture. No photographic texture, no soft airbrush, no lens blur, no real brand, no signature, no extra text except what is asked below. Interface: remove the lower left card with the bars SEEN, NOISE, ALERT and HEALTH, and all plain rectangles. Remove the banner ALARM RAISED. The round radar in the upper right shrinks to six tenths of its width, stays anchored to its corner, and gets two arcs: a dark crimson health arc (sRGB 158, 5, 51) of five segments with three full, the fourth one quarter full and the fifth empty, the number 65 inside it, and beside it a longer vermilion alert arc (orange-red, sRGB 230, 71, 46) with eleven small black ink teeth, thicker than the health arc. On the disc, the enemy in the aiming circle is a small drawn head with a pale vision cone pointing at the player. The red at the page edges becomes a dry-brush border, never covering the middle of the page. Add a small torn, dark spot on the player's left sleeve.",
+   "compare": [
+    "Are the two red arcs told apart in 1 s, also in greyscale? (STYLE: HEALTH against ALERT[3])",
+    "Width of the disc against radar::size(1.0, OpenFire)",
+    "Share of the page covered by the red border, against vitals page_add",
+    "Is the enemy still the first thing one sees?"
+   ]
+  },
+  {
+   "id": "night_sky",
+   "source": "docs/jury/V3/inputs/full/M1_J9.png",
+   "rows": [
+    "E2",
+    "E4",
+    "E5",
+    "E6"
+   ],
+   "lanes": [
+    "INK",
+    "STYLE"
+   ],
+   "aspect_ratio": "16:9",
+   "prompt": "Paint over this screenshot of the third-person game COMBAT OPERATION as a finished comic-book panel. Keep the camera, the horizon, the size and place of every person, building and prop exactly as they are, and invent no new person, building or weapon. Ink: black contour, thickest round the person nearest to the reader. Colours: flat, and only the colour families already in the picture. No photographic texture, no soft airbrush, no lens blur, no real brand, no signature, no extra text except what is asked below. Redraw the sky only as an engraved night sky of 1954: stars of three sizes, unevenly spread, one faint milky band made of short strokes, one constellation joined by hair-thin lines, large calm areas left dark. The star field is one continuous whole with no seam in the middle. The lamp light on the house front is a cone cut off by its shade: nothing above the lamp is lit, the pool on the snow is an ellipse with a drawn rim. Leave the interface cards as they are.",
+   "compare": [
+    "Count of stars per 10 000 px, left and right half: they must not differ by more than 20 %",
+    "Share of sky without any mark (calm area), source against paint-over",
+    "Is anything above the lamp lit? yes or no",
+    "Which SkyStyle of ink.rs comes nearest"
+   ]
+  },
+  {
+   "id": "ground_sand",
+   "source": "docs/jury/V3/inputs/full/M6_J6.png",
+   "rows": [
+    "G1",
+    "E1",
+    "E3",
+    "D5"
+   ],
+   "lanes": [
+    "GROUND",
+    "INK"
+   ],
+   "aspect_ratio": "16:9",
+   "prompt": "Paint over this screenshot of the third-person game COMBAT OPERATION as a finished comic-book panel. Keep the camera, the horizon, the size and place of every person, building and prop exactly as they are, and invent no new person, building or weapon. Ink: black contour, thickest round the person nearest to the reader. Colours: flat, and only the colour families already in the picture. No photographic texture, no soft airbrush, no lens blur, no real brand, no signature, no extra text except what is asked below. Redraw the ground only, as a wide quay of worn slabs and blown sand: low waves of ground drawn by lines that follow the relief, denser near the reader, clean paper in the distance, no pattern that repeats. The man's shadow is a cut-out black shape with a drawn edge and a dry-brush end, lying on the ground from his feet. Leave the sky and the interface cards as they are. No sound word, he is crouching.",
+   "compare": [
+    "Ink share of the ground in three bands: near, middle, far, against ground::drawn",
+    "Does the eye find a repeat within the picture? yes or no",
+    "Is the man's outline still the strongest line? contrast at his outline against the ground",
+    "Width of the shadow border near the feet and at its end, against ink::border_width_px"
+   ]
+  },
+  {
+   "id": "signs_flags",
+   "source": "docs/jury/V3/inputs/full/M2_J2.png",
+   "rows": [
+    "G2",
+    "G3",
+    "G4"
+   ],
+   "lanes": [
+    "GROUND",
+    "STYLE"
+   ],
+   "aspect_ratio": "16:9",
+   "prompt": "Paint over this screenshot of the third-person game COMBAT OPERATION as a finished comic-book panel. Keep the camera, the horizon, the size and place of every person, building and prop exactly as they are, and invent no new person, building or weapon. Ink: black contour, thickest round the person nearest to the reader. Colours: flat, and only the colour families already in the picture. No photographic texture, no soft airbrush, no lens blur, no real brand, no signature, no extra text except what is asked below. Behind and round the two place signs leave clean flat colour without any dots or hatching, one letter height wide, so that both signs read at once; keep their words exactly. Add one French tricolour on a pole beside the gate, blue at the pole, flying to the right in a light sea wind with two soft folds. Leave the interface cards as they are.",
+   "compare": [
+    "Can both signs be read at 640 px width? yes or no for source and paint-over",
+    "Width of the clean zone in letter heights, against SignLaw.margin",
+    "Does the flag draw the eye away from the person? yes or no"
+   ]
+  },
+  {
+   "id": "boom",
+   "source": "artifacts/qa-wave5/ARMS/blast/005_004.2s.png",
+   "rows": [
+    "D1",
+    "D3",
+    "D6"
+   ],
+   "lanes": [
+    "WORDS",
+    "FIRE"
+   ],
+   "aspect_ratio": "16:9",
+   "prompt": "Paint over this screenshot of the third-person game COMBAT OPERATION as a finished comic-book panel. Keep the camera, the horizon, the size and place of every person, building and prop exactly as they are, and invent no new person, building or weapon. Ink: black contour, thickest round the person nearest to the reader. Colours: flat, and only the colour families already in the picture. No photographic texture, no soft airbrush, no lens blur, no real brand, no signature, no extra text except what is asked below. Redraw the explosion in the distance as one ball of fire with a black rim, and put the word BOOM! on it as four letters and a mark that stand in the fire: their feet inside the flames, spread round the upper edge, leaning back, the edge at the fire larger than the far edge, lit red from below. Remove the word BADABOUM, both yellow question marks and the banner ALARM RAISED. Write no other word.",
+   "compare": [
+    "Can a stranger point at the source of the word? yes or no",
+    "Height of the letters in fireball radii, against WordsLaw.boom_tall",
+    "Do the letters hide a man or the reticle? yes or no",
+    "Count of words on the page: 1"
+   ]
+  },
+  {
+   "id": "oil_fire",
+   "source": "artifacts/wave6/props/e2_bench_sheet.png",
+   "rows": [
+    "F1",
+    "F2",
+    "F4",
+    "F5"
+   ],
+   "lanes": [
+    "FIRE"
+   ],
+   "aspect_ratio": "16:9",
+   "prompt": "Paint over this screenshot of the third-person game COMBAT OPERATION as a finished comic-book panel. Keep the camera, the horizon, the size and place of every person, building and prop exactly as they are, and invent no new person, building or weapon. Ink: black contour, thickest round the person nearest to the reader. Colours: flat, and only the colour families already in the picture. No photographic texture, no soft airbrush, no lens blur, no real brand, no signature, no extra text except what is asked below. The picture shows six frames of one event. Use only the frame at the lower right; fill the whole panel with it. Redraw the oil as one black glossy pool with one smooth outline and a few thin rings. The flames are curved tongues rooted on the oil, low at the rim and tallest at the heart of the burning area. Dark smoke leaves the tips of the tallest flames, leans with the wind and thins as it climbs. Remove the overlapping words.",
+   "compare": [
+    "Height of the flames from rim to heart, five samples, against fire::Blaze::height",
+    "Share of tongues with a visible root on the oil (goal: all)",
+    "Is the smoke darkest at the flame tips? luma at three heights"
+   ]
+  },
+  {
+   "id": "leash",
+   "source": "artifacts/wave6/dog/m5_leash.png",
+   "rows": [
+    "H4",
+    "A8"
+   ],
+   "lanes": [
+    "HAZARD",
+    "JOINTS"
+   ],
+   "aspect_ratio": "16:9",
+   "prompt": "Paint over this screenshot of the third-person game COMBAT OPERATION as a finished comic-book panel. Keep the camera, the horizon, the size and place of every person, building and prop exactly as they are, and invent no new person, building or weapon. Ink: black contour, thickest round the person nearest to the reader. Colours: flat, and only the colour families already in the picture. No photographic texture, no soft airbrush, no lens blur, no real brand, no signature, no extra text except what is asked below. The guard dog has found somebody outside the picture on the left. Redraw dog and handler only: the dog throws itself forward on its hind legs, the leash is one straight tight line from its collar to the handler's fist, and the handler leans back on his heels by about fourteen degrees with his arm straight. Leave the interface cards and the railway yard as they are.",
+   "compare": [
+    "Is the leash straight? largest sag in px",
+    "Lean of the handler in degrees, against LeashLaw.lean_deg 14",
+    "Is it read as DANGER, NOT YET FREE by a stranger? yes or no"
+   ]
+  },
+  {
+   "id": "cheek_weld",
+   "source": "docs/jury/V3/inputs/full/M7_J6.png",
+   "rows": [
+    "C9",
+    "C10",
+    "G1"
+   ],
+   "lanes": [
+    "JOINTS",
+    "GROUND"
+   ],
+   "aspect_ratio": "16:9",
+   "prompt": "Paint over this screenshot of the third-person game COMBAT OPERATION as a finished comic-book panel. Keep the camera, the horizon, the size and place of every person, building and prop exactly as they are, and invent no new person, building or weapon. Ink: black contour, thickest round the person nearest to the reader. Colours: flat, and only the colour families already in the picture. No photographic texture, no soft airbrush, no lens blur, no real brand, no signature, no extra text except what is asked below. Redraw the soldier only, seen from behind while he aims his rifle in a crouch: right cheek on the stock, right shoulder raised to it, left shoulder lower, neck bent toward the gun, hat level so that both eyes would be level, elbows down, heel of the rear boot lifted with the toes bent on the ground. Keep his clothes and his place. Leave jungle and interface cards as they are.",
+   "compare": [
+    "Angle of the shoulder line, against weld_up 14 + weld_drop 6",
+    "Tilt of the hat brim in degrees (goal: under 5)",
+    "Distance between cheek and stock in head widths (goal: 0)",
+    "Bend of the rear toes, against ball_max 60"
+   ]
+  },
+  {
+   "id": "idle_guards",
+   "source": "artifacts/wave6/brain/h1_brazier.png",
+   "rows": [
+    "A8",
+    "A9",
+    "F6",
+    "E6"
+   ],
+   "lanes": [
+    "ALERT",
+    "JOINTS",
+    "FIRE"
+   ],
+   "aspect_ratio": "16:9",
+   "prompt": "Paint over this screenshot of the third-person game COMBAT OPERATION as a finished comic-book panel. Keep the camera, the horizon, the size and place of every person, building and prop exactly as they are, and invent no new person, building or weapon. Ink: black contour, thickest round the person nearest to the reader. Colours: flat, and only the colour families already in the picture. No photographic texture, no soft airbrush, no lens blur, no real brand, no signature, no extra text except what is asked below. Two bored guards warm themselves at a fire drum on a cold night in 1954. Redraw them only: the left one sinks onto one leg, the rifle hangs on its sling; the right one holds both palms to the fire. Small tongues of flame rise from the drum, thin dark smoke climbs quickly, and white breath leaves both mouths. The light of the fire ends in a drawn edge on their coats. Leave the interface cards as they are.",
+   "compare": [
+    "Can the two men be told apart as black silhouettes? yes or no",
+    "Is the breath seen at 640 px width? yes or no",
+    "Is it plain that they are calm? asked of a stranger"
+   ]
+  }
+ ]
+}
