@@ -28,6 +28,7 @@ use bevy::prelude::*;
 use bevy::render::camera::Exposure;
 use bevy::render::mesh::MeshAabb;
 use bevy::render::extract_component::{ComponentUniforms, DynamicUniformIndex, ExtractComponentPlugin, UniformComponentPlugin};
+use super::letter_pass::{LetterLabel, LetterNode};
 use bevy::render::render_graph::{NodeRunError, RenderGraphApp, RenderGraphContext, RenderLabel, ViewNode, ViewNodeRunner};
 use bevy::render::render_resource::binding_types::{sampler, texture_2d, texture_depth_2d, uniform_buffer};
 use bevy::render::render_resource::*;
@@ -35,19 +36,31 @@ use bevy::render::renderer::{RenderContext, RenderDevice};
 use bevy::render::view::ViewTarget;
 use bevy::render::diagnostic::RecordDiagnostics;
 use bevy::render::view::{ViewUniform, ViewUniformOffset, ViewUniforms};
-use bevy::render::RenderApp;
+use bevy::render::texture::{CachedTexture, TextureCache};
+use bevy::render::{Render, RenderApp, RenderSet};
 use bevy::core_pipeline::fxaa::{Fxaa, Sensitivity};
 use bevy::core_pipeline::smaa::Smaa;
 use std::collections::HashMap;
 
+mod beast;
+mod echo;
+mod hand;
+mod lamps;
+mod muzzle;
+mod scale;
+mod smoke;
+pub use muzzle::air_of;
+use muzzle::{muzzle_lights, spawn_muzzle_lights, MuzzleLight, MuzzleLights};
+
 const CEL_SHADER: &str = "shaders/render/cel.wgsl";
 const POST_SHADER: &str = "shaders/render/ink_post.wgsl";
+const PRE_SHADER: &str = "shaders/render/ink_pre.wgsl";
 const GRADE_SHADER: &str = "shaders/render/grade.wgsl";
 const FLASH_SHADER: &str = "shaders/render/flash.wgsl";
 
-/// Night light budget (F2): at most this many lamp PointLights/SpotLights are active at once
-/// (nearest to the camera); the others are hidden (no clustering / shading cost).
-pub const MAX_ACTIVE_LAMPS: usize = 12;
+/// At most this many lamps are lit on the page, nearest to the camera first. Gate 6.1: high enough for EVERY level (test
+/// `the_page_shows_every_lamp_the_guards_count`), because a guard counts them all: page and guards see the same lamps.
+pub const MAX_ACTIVE_LAMPS: usize = 32;
 /// Lamps that get a screen-space halo in the grade pass (nearest, in front of the camera).
 pub const MAX_HALOS: usize = 8;
 /// Muzzle light pool (warm point lights pulsed at `WeaponGrip.muzzle_world` on `ShotFired`).
@@ -101,6 +114,9 @@ mod gpu {
         /// z lamp-pool halftone edge dot cell (cm, world-anchored; 0 = off),
         /// w RENDER4 (H8): enemy distance-contrast strength (rim widens into a flat enemy-hue fill with distance; 0 = off)
         pub p3: Vec4,
+        /// Wave 6 (F1): x breakup of the specular stamp, y wet film on faces that look up, z night sky dome;
+        /// wave 8 (P1): w half tone of the level at a pool's edge (0 dots, 1 hatch, 2 wash, 3 empty)
+        pub p4: Vec4,
     }
 
     /// RENDER2 grade + flash passes (layout mirrored in grade.wgsl / flash.wgsl).
@@ -134,6 +150,33 @@ mod gpu {
         /// moonlit band; 0 = wave-3 look), y lamp halo style (0 wave-3 3 translucent rings, 1 flat core + one ring),
         /// z rain/snow min stroke width px @1080 (AA), w unused. Appended: older shaders ignore it.
         pub h6: Vec4,
+        /// Wave 6 seat (gate 6.0, LIGHT-8): spill colour per muzzle, rgb display linear, a = radius (m). Same order as
+        /// `muzzles`. Filled with `muzzle_col` until lane LIGHT colours each weapon; no shader reads it yet.
+        pub muzzle_cols: [Vec4; 4],
+        /// Wave 6 (F2, STEALTH-7): ink shadows, see `lamps::InkShadows`. x = pairs drawn, yzw reserved
+        pub ink_n: Vec4,
+        pub ink_pairs: [Vec4; 12],
+        pub ink_balls: [Vec4; 2],
+        /// two actors x 32 capsules
+        pub ink_caps: [[Vec4; 32]; 4],
+        /// Wave 6 (I1): x cover, y decks, zw drift of the low deck
+        pub clouds: Vec4,
+        /// Wave 6 (F2): a = 1: the night sky keeps beams and smoke drawn in front of it; rgb reserved
+        pub clear: Vec4,
+        /// Wave 8 (R1): volumes under a roof, min and max by turns; dry[0].w = how many
+        pub dry: [Vec4; 12],
+        /// Wave 8 (P1): x camera inside 0..1, y light a corner loses, z its reach (m), w lean of lamp pools to warm light
+        pub room: Vec4,
+        /// Wave 8 (P1): rgb temperature of the page (luminance 1), a on
+        pub mood: Vec4,
+        /// rgb direction of the accent's hue, a danger 0..1
+        pub accent: Vec4,
+        /// x saturation the page loses in alarm, y the accent gains, z searchlights drawn, w reserved
+        pub script: Vec4,
+        /// Wave 8 (P2): x core, y rim stroke, z strokes, w dust
+        pub beam_law: Vec4,
+        /// per searchlight: lens + length | axis + tan outer | inner share, strength, dwell, seed
+        pub beams: [Vec4; 12],
     }
 
     /// Camera-side settings for the ink pass (extracted to the render world).
@@ -157,6 +200,13 @@ mod gpu {
         pub h: Vec4,
         /// FX6 (E2/E3): x impact-frame ink inversion 0..1, y heat shimmer 0..1, zw impact point (uv). Writer FX6 via Telemetry.
         pub i: Vec4,
+        /// Wave 6 seat (gate 6.0, LETTER-16): x hand-drawn accidents 0 clean, 1 hand, 1.4 lavish; yzw reserved. 0 until
+        /// lane FX draws them. Appended: older shaders ignore it.
+        pub j: Vec4,
+        /// Wave 8 (P1): brush of the level: x half width of a shadow border px @1800 (0 = none), y taper, z dryness, w opacity
+        pub k: Vec4,
+        /// x wobble px, y half tone (0 dots, 1 hatch, 2 wash, 3 empty), zw reserved
+        pub l: Vec4,
     }
 }
 pub use gpu::{CelParams, GradeSettings, InkPostSettings};
@@ -209,7 +259,7 @@ pub struct RenderPlugin;
 impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
         let mode = std::env::var("CO_RENDER_MODE").ok().and_then(|v| v.parse().ok()).unwrap_or(0u32).min(6);
-        app.add_plugins(MaterialPlugin::<CelMaterial>::default())
+        app.add_plugins((MaterialPlugin::<CelMaterial>::default(), lamps::LampPlugin, smoke::SmokePlugin))
             .add_plugins((ExtractComponentPlugin::<InkPostSettings>::default(), UniformComponentPlugin::<InkPostSettings>::default()))
             .add_plugins((ExtractComponentPlugin::<GradeSettings>::default(), UniformComponentPlugin::<GradeSettings>::default()))
             .init_resource::<NightScript>()
@@ -233,6 +283,13 @@ impl Plugin for RenderPlugin {
             .add_systems(PostStartup, (detect_night, pick_night_script, spawn_fog_volume, spawn_muzzle_lights).chain())
             .add_systems(Update, (setup_camera, swap_materials, mirror_material_edits, mark_volumetric_lights, debug_keys, boost_lamps, lamp_prop_lights).in_set(CoSet::Camera))
             .add_systems(Update, (eye_adaptation, update_post_settings, sync_thermal_materials).chain().after(CoSet::Camera).before(CoSet::Hud))
+            .add_systems(Update, (scale::redirect_camera, scale::follow_window).chain().in_set(CoSet::Camera))
+            .init_resource::<beast::Known>()
+            // P3 (wave 8): after-images and wind-up; `fx.rs` registers the rest of comic.rs
+            .add_systems(Startup, echo::setup_echo)
+            .add_systems(PostUpdate, echo::blow_to_ink)
+            .add_systems(Update, echo::leg_echo.after(CoSet::Camera).before(CoSet::Hud))
+            .add_systems(PostUpdate, (beast::attach, beast::place).chain().before(bevy::transform::TransformSystem::TransformPropagate))
             .add_systems(PostUpdate, muzzle_lights.before(bevy::transform::TransformSystem::TransformPropagate))
             .add_systems(PostUpdate, (cap_lamps, update_grade_settings, player_screen_box, enemy_screen_box).chain().after(bevy::transform::TransformSystem::TransformPropagate));
 
@@ -240,14 +297,16 @@ impl Plugin for RenderPlugin {
         render_app
             .add_render_graph_node::<ViewNodeRunner<GradeNode>>(Core3d, GradeLabel)
             .add_render_graph_node::<ViewNodeRunner<InkPostNode>>(Core3d, InkPostLabel)
+            .add_render_graph_node::<ViewNodeRunner<LetterNode>>(Core3d, LetterLabel)
             .add_render_graph_node::<ViewNodeRunner<FlashNode>>(Core3d, FlashLabel)
-            .add_render_graph_edges(Core3d, (Node3d::Tonemapping, GradeLabel, InkPostLabel, FlashLabel, Node3d::Fxaa, Node3d::EndMainPassPostProcessing))
+            .add_render_graph_edges(Core3d, (Node3d::Tonemapping, GradeLabel, InkPostLabel, LetterLabel, FlashLabel, Node3d::Fxaa, Node3d::EndMainPassPostProcessing))
             .add_render_graph_edges(Core3d, (FlashLabel, Node3d::Smaa, Node3d::EndMainPassPostProcessing));
     }
 
     fn finish(&self, app: &mut App) {
         let Some(render_app) = app.get_sub_app_mut(RenderApp) else { return };
         render_app.init_resource::<InkPostPipeline>();
+        render_app.add_systems(Render, prepare_ink_pre.in_set(RenderSet::PrepareResources));
         render_app.init_resource::<GradePipeline>();
     }
 }
@@ -321,6 +380,16 @@ pub fn band_input(t: f32, amb_share: f32) -> f32 {
     0.55 * a + (t - a).max(0.0) / (1.0 - a)
 }
 
+/// Night band input (mirror of the night branch in cel.wgsl, LIGHT-18). `direct` = light received beyond the ambient the
+/// material really got, as a share of the key. Shadow 0.20 (shadow band), full moon 0.60 (mid band), a lamp climbs the pool
+/// rings from 0.35 of the key on. Strictly rising: more light can never print darker.
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn night_band(direct: f32, amb_share: f32) -> f32 {
+    let a = amb_share.clamp(0.0, 0.995);
+    let d = direct.max(0.0);
+    (0.20 + 0.40 * (d / (1.0 - a)).min(1.0)).max(1.35 * (d.max(1e-6) / 0.35).powf(3.5))
+}
+
 /// Scene light 0..~ at the eye -> adaptation target (0 = day-adapted, 1 = fully
 /// night-adapted). Log mapping: >= 0.6 -> 0, <= 0.03 -> 1.
 pub fn eye_target_from_light(l: f32) -> f32 {
@@ -349,6 +418,15 @@ pub fn lamp_light(intensity: f32, d: f32, range: f32, vis: f32) -> f32 {
     }
     let k = 1.0 - d / range;
     intensity * k * k * vis
+}
+
+/// What one lamp of the registry adds at the eye before walls: 0 when it is off, broken, out of range or when the eye stands
+/// outside a spot's cone (gate 6.1: standing BESIDE a cone no longer closes the retina).
+pub fn lamp_at_eye(w: &WorldLight, eye: Vec3) -> f32 {
+    if !w.src().on {
+        return 0.0;
+    }
+    lamp_light(w.intensity, w.pos.distance(eye), w.range, w.cone.map_or(1.0, |c| c.factor(w.pos, eye)))
 }
 
 /// Heat ramp used by the thermal pass (mirror of `heat_ramp` in ink_post.wgsl).
@@ -488,14 +566,14 @@ fn mark_volumetric_lights(
 }
 
 /// Actor meshes: descendants (<= 5 levels) of an `Actor`, plus the GEAR weapon/strap meshes
-/// (separate roots named "GearItem" / "GearStrap"; matched by name, plugins never import each other).
+/// (separate roots named "GearItem" / "GearItemFoe" / "GearStrap" / "DogSkin"; matched by name, plugins never import each other).
 /// Returns the root found (the Actor entity, or the gear root).
-fn actor_root(mut e: Entity, parents: &Query<&ChildOf>, actors: &Query<(), With<Actor>>, names: &Query<&Name>) -> Option<Entity> {
+fn actor_root(mut e: Entity, parents: &Query<&ChildOf>, actors: &Query<&Actor>, names: &Query<&Name>) -> Option<Entity> {
     for _ in 0..5 {
         if actors.get(e).is_ok() {
             return Some(e);
         }
-        if names.get(e).is_ok_and(|n| matches!(n.as_str(), "GearItem" | "GearStrap")) {
+        if names.get(e).is_ok_and(|n| matches!(n.as_str(), "GearItem" | "GearItemFoe" | "GearStrap" | "DogSkin")) {
             return Some(e);
         }
         match parents.get(e) {
@@ -504,6 +582,11 @@ fn actor_root(mut e: Entity, parents: &Query<&ChildOf>, actors: &Query<(), With<
         }
     }
     None
+}
+
+/// Roots without an `Actor` that belong to the other side: a guard's gun, what he holds, his dog.
+fn foe_root(name: &str) -> bool {
+    matches!(name, "GearItemFoe" | "DogSkin")
 }
 
 /// INK3: foliage meshes (props/solids named by their kit tag) -> cel alpha + 2 for the ink pass's leaf contours.
@@ -523,17 +606,16 @@ fn swap_materials(
     mut commands: Commands,
     mut look: ResMut<RenderLook>,
     script: Res<NightScript>,
-    fx: Res<CameraFx>,
+    (fx, env): (Res<CameraFx>, Res<Environment>),
     solids: Res<WorldSolids>,
     std_mats: Res<Assets<StandardMaterial>>,
     mut cel_mats: ResMut<Assets<CelMaterial>>,
     added: Query<(Entity, &MeshMaterial3d<StandardMaterial>), Added<MeshMaterial3d<StandardMaterial>>>,
     parents: Query<&ChildOf>,
-    actors: Query<(), With<Actor>>,
-    bots: Query<(), With<Bot>>,
+    actors: Query<&Actor>,
     names: Query<&Name>,
     inter: Query<(&InteractiveC, &Mesh3d, &Transform)>,
-    meshes: Res<Assets<Mesh>>,
+    (meshes, level): (Res<Assets<Mesh>>, Res<LevelInfo>),
     mut tel: ResMut<Telemetry>,
 ) {
     if !look.cel_enabled || added.is_empty() {
@@ -568,13 +650,15 @@ fn swap_materials(
         let water = water_box(e);
         let root = actor_root(e, &parents, &actors, &names);
         let actor = root.is_some();
-        // G4: enemies (bots) get the level's enemy rim hue, distinct from the player's
-        let enemy = root.is_some_and(|r| bots.get(r).is_ok());
+        // G4: everybody of the other side (guards, GOLIATH, the dog, whose skin is a root of its own) gets the level's enemy rim hue
+        let enemy = root.is_some_and(|r| actors.get(r).map_or_else(|_| names.get(r).is_ok_and(|n| foe_root(n.as_str())), |a| a.team != 0));
         let foliage = !actor && water.is_none() && is_foliage_mesh(e, &names);
         let lin = base.base_color.to_linear();
         let heat = heat_for(actor, 0.2126 * lin.red + 0.7152 * lin.green + 0.0722 * lin.blue);
         let kind = if water.is_some() { 1u32 } else { 0 };
-        let key = (h.0.id(), if kind == 1 { 1000 + e.index() } else if foliage { 1 } else if enemy { 2 } else { 0 }, heat.to_bits());
+        // F1: solids of one material may be stone here and something else there, so the skin is part of the key
+        let skin = names.get(e).map_or(Skin::Other, |n| skin_of(n.as_str()));
+        let key = (h.0.id(), if kind == 1 { 1000 + e.index() } else if foliage { 1 } else if enemy { 2 } else if w6_off("F1") { 0 } else { 3 + skin as u32 }, heat.to_bits());
         let handle = if let Some(c) = look.cache.get(&key) {
             c.clone()
         } else {
@@ -599,6 +683,10 @@ fn swap_materials(
                     if kind == 0 && night { script.pool_dots } else { 0.0 },
                     if enemy { script.enemy_far } else { 0.0 },
                 ),
+                p4: {
+                    let b = if actor || w6_off("F1") || kind == 1 { Vec2::ZERO } else { stamp_breakup(base.perceptual_roughness, base.metallic, skin == Skin::Ice, env.wet01, skin == Skin::Stone) };
+                    Vec4::new(b.x, b.y, script.sky_dome, hand::tone_code(level.mission_id))
+                },
             };
             let c = cel_mats.add(CelMaterial { base: base.clone(), extension: CelExt { params } });
             look.cache.insert(key, c.clone());
@@ -650,6 +738,13 @@ fn debug_keys(keys: Option<Res<ButtonInput<KeyCode>>>, intent: Res<PlayerIntent>
             fx.thermal = false;
         }
     }
+    if intent.goggles_cycle {
+        (fx.night_vision, fx.thermal) = match (fx.night_vision, fx.thermal) {
+            (false, false) => (true, false),
+            (true, _) => (false, true),
+            (false, true) => (false, false),
+        };
+    }
     if f7 {
         look.mode = (look.mode + 1) % 4;
         info!("render post mode -> {}", MODE_NAMES[look.mode as usize]);
@@ -676,7 +771,7 @@ fn eye_adaptation(
     mut fx: ResMut<CameraFx>,
     mut look: ResMut<RenderLook>,
     wl: Res<WorldLights>,
-    solids: Res<WorldSolids>,
+    (solids, enc): (Res<WorldSolids>, Res<Enclosure>),
     lamps: Query<(&GlobalTransform, &PointLight)>,
     mut cam: Query<(&GlobalTransform, &mut Exposure), With<MainCamera>>,
     mut tel: ResMut<Telemetry>,
@@ -730,8 +825,10 @@ fn eye_adaptation(
     let eye = ctf.translation();
     // Sky: WORLD's value if set, else from the night flag.
     let mut sky = if wl.sky > 0.0 { wl.sky } else if look.night { 0.05 } else { 1.0 };
-    // Roof overhead (CPU ray straight up) -> indoors, sky mostly blocked.
-    if solids.raycast(&co_core::Ray::new(eye, Vec3::Y), 40.0).is_some() {
+    // Roof overhead -> indoors, sky mostly blocked. R1: eased through the doorway instead of a single ray straight up.
+    if !w8_off("R1") {
+        sky *= 1.0 - 0.7 * enc.camera;
+    } else if solids.raycast(&co_core::Ray::new(eye, Vec3::Y), 40.0).is_some() {
         sky *= 0.3;
     }
     let mut l = sky;
@@ -743,13 +840,11 @@ fn eye_adaptation(
             None => 1.0,
         }
     };
-    if !wl.lights.is_empty() {
-        for (p, i, r, on, _) in &wl.lights {
-            if *on {
-                let d = p.distance(eye);
-                if d < *r {
-                    l += lamp_light(*i, d, *r, vis(*p));
-                }
+    if wl.lights.iter().any(|w| w.eye) {
+        for w in wl.lights.iter().filter(|w| w.eye) {
+            let k = lamp_at_eye(w, eye);
+            if k > 0.0 {
+                l += k * vis(w.pos);
             }
         }
     } else {
@@ -808,6 +903,7 @@ fn update_post_settings(
     tel: Res<Telemetry>,
     ambient: Option<Res<AmbientLight>>,
     suns: Query<(&DirectionalLight, &GlobalTransform)>,
+    (level, enc): (Res<LevelInfo>, Res<Enclosure>),
     mut cam: Query<(&GlobalTransform, &Projection, &Exposure, &mut InkPostSettings), With<MainCamera>>,
 ) {
     let Ok((tf, proj, exposure, mut s)) = cam.single_mut() else { return };
@@ -824,11 +920,12 @@ fn update_post_settings(
     };
     let fwd = tf.forward();
     let tint = lin4(palette.accents[2]);
+    let [k, l] = hand::brush_uniform(level.mission_id);
     *s = InkPostSettings {
         a: Vec4::new(time.elapsed_secs() % 1000.0, near, look.mode as f32, 2.0),
         // H6: the DRAWN flash (<= 0.5 s), not COMBAT's 2 s gameplay value
         b: Vec4::new(look.flash_vis.clamp(0.0, 1.0), fx.suppression.clamp(0.0, 1.0), fx.eye_adaptation, if look.night { 1.0 } else { 0.0 }),
-        c: Vec4::new(if fx.thermal { 1.0 } else { 0.0 }, if fx.night_vision { 1.0 } else { 0.0 }, 9.0, 0.12),
+        c: Vec4::new(if fx.thermal { 1.0 } else { 0.0 }, if fx.night_vision { 1.0 } else { 0.0 }, 9.0 * hand::tone_scale(level.mission_id, &enc), 0.12),
         d: Vec4::new(fwd.x, fwd.y, fwd.z, 6.0),
         paper: lin4(palette.paper),
         // H6: night pages print a denser black (NightScript.ink_value, hue kept)
@@ -846,6 +943,9 @@ fn update_post_settings(
             let t = |k: &str, d: f64| tel.counters.get(k).copied().unwrap_or(d) as f32;
             Vec4::new(t("fx_post_invert", 0.0), t("fx_post_shimmer", 0.0), t("fx_post_cx", 0.5), t("fx_post_cy", 0.5))
         },
+        j: Vec4::ZERO,
+        k,
+        l,
     };
 }
 
@@ -927,6 +1027,11 @@ pub struct NightScript {
     pub lamp_gain: f32,
     /// RENDER4 (H6): night shadow masses (moon shadow / unlit bands) toward ink black, 0..1 (grade `h6.x`)
     pub shadow_mass: f32,
+    /// Gate 6.0 (LIGHT-18): share of the shadow hue (`shadow_tint_a`) the MOONLIT band keeps, 0..1 (grade `h6.w` at night): the lit
+    /// ground is a page of the level's colour, not grey. Low where dim lamp pools must stay warm (M5).
+    pub moon_tint: f32,
+    /// Gate 6.1 (M11): how much a night surface's value follows the share of sky it sees, 0..1 (cel p4.z).
+    pub sky_dome: f32,
     /// RENDER4 (H8): enemy distance contrast — the enemy rim widens into a flat enemy-hue fill with distance (cel p3.w)
     pub enemy_far: f32,
     /// RENDER4 (H6 M9 "Golden"): day colour script — the LIT cel band takes the light tint's hue at its own value
@@ -994,6 +1099,8 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
         pool_dots: 0.0,
         lamp_gain: 1.0,
         shadow_mass: 0.0,
+        moon_tint: 0.0,
+        sky_dome: 0.0,
         enemy_far: 1.0,
         key_tint: 0.0,
         ink_value: 1.0,
@@ -1085,8 +1192,9 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
         moon_halo: 0.3,
         stars: 0.25,
         star_px: 1.8,
-        floor: 0.010,
-        black_thr: 0.012,
+        // gate 6.0 (LIGHT-18): moon and shadow bands are the right way round now, so shadows are drawn (hatched), not cut out
+        floor: 0.014,
+        black_thr: 0.006,
         saturation: 1.0,
         gain: 1.15,
         shadow_tint: srgb3(0.25, 0.35, 0.75),
@@ -1107,7 +1215,7 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
         pool_dots: 6.0,
         // H6 (J25 #7 "milky night, 0 % below luma 16"): moon-shadow / unlit bands sink to near-black masses; the floor
         // lift stays on the moonlit band only
-        shadow_mass: 0.8,
+        shadow_mass: 0.45,
         ink_value: 0.25,
         ..day
     };
@@ -1127,6 +1235,11 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
             moon_halo: 0.35,
             stars: 0.35,
             snow: 0.9,
+            floor: 0.010,
+            black_thr: 0.012,
+            gain: 1.0,
+            shadow_mass: 0.6,
+            moon_tint: 0.3,
             enemy_rim: srgb3(1.0, 0.50, 0.26),
             ..generic
         },
@@ -1141,7 +1254,10 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
             moon_radius_deg: 1.7,
             moon_col: srgb3(1.0, 0.92, 0.72),
             stars: 0.22,
-            floor: 0.05,
+            floor: 0.045,
+            black_thr: 0.004,
+            gain: 0.95,
+            moon_tint: 0.6,
             saturation: 1.1,
             shadow_tint: srgb3(0.08, 0.45, 0.48),
             shadow_tint_a: 0.45,
@@ -1172,7 +1288,8 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
             stars: 0.04,
             // the moonlit ground keeps a slate lift; shadow masses go to ink
             floor: 0.04,
-            black_thr: 0.014,
+            black_thr: 0.012,
+            shadow_mass: 0.75,
             gain: 1.1,
             // cool counter-colour of the sodium album: slate blue-green darks
             shadow_tint: srgb3(0.22, 0.34, 0.38),
@@ -1206,10 +1323,14 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
             stars: 0.03,
             // the plaza is lit by the city glow: a high violet floor so figures cut out against it (H6: on the moonlit
             // band only — shadow masses stay ink)
-            floor: 0.10,
-            black_thr: 0.012,
+            // gate 6.0: whole plazas lie in the towers' moon shadow: hatched, never cut out as solid ink (black_thr ~ 0)
+            // little lift, much gain: the painted crossing reads against the asphalt by its own colour
+            floor: 0.045,
+            black_thr: 0.0005,
+            shadow_mass: 0.49,
+            moon_tint: 0.7,
             saturation: 0.8,
-            gain: 1.3,
+            gain: 4.0,
             shadow_tint: srgb3(0.20, 0.25, 0.62),
             shadow_tint_a: 0.45,
             // warm practicals: lit office windows / lamps / fluorescents lean amber (Die Hard, not Miami Vice)
@@ -1219,6 +1340,29 @@ pub fn script_for(mission: u32, night: bool) -> NightScript {
             halo_radius: 1.3,
             scotopic: 0.15,
             rim_col: srgb3(0.90, 0.92, 1.0), // CHAR4-R1: paper-white rim, not a cyan neon piping (J29 #3)
+            ..generic
+        },
+        // The lair 2014, storm night: three planes by VALUE, because one blue wash merged hills, halls and ground (gate 6.0):
+        // moonlit rock and concrete stay neutral slate, shadows are blue-black masses, distance steps lighter in rain haze.
+        11 => NightScript {
+            name: "M11 storm slate",
+            sky_top: srgb3(0.04, 0.06, 0.13),
+            sky_hor: srgb3(0.17, 0.22, 0.32),
+            fog: srgb3(0.20, 0.25, 0.34),
+            fog_density: 0.005,
+            fog_falloff: 0.05,
+            fog_max: 0.25,
+            fog_start: 60.0,
+            stars: 0.0,
+            floor: 0.012,
+            black_thr: 0.0008,
+            gain: 2.7,
+            saturation: 0.85,
+            shadow_mass: 0.49,
+            moon_tint: 0.12,
+            shadow_tint: srgb3(0.24, 0.32, 0.58),
+            shadow_tint_a: 0.4,
+            sky_dome: 1.0,
             ..generic
         },
         _ => generic,
@@ -1302,6 +1446,52 @@ pub fn nearest_lamps(eye: Vec3, lamps: &[Vec3], cap: usize) -> Vec<usize> {
     idx
 }
 
+/// Cloud decks of the weather: cover, number of decks, and how far the low one has drifted (cloud-plane units; the plane is
+/// 1100 m up, so 1 unit = 1100 m; drift drawn 12 x faster than life or nobody would see it move).
+pub fn cloud_decks(env: &Environment) -> Vec4 {
+    use co_world::Weather as W;
+    let (decks, hurry) = match env.weather {
+        W::Fog => return Vec4::ZERO, // the fog hides them
+        W::Storm => (2.0, 4.0),
+        W::Clear => (1.0, 1.0),
+        _ => (2.0, 1.0),
+    };
+    let d = env.wind.dir * (env.wind.mean * env.now * 12.0 * hurry / 1100.0);
+    // clouds move WITH the wind: the pattern is sampled upwind
+    Vec4::new((0.25 + 0.65 * env.cloud_cover).min(0.95), decks, -d.x, -d.z)
+}
+
+/// What rain or frost does to a solid's highlight, from its name (`Concrete#12`, `Prop Box wet asphalt`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Skin {
+    Other,
+    Stone,
+    Ice,
+}
+
+pub fn skin_of(name: &str) -> Skin {
+    let n = name.to_lowercase();
+    let word = |w: &str| n.split(|c: char| !c.is_alphanumeric()).any(|x| x == w);
+    if n.starts_with("ice") || word("ice") {
+        Skin::Ice
+    } else if ["ground", "concrete", "reinforced", "brick"].iter().any(|p| n.starts_with(p)) || ["asphalt", "cobbles", "paving", "pavement", "kerb", "quay"].iter().any(|w| word(w)) {
+        Skin::Stone
+    } else {
+        Skin::Other
+    }
+}
+
+/// How much a material's highlight breaks up (F1): wet stone, metal and ice only. (breakup, wet film)
+pub fn stamp_breakup(rough: f32, metallic: f32, ice: bool, wet01: f32, outdoor_stone: bool) -> Vec2 {
+    if ice || metallic > 0.3 {
+        return Vec2::new(0.55, 0.0);
+    }
+    if wet01 > 0.5 && outdoor_stone && rough > 0.5 {
+        return Vec2::new(0.70, wet01);
+    }
+    Vec2::ZERO
+}
+
 /// Moon direction from the level's moon light: same azimuth, elevation clamped to 16..34
 /// degrees so the disc sits in a third-person frame instead of at the zenith.
 pub fn moon_dir(dir_to_light: Vec3) -> Vec3 {
@@ -1343,31 +1533,6 @@ fn pick_night_script(mut script: ResMut<NightScript>, look: Res<RenderLook>, lev
     info!("render2 colour script: {} (mission {})", script.name, level.mission_id);
 }
 
-#[derive(Component)]
-pub struct MuzzleLight;
-
-#[derive(Resource, Default)]
-pub struct MuzzleLights {
-    /// (light entity, age s, shooter entity, peak lumens, frames lit)
-    slots: Vec<(Entity, f32, Option<Entity>, f32, u8)>,
-    next: usize,
-    pub fired: u32,
-}
-
-fn spawn_muzzle_lights(mut commands: Commands, mut pool: ResMut<MuzzleLights>) {
-    for i in 0..MUZZLE_LIGHTS {
-        let e = commands
-            .spawn((
-                PointLight { intensity: 0.0, range: 9.0, color: Color::srgb(1.0, 0.72, 0.35), shadows_enabled: false, ..default() },
-                Transform::from_xyz(0.0, -500.0, 0.0),
-                MuzzleLight,
-                Name::new(format!("RenderMuzzleLight{i}")),
-            ))
-            .id();
-        pool.slots.push((e, 99.0, None, 0.0, 9));
-    }
-}
-
 /// F2 light budget: keep only the `MAX_ACTIVE_LAMPS` level lamps nearest to the camera active
 /// (others `Visibility::Hidden` => not clustered, not shaded). Re-evaluated every 0.3 s.
 fn cap_lamps(
@@ -1392,7 +1557,7 @@ fn cap_lamps(
         }
     }
     let pos: Vec<Vec3> = ents.iter().map(|e| e.0).collect();
-    let keep = nearest_lamps(eye, &pos, MAX_ACTIVE_LAMPS);
+    let keep = nearest_lamps(eye, &pos, if w6_off("F2") { 12 } else { MAX_ACTIVE_LAMPS });
     let mut on = vec![false; ents.len()];
     for i in keep {
         on[i] = true;
@@ -1408,72 +1573,6 @@ fn cap_lamps(
     tel.set("render2_cap_lamps_us", t0.elapsed().as_secs_f64() * 1e6);
 }
 
-/// F6: a short warm point-light pulse at the shooter's muzzle (`WeaponGrip.muzzle_world`,
-/// fallback the ShotFired origin) — lights the shooter and the wall next to him at night.
-fn muzzle_lights(
-    time: Res<Time>,
-    look: Res<RenderLook>,
-    mut pool: ResMut<MuzzleLights>,
-    mut ev: EventReader<SimEvent>,
-    shooters: Query<(Entity, &Actor, Option<&WeaponGrip>)>,
-    grips: Query<&WeaponGrip>,
-    mut lights: Query<(&mut PointLight, &mut Transform), With<MuzzleLight>>,
-    mut tel: ResMut<Telemetry>,
-) {
-    let t0 = std::time::Instant::now();
-    let dt = time.delta_secs();
-    // CO_RENDER_MUZZLE_S: longer pulse for screenshot verification under a loaded GPU (default 0.07 s)
-    let len = std::env::var("CO_RENDER_MUZZLE_S").ok().and_then(|v| v.parse().ok()).unwrap_or(MUZZLE_PULSE_S);
-    for e in ev.read() {
-        if let co_core::GameEvent::ShotFired { shooter, origin, suppressed, .. } = &e.0 {
-            if pool.slots.is_empty() {
-                break;
-            }
-            let who = shooters.iter().find(|(_, a, _)| a.id == *shooter);
-            let ent = who.map(|w| w.0);
-            let at = who.and_then(|w| w.2).map(|g| g.muzzle_world).filter(|m| *m != Vec3::ZERO).unwrap_or(*origin);
-            // G4: night peak 260k -> 140k lm (V2 M1_J7: one SMG burst lit 46 % of the frame to clip)
-            let peak = if *suppressed { 0.25 } else { 1.0 } * if look.night { 140_000.0 } else { 120_000.0 };
-            let i = pool.next % pool.slots.len();
-            pool.next = pool.next.wrapping_add(1);
-            pool.slots[i] = (pool.slots[i].0, 0.0, ent, peak, 0);
-            pool.fired += 1;
-            if let Ok((_, mut tf)) = lights.get_mut(pool.slots[i].0) {
-                tf.translation = at;
-            }
-        }
-    }
-    let mut lit = 0;
-    for slot in pool.slots.iter_mut() {
-        let Ok((mut pl, mut tf)) = lights.get_mut(slot.0) else { continue };
-        // G4 "muzzle light on every shot": at least 2 rendered frames per shot whatever the frame time
-        let k = muzzle_pulse_frames(slot.1, len, slot.4);
-        if k > 0.0 {
-            slot.4 = slot.4.saturating_add(1);
-            if let Some(m) = slot.2.and_then(|s| grips.get(s).ok()).map(|g| g.muzzle_world).filter(|m| *m != Vec3::ZERO) {
-                tf.translation = m;
-            }
-            pl.intensity = slot.3 * k;
-            tel.set("render.muzzle_light_x", tf.translation.x as f64);
-            tel.set("render.muzzle_light_y", tf.translation.y as f64);
-            tel.set("render.muzzle_light_z", tf.translation.z as f64);
-            tel.set("render.muzzle_light_lm", pl.intensity as f64);
-            pl.range = if look.night { 7.0 } else { 9.0 };
-            lit += 1;
-        } else if pl.intensity != 0.0 {
-            // idle: zero intensity + tiny range far below the map (Visibility toggling on a light was
-            // observed not to light anything when shown again, so lights stay visible)
-            pl.intensity = 0.0;
-            pl.range = 0.01;
-            tf.translation = Vec3::new(0.0, -500.0, 0.0);
-        }
-        slot.1 += dt;
-    }
-    tel.set("render.muzzle_lights_lit", lit as f64);
-    tel.set("render.muzzle_shots", pool.fired as f64);
-    tel.set("render2_muzzle_us", t0.elapsed().as_secs_f64() * 1e6);
-}
-
 #[allow(clippy::too_many_arguments)]
 fn update_grade_settings(
     time: Res<Time<Real>>,
@@ -1483,19 +1582,22 @@ fn update_grade_settings(
     palette: Res<Palette>,
     dirs: Query<&GlobalTransform, With<DirectionalLight>>,
     points: Query<(&GlobalTransform, &PointLight, &InheritedVisibility), Without<MuzzleLight>>,
-    spots: Query<(&GlobalTransform, &SpotLight, &InheritedVisibility)>,
-    muzzles: Query<(&GlobalTransform, &PointLight), With<MuzzleLight>>,
-    mut cam: Query<(&GlobalTransform, &mut GradeSettings), With<MainCamera>>,
+    spots: Query<(&GlobalTransform, &SpotLight, &InheritedVisibility), Without<MuzzleLight>>,
+    muzzles: Res<MuzzleLights>,
+    mut cam: Query<(&GlobalTransform, &mut GradeSettings, &mut Camera), With<MainCamera>>,
     mut tel: ResMut<Telemetry>,
-    mut band_debug: Local<bool>,
-    mut band_init: Local<bool>,
+    mut dbg: Local<(bool, bool)>,
+    (wl, solids, env): (Res<WorldLights>, Res<WorldSolids>, Res<Environment>),
+    shadowed: Query<(&Transform, &HitboxSet, Option<&CastShadow>, Option<&Health>, Has<Player>), With<Actor>>,
+    (level, enc, dry, beams, mission, mut danger): (Res<LevelInfo>, Res<Enclosure>, Res<crate::plugins::water::DryBoxes>, Res<Beams>, Res<MissionStatus>, Local<(f32, hand::Ab)>),
 ) {
     let t0 = std::time::Instant::now();
+    let (band_debug, band_init) = &mut *dbg;
     if !*band_init {
         *band_init = true;
         *band_debug = env_flag("CO_RENDER_BAND_DEBUG") == Some(true);
     }
-    let Ok((ctf, mut gs)) = cam.single_mut() else { return };
+    let Ok((ctf, mut gs, mut camera)) = cam.single_mut() else { return };
     let s = &*script;
     let eye = ctf.translation();
     let fwd = ctf.forward().as_vec3();
@@ -1531,19 +1633,28 @@ fn update_grade_settings(
     }
     let fog_on = s.fog_density > 0.0 && !(fx.thermal || fx.night_vision);
     // G4: screen-space warm muzzle spill (works in daylight too, where a point light vanishes in the lit band)
-    let mut mz = [Vec4::ZERO; 4];
+    // C1: and at night, as a hue replace: the blue night ambient printed a yellow flash violet-grey (LIGHT 5.2)
+    let (mut mz, mut mz_cols) = ([Vec4::ZERO; 4], [Vec4::ZERO; 4]);
     let mut n_mz = 0;
-    for (tf, pl) in &muzzles {
-        if n_mz < 4 && pl.intensity > 0.0 {
-            mz[n_mz] = tf.translation().extend((pl.intensity / 120_000.0).min(1.5));
-            n_mz += 1;
-        }
+    for (at, k, col, radius) in muzzles.spill().take(4) {
+        mz[n_mz] = at.extend(k);
+        mz_cols[n_mz] = if w6_off("C1") { srgb3(1.0, 0.70, 0.36).extend(3.5) } else { col.extend(radius) };
+        n_mz += 1;
     }
     let vision = fx.thermal || fx.night_vision;
+    // The page paints its own night sky, so the camera may clear to black: then every pixel without depth that is not black
+    // is a beam or a puff. (The clear colour itself comes out of the tonemapper changed and cannot be subtracted.)
+    let keep_sky = s.night && !vision && !(w6_off("F2") && w6_off("C2"));
+    let black = matches!(camera.clear_color, ClearColorConfig::Custom(_));
+    if black != keep_sky {
+        camera.clear_color = if keep_sky { ClearColorConfig::Custom(Color::BLACK) } else { ClearColorConfig::Default };
+    }
+    let of = |want: bool| shadowed.iter().filter(move |a| a.4 == want && a.3.is_none_or(|h| h.hp > 0.0)).map(|a| (a.0.translation, a.1, a.2));
+    let ink = lamps::ink_shadows(&wl, &solids, &lamps::shadow_actors(of(true).next(), of(false)));
     *gs = GradeSettings {
         sky_top: s.sky_top.extend(if s.night { 1.0 } else { 0.0 }),
         sky_hor: s.sky_hor.extend(s.dither),
-        fog: s.fog.extend(if fog_on { s.fog_density } else { 0.0 }),
+        fog: s.fog.extend(if fog_on { s.fog_density * hand::fog_left(&enc) } else { 0.0 }),
         fog2: Vec4::new(s.fog_falloff, s.fog_base, s.fog_max, s.fog_start),
         moon: md.extend(s.moon_radius_deg.to_radians()),
         moon_col: s.moon_col.extend(s.moon_halo),
@@ -1567,12 +1678,32 @@ fn update_grade_settings(
             if s.sky_override && !vision { 1.0 } else { 0.0 },
             if s.pool_cap > 0.0 && !vision { srgb3(s.pool_cap / 255.0, 0.0, 0.0).x } else { 0.0 },
         ),
-        // night: the muzzle point light already prints hot rings (cel band 4); the screen-space spill is for day
-        muzzles: if vision || s.night { [Vec4::ZERO; 4] } else { mz },
+        // night without C1: the muzzle point light prints hot rings (cel band 4), the spill is for day
+        muzzles: if vision || s.night && w6_off("C1") { [Vec4::ZERO; 4] } else { mz },
         muzzle_col: srgb3(1.0, 0.70, 0.36).extend(3.5),
         // H6: night shadow masses, flat halos, >= 1 px rain/snow strokes (AA)
-        h6: Vec4::new(if s.night && !vision { s.shadow_mass } else { 0.0 }, 1.0, 1.0, if s.day_grade && !vision { s.key_tint } else { 0.0 }),
+        h6: Vec4::new(if s.night && !vision { s.shadow_mass } else { 0.0 }, 1.0, 1.0, if vision { 0.0 } else if s.night { s.moon_tint } else if s.day_grade { s.key_tint } else { 0.0 }),
+        muzzle_cols: mz_cols,
+        ink_n: Vec4::new(if vision { 0.0 } else { ink.n as f32 }, 0.0, 0.0, 0.0),
+        ink_pairs: std::array::from_fn(|i| ink.pairs[i / 3][i % 3]),
+        ink_balls: ink.balls,
+        ink_caps: std::array::from_fn(|r| std::array::from_fn(|i| ink.caps[r / 2][(r % 2 * 32 + i) / 2][i % 2])),
+        clouds: Vec4::ZERO,
+        clear: Vec4::new(0.0, 0.0, 0.0, if keep_sky { 1.0 } else { 0.0 }),
+        ..default()
     };
+    if !vision {
+        let (danger, ab) = &mut *danger;
+        *danger = hand::follow_danger(*danger, hand::danger_of(&tel, mission.alarm_raised), time.delta_secs());
+        let lit = hand::beam_uniform(&beams, &solids, eye, of(true).next().map(|a| a.0 + Vec3::Y), s.night);
+        hand::fill(&mut gs, level.mission_id, eye, *danger, &enc, &dry, lit);
+        ab.step(time.elapsed_secs(), time.delta_secs(), &mut gs);
+        tel.set("paint8_danger", *danger as f64);
+        tel.set("paint8_inside", gs.room.x as f64);
+        tel.set("paint8_beams", gs.script.z as f64);
+    }
+    gs.clouds = if vision || w6_off("I1") { Vec4::ZERO } else { cloud_decks(&env) };
+    tel.set("ink_shadows", ink.n as f64);
     tel.set("render.muzzle_spill", n_mz as f64);
     tel.set("render.halo_lamps", if s.night { pick.len() as f64 } else { 0.0 });
     tel.set("render2_grade_us", t0.elapsed().as_secs_f64() * 1e6);
@@ -1639,13 +1770,15 @@ fn boost_lamps(
 
 /// H6 (M5): a pool light under every drawn `sodium lamp` glow prop >= 4 m up without a level light within 2.5 m
 /// (`NightScript.lamp_props` lumens). Named `LampFx#` so the light budget (`cap_lamps`, nearest 12) and the halos treat
-/// them like level lamps; not in `WorldLights` (eye adaptation) and not on a power circuit (decorative lamps). Once.
+/// them like level lamps; in `WorldLights` for the guards but without `eye` (exposure is tuned without them), and not on
+/// a power circuit (decorative lamps). Once.
 fn lamp_prop_lights(
     mut commands: Commands,
     look: Res<RenderLook>,
     script: Res<NightScript>,
     props: Query<(&Name, &Transform), Without<PointLight>>,
     lights: Query<&Transform, Or<(With<PointLight>, With<SpotLight>)>>,
+    mut wl: ResMut<WorldLights>,
     mut tel: ResMut<Telemetry>,
     mut done: Local<bool>,
 ) {
@@ -1656,6 +1789,7 @@ fn lamp_prop_lights(
     if !look.night || script.lamp_props <= 0.0 {
         return;
     }
+    let cone = co_ai::Cone { dir: Vec3::NEG_Y, inner: 23f32.to_radians(), outer: 38f32.to_radians() };
     let existing: Vec<Vec3> = lights.iter().map(|t| t.translation).collect();
     let mut n = 0;
     for (name, tf) in &props {
@@ -1664,10 +1798,12 @@ fn lamp_prop_lights(
             continue;
         }
         commands.spawn((
-            PointLight { intensity: script.lamp_props, range: 15.0, color: Color::srgb(1.0, 0.62, 0.22), shadows_enabled: false, ..default() },
-            Transform::from_translation(p - Vec3::Y * 0.3),
+            SpotLight { intensity: script.lamp_props, range: 15.0, color: Color::srgb(1.0, 0.62, 0.22), shadows_enabled: false, inner_angle: cone.inner, outer_angle: cone.outer, ..default() },
+            Transform::from_translation(p - Vec3::Y * 0.3).looking_to(Vec3::NEG_Y, Vec3::Z),
             Name::new(format!("LampFx#{n}")),
         ));
+        // What the page shows as lit, a guard sees as lit.
+        wl.lights.push(WorldLight { eye: false, cone: Some(cone), ..WorldLight::new(p - Vec3::Y * 0.3, (script.lamp_props / 150_000.0).min(1.0), 15.0, None) });
         n += 1;
     }
     tel.set("render.lamp_prop_lights", n as f64);
@@ -1748,7 +1884,7 @@ fn run_grade_pass(
     world: &World,
 ) -> Result<(), NodeRunError> {
     // post-ink overlay: only when a flash, falling snow or lamp halos have something to draw
-    if flash && settings.flash.x <= 0.001 && settings.snow.x <= 0.0 && settings.stars.w <= 0.0 && settings.misc.y < 0.5 {
+    if flash && settings.flash.x <= 0.001 && settings.snow.x <= 0.0 && settings.stars.w <= 0.0 && settings.misc.y < 0.5 && settings.script.z < 0.5 {
         return Ok(());
     }
     let pipe = world.resource::<GradePipeline>();
@@ -1862,49 +1998,91 @@ impl FromWorld for GradePipeline {
 #[derive(Debug, Hash, PartialEq, Eq, Clone, RenderLabel)]
 struct InkPostLabel;
 
+/// Quarter-resolution target of the ink pre-pass ("can a line be here", ink_pre.wgsl), one per view.
+#[derive(Component)]
+struct InkPreTexture(CachedTexture);
+
+fn prepare_ink_pre(mut commands: Commands, mut cache: ResMut<TextureCache>, device: Res<RenderDevice>, views: Query<(Entity, &ViewTarget), With<InkPostSettings>>) {
+    for (e, target) in &views {
+        let size = target.main_texture().size();
+        let tex = cache.get(
+            &device,
+            TextureDescriptor {
+                label: Some("ink_pre_texture"),
+                size: Extent3d { width: size.width.div_ceil(4), height: size.height.div_ceil(4), depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: TextureDimension::D2,
+                format: INK_PRE_FORMAT,
+                usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+        );
+        commands.entity(e).insert(InkPreTexture(tex));
+    }
+}
+
+const INK_PRE_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
+
+/// Shader variant of the ink pass: code that never runs still costs GPU time, so the special views (thermal, night vision,
+/// debug modes) and the night / day pages are separate pipelines. Bit 0 `VISION`, bit 1 `NIGHT`, bit 2 SDR target.
+fn ink_variant(s: &InkPostSettings, hdr: bool) -> usize {
+    let vision = s.a.z > 0.5 || s.c.x > 0.5 || s.c.y > 0.5;
+    vision as usize | (s.b.w > 0.5) as usize * 2 | !hdr as usize * 4
+}
+
 #[derive(Default)]
 struct InkPostNode;
 
 impl ViewNode for InkPostNode {
-    type ViewQuery = (&'static ViewTarget, &'static ViewPrepassTextures, &'static InkPostSettings, &'static DynamicUniformIndex<InkPostSettings>, &'static ViewUniformOffset);
+    type ViewQuery = (&'static ViewTarget, &'static ViewPrepassTextures, &'static InkPostSettings, &'static DynamicUniformIndex<InkPostSettings>, &'static ViewUniformOffset, &'static InkPreTexture);
 
     fn run(
         &self,
         _graph: &mut RenderGraphContext,
         render_context: &mut RenderContext,
-        (view_target, prepass, _settings, index, view_offset): QueryItem<Self::ViewQuery>,
+        (view_target, prepass, settings, index, view_offset, pre): QueryItem<Self::ViewQuery>,
         world: &World,
     ) -> Result<(), NodeRunError> {
         let pipe = world.resource::<InkPostPipeline>();
         let cache = world.resource::<PipelineCache>();
-        let id = if view_target.is_hdr() { pipe.pipeline_hdr } else { pipe.pipeline_sdr };
-        let Some(pipeline) = cache.get_render_pipeline(id) else { return Ok(()) };
+        let Some(pipeline) = cache.get_render_pipeline(pipe.variants[ink_variant(settings, view_target.is_hdr())]) else { return Ok(()) };
+        let Some(pre_pipeline) = cache.get_render_pipeline(pipe.pre) else { return Ok(()) };
         let (Some(depth), Some(normal)) = (prepass.depth_view(), prepass.normal_view()) else { return Ok(()) };
         let uniforms = world.resource::<ComponentUniforms<InkPostSettings>>();
         let Some(binding) = uniforms.uniforms().binding() else { return Ok(()) };
         let Some(view_binding) = world.resource::<ViewUniforms>().uniforms.binding() else { return Ok(()) };
         let diagnostics = render_context.diagnostic_recorder();
+        let offsets = [index.index(), view_offset.offset];
         // `repeat` > 1 only for GPU cost measurement (CO_RENDER_POST_REPEAT=N):
-        // the pass then runs N times per frame, so frame-time delta / (N-1) = cost of one pass.
+        // both passes then run N times per frame, so frame-time delta / (N-1) = cost of the ink pass.
         for _ in 0..pipe.repeat {
             let post = view_target.post_process_write();
-            let bind_group = render_context.render_device().create_bind_group(
-                "ink_post_bind_group",
-                &pipe.layout,
+            let device = render_context.render_device();
+            let pre_group = device.create_bind_group(
+                "ink_pre_bind_group",
+                &pipe.pre_layout,
                 &BindGroupEntries::sequential((post.source, &pipe.sampler, depth, normal, binding.clone(), view_binding.clone())),
             );
-            let mut pass = render_context.begin_tracked_render_pass(RenderPassDescriptor {
-                label: Some("ink_post_pass"),
-                color_attachments: &[Some(RenderPassColorAttachment { view: post.destination, resolve_target: None, ops: Operations::default() })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-            });
-            let span = diagnostics.pass_span(&mut pass, "ink_post");
-            pass.set_render_pipeline(pipeline);
-            pass.set_bind_group(0, &bind_group, &[index.index(), view_offset.offset]);
-            pass.draw(0..3, 0..1);
-            span.end(&mut pass);
+            let bind_group = device.create_bind_group(
+                "ink_post_bind_group",
+                &pipe.layout,
+                &BindGroupEntries::sequential((post.source, &pipe.sampler, depth, normal, binding.clone(), view_binding.clone(), &pre.0.default_view)),
+            );
+            for (label, target, pl, group) in [("ink_pre", &pre.0.default_view, pre_pipeline, &pre_group), ("ink_post", post.destination, pipeline, &bind_group)] {
+                let mut pass = render_context.begin_tracked_render_pass(RenderPassDescriptor {
+                    label: Some(label),
+                    color_attachments: &[Some(RenderPassColorAttachment { view: target, resolve_target: None, ops: Operations::default() })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                });
+                let span = diagnostics.pass_span(&mut pass, label);
+                pass.set_render_pipeline(pl);
+                pass.set_bind_group(0, group, &offsets);
+                pass.draw(0..3, 0..1);
+                span.end(&mut pass);
+            }
         }
         Ok(())
     }
@@ -1913,39 +2091,42 @@ impl ViewNode for InkPostNode {
 #[derive(Resource)]
 struct InkPostPipeline {
     layout: BindGroupLayout,
+    pre_layout: BindGroupLayout,
     sampler: Sampler,
-    pipeline_hdr: CachedRenderPipelineId,
-    pipeline_sdr: CachedRenderPipelineId,
+    pre: CachedRenderPipelineId,
+    /// Indexed by `ink_variant`.
+    variants: [CachedRenderPipelineId; 8],
     repeat: u32,
 }
 
 impl FromWorld for InkPostPipeline {
     fn from_world(world: &mut World) -> Self {
         let device = world.resource::<RenderDevice>();
+        // The pre-pass sees the first six bindings, the ink pass the same six + the pre-pass texture.
+        let common = (
+            texture_2d(TextureSampleType::Float { filterable: true }),
+            sampler(SamplerBindingType::Filtering),
+            texture_depth_2d(),
+            texture_2d(TextureSampleType::Float { filterable: false }),
+            uniform_buffer::<InkPostSettings>(true),
+            uniform_buffer::<ViewUniform>(true),
+        );
+        let pre_layout = device.create_bind_group_layout("ink_pre_layout", &BindGroupLayoutEntries::sequential(ShaderStages::FRAGMENT, common));
+        let (a, b, c, d, e, f) = common;
         let layout = device.create_bind_group_layout(
             "ink_post_layout",
-            &BindGroupLayoutEntries::sequential(
-                ShaderStages::FRAGMENT,
-                (
-                    texture_2d(TextureSampleType::Float { filterable: true }),
-                    sampler(SamplerBindingType::Filtering),
-                    texture_depth_2d(),
-                    texture_2d(TextureSampleType::Float { filterable: false }),
-                    uniform_buffer::<InkPostSettings>(true),
-                    uniform_buffer::<ViewUniform>(true),
-                ),
-            ),
+            &BindGroupLayoutEntries::sequential(ShaderStages::FRAGMENT, (a, b, c, d, e, f, texture_2d(TextureSampleType::Float { filterable: true }))),
         );
         let sampler = device.create_sampler(&SamplerDescriptor { mag_filter: FilterMode::Linear, min_filter: FilterMode::Linear, ..default() });
-        let shader = world.load_asset(POST_SHADER);
-        let mut make = |format: TextureFormat, label: &'static str| {
-            world.resource_mut::<PipelineCache>().queue_render_pipeline(RenderPipelineDescriptor {
+        let (pre_shader, shader): (Handle<Shader>, Handle<Shader>) = (world.load_asset(PRE_SHADER), world.load_asset(POST_SHADER));
+        let make = |label: &'static str, shader: &Handle<Shader>, layout: &BindGroupLayout, format: TextureFormat, shader_defs: Vec<ShaderDefVal>| {
+            world.resource::<PipelineCache>().queue_render_pipeline(RenderPipelineDescriptor {
                 label: Some(label.into()),
                 layout: vec![layout.clone()],
                 vertex: fullscreen_shader_vertex_state(),
                 fragment: Some(FragmentState {
                     shader: shader.clone(),
-                    shader_defs: vec![],
+                    shader_defs,
                     entry_point: "fragment".into(),
                     targets: vec![Some(ColorTargetState { format, blend: None, write_mask: ColorWrites::ALL })],
                 }),
@@ -1956,10 +2137,13 @@ impl FromWorld for InkPostPipeline {
                 zero_initialize_workgroup_memory: false,
             })
         };
-        let pipeline_hdr = make(ViewTarget::TEXTURE_FORMAT_HDR, "ink_post_hdr");
-        let pipeline_sdr = make(TextureFormat::bevy_default(), "ink_post_sdr");
+        let pre = make("ink_pre", &pre_shader, &pre_layout, INK_PRE_FORMAT, vec![]);
+        let variants = std::array::from_fn(|i| {
+            let defs = [(1, "VISION"), (2, "NIGHT")].into_iter().filter(|(bit, _)| i & bit != 0).map(|(_, d)| d.into()).collect();
+            make("ink_post", &shader, &layout, if i & 4 == 0 { ViewTarget::TEXTURE_FORMAT_HDR } else { TextureFormat::bevy_default() }, defs)
+        });
         let repeat = std::env::var("CO_RENDER_POST_REPEAT").ok().and_then(|v| v.parse().ok()).unwrap_or(1u32).clamp(1, 64);
-        Self { layout, sampler, pipeline_hdr, pipeline_sdr, repeat }
+        Self { layout, pre_layout, sampler, pre, variants, repeat }
     }
 }
 
@@ -1969,6 +2153,25 @@ impl FromWorld for InkPostPipeline {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn night_bands_rise_with_light() {
+        for a in [0.96, 0.984, 0.99, 1.0] {
+            let b: Vec<f32> = [0.0, 0.5 * (1.0 - a), 1.0 - a, 0.2, 0.35, 0.6, 1.0].iter().map(|d| night_band(*d, a)).collect();
+            assert!(b.windows(2).all(|w| w[0] <= w[1]), "{a}: {b:?}");
+            // moon shadow < moonlight < lamp pool, in three different printed tones
+            let t = [night_band(0.0, a), night_band((1.0 - a).max(0.005), a), night_band(0.4, a)].map(|b| cel_tone(b, 4));
+            assert!(t[0] < t[1] && t[1] < t[2], "{a}: {t:?}");
+        }
+    }
+
+    #[test]
+    fn ink_variant_picks_the_page() {
+        let s = |mode: f32, night: f32, thermal: f32, nv: f32| InkPostSettings { a: Vec4::new(0.0, 0.05, mode, 2.0), b: Vec4::new(0.0, 0.0, 0.0, night), c: Vec4::new(thermal, nv, 9.0, 0.1), ..default() };
+        assert_eq!([ink_variant(&s(0., 0., 0., 0.), true), ink_variant(&s(0., 1., 0., 0.), true), ink_variant(&s(0., 1., 0., 0.), false)], [0, 2, 6]);
+        // thermal, night vision and every debug mode need the full shader
+        assert_eq!([ink_variant(&s(0., 0., 1., 0.), true), ink_variant(&s(0., 1., 0., 1.), true), ink_variant(&s(4., 0., 0., 0.), true)], [1, 3, 1]);
+    }
 
     #[test]
     fn cel_has_three_flat_bands_plus_deep() {
@@ -2151,7 +2354,9 @@ mod tests {
     fn h6_night_shadow_masses_m5_pools_and_m9_gold() {
         for m in [0u32, 1, 4, 5, 8] {
             let s = script_for(m, true);
-            assert!(s.shadow_mass >= 0.5 && s.shadow_mass <= 1.0, "{}", s.name);
+            // gate 6.0 (LIGHT-18): was >= 0.5, set while moonlight and shadow were swapped. From 0.5 on the grade cuts dark
+            // shadow to solid ink, and M8's plaza lies wholly in moon shadow: it must be hatched, not blacked out
+            assert!(s.shadow_mass >= 0.45 && s.shadow_mass <= 1.0, "{}", s.name);
             assert!(s.halo_radius <= 1.6, "{}: halo {}", s.name, s.halo_radius);
         }
         // day levels: no shadow-mass crush, era ink as is; nights print a denser black (1954 sepia ink luma 26 -> < 18)
@@ -2194,10 +2399,50 @@ mod tests {
     #[test]
     fn lamp_cap_keeps_the_nearest() {
         let lamps: Vec<Vec3> = (0..30).map(|i| Vec3::new(i as f32 * 3.0, 4.0, 0.0)).collect();
-        let k = nearest_lamps(Vec3::new(40.0, 1.7, 0.0), &lamps, MAX_ACTIVE_LAMPS);
-        assert_eq!(k.len(), MAX_ACTIVE_LAMPS);
+        let k = nearest_lamps(Vec3::new(40.0, 1.7, 0.0), &lamps, 12);
+        assert_eq!(k.len(), 12);
         assert!(k.iter().all(|&i| (lamps[i].x - 40.0).abs() <= 19.0), "{k:?}");
         assert_eq!(nearest_lamps(Vec3::ZERO, &lamps[..3], 12).len(), 3);
+    }
+
+    /// Page and guards count the same lamps on every level, the grade's own pool lamps of M5 included.
+    #[test]
+    fn the_page_shows_every_lamp_the_guards_count() {
+        for id in 0..=12 {
+            let Some(d) = co_world::maps::level(id) else { continue };
+            let props = d.props.iter().filter(|p| p.tag.ends_with("sodium lamp") && p.center.y >= 4.0).count();
+            assert!(d.lights.len() + props <= MAX_ACTIVE_LAMPS, "M{id}: {} + {props}", d.lights.len());
+        }
+    }
+
+    #[test]
+    fn clouds_follow_the_wind_and_the_weather() {
+        use co_world::Weather as W;
+        let at = |w: W, cover: f32, now: f32| cloud_decks(&Environment { weather: w, cloud_cover: cover, now, wind: co_core::WindParams { dir: Vec3::X, mean: 4.0, peak: 6.0, ..default() }, ..default() });
+        assert_eq!(at(W::Fog, 0.7, 5.0), Vec4::ZERO);
+        let (a, b) = (at(W::Overcast, 0.9, 0.0), at(W::Overcast, 0.9, 10.0));
+        assert!(b.z < a.z && b.w == a.w, "the pattern is read upwind");
+        assert!((at(W::Storm, 1.0, 10.0).z / b.z - 4.0).abs() < 0.01);
+        assert!(at(W::Clear, 0.1, 0.0).x < 0.4 && a.x > 0.8);
+    }
+
+    #[test]
+    fn only_wet_stone_metal_and_ice_break_the_highlight() {
+        assert_eq!(["Prop Box wet asphalt", "Ground", "Concrete#4", "Ice#1", "Prop Box price list", "Cloth#2"].map(skin_of), [Skin::Stone, Skin::Stone, Skin::Stone, Skin::Ice, Skin::Other, Skin::Other]);
+        assert_eq!(stamp_breakup(0.9, 0.0, false, 0.0, true), Vec2::ZERO, "dry stone");
+        assert_eq!(stamp_breakup(0.9, 0.0, false, 1.0, false), Vec2::ZERO, "cloth in the rain");
+        assert!(stamp_breakup(0.9, 0.0, false, 1.0, true).y == 1.0 && stamp_breakup(0.35, 0.6, false, 0.0, false).x > 0.0 && stamp_breakup(0.9, 0.0, true, 0.0, false).x > 0.0);
+    }
+
+    #[test]
+    fn the_eye_adapts_only_inside_a_cone() {
+        let mut w = WorldLight::new(Vec3::new(0.0, 5.0, 0.0), 1.0, 18.0, None);
+        let (under, beside) = (Vec3::new(0.5, 1.7, 0.0), Vec3::new(5.0, 1.7, 0.0));
+        assert!(lamp_at_eye(&w, beside) > 0.3, "an omni lamp shines everywhere");
+        w.cone = Some(co_ai::Cone { dir: Vec3::NEG_Y, inner: 0.42, outer: 0.7 });
+        assert!(lamp_at_eye(&w, under) > 0.6 && lamp_at_eye(&w, beside) == 0.0);
+        w.broken = true;
+        assert_eq!(lamp_at_eye(&w, under), 0.0);
     }
 
     #[test]

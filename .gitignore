@@ -27,3 +27,4 @@ __pycache__/
 # wave 5+ raw run output (metrics, frozen binaries)
 /artifacts/qa-wave*/
 /artifacts/fx6/
+**/target/
