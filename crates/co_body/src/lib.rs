@@ -127,6 +127,7 @@ pub mod cloth;
 pub mod dog;
 pub mod face;
 pub mod gear;
+pub mod guns8; // wave 8
 /// Wave 6, A1: eight hand poses.
 pub mod hands;
 /// Wave 6: heads and faces of the soldiers.

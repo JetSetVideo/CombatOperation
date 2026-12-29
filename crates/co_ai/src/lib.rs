@@ -34,6 +34,10 @@ pub mod table;
 pub mod tactics;
 pub mod threat;
 pub mod view;
+// wave 8
+pub mod beam;
+pub mod exposure;
+pub mod hunt;
 
 pub use behaviour::{Activity, BrainIn};
 pub use light::{light_level_at, Cone, LightSrc};

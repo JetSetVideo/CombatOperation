@@ -14,6 +14,7 @@
 pub mod bomb;
 pub mod debris;
 pub mod drums;
+pub mod hinge; // wave 8
 pub mod merge;
 pub mod power;
 pub mod props;

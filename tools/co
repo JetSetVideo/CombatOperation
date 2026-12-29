@@ -1,0 +1,38 @@
+#!/bin/bash
+# One command for build, tests, smoke run and pictures. `tools/co` alone prints the help.
+cd "$(dirname "$0")/.." || exit 1
+export NO_COLOR=1 CARGO_TERM_COLOR=never
+BIN=./target/debug/combat_operation
+LOCK="$HOME/.hermes/cache/scratch/w8/gpu.lock"
+NX=$(command -v cargo-nextest || echo "$HOME/.cargo/bin/cargo-nextest")
+
+build() { cargo build -p co_game 2>&1 | grep -E -A6 '^error|Finished' | tail -${1:-40}; return "${PIPESTATUS[0]}"; }
+# Runs the game with the window lock held; gives the lock back whatever happens.
+play() {
+  for _ in $(seq 60); do mkdir "$LOCK" 2>/dev/null && break
+    if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +6 2>/dev/null)" ] && ! pgrep -x combat_operation >/dev/null; then rmdir "$LOCK" 2>/dev/null; fi
+    sleep 10; done
+  [ -d "$LOCK" ] || { echo "no lock"; return 1; }
+  trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+  "$BIN" "$@" > "${TMPDIR:-/tmp}/co_run_$$.log" 2>&1; rc=$?
+  rmdir "$LOCK" 2>/dev/null; trap - EXIT
+  grep -aE 'panicked|SUMMARY' "${TMPDIR:-/tmp}/co_run_$$.log" | cut -c1-240
+  grep -aq SUMMARY "${TMPDIR:-/tmp}/co_run_$$.log" || { echo "NO SUMMARY (exit $rc), log ${TMPDIR:-/tmp}/co_run_$$.log"; return 1; }
+}
+case "$1" in
+  t) shift; if [ "$1" = all ] || [ -z "$1" ]; then "$NX" nextest run --workspace --no-fail-fast 2>&1; else c=$1; shift; "$NX" nextest run -p "$c" --no-fail-fast "$@" 2>&1; fi | grep -E -A6 '^error|FAIL|panicked|Summary'; exit "${PIPESTATUS[0]}";;
+  slow) "$NX" nextest run --workspace --no-fail-fast 2>&1 | grep PASS | sed -E 's/.*\[ *([0-9.]+)s\] \([^)]*\) (.*)/\1 \2/' | sort -rn | awk 'NR<=15';;
+  b) build;;
+  smoke) build 5 && play --scenario tour --duration 3 --width 960 --height 540;;
+  look) shift; s=$1; o=$2; shift 2; build 5 && play --scenario "$s" --shots "$o" --width 960 --height 540 "$@" && ls "$o" | awk 'NR<=40';;
+  play) shift; build 5 && exec "$BIN" "$@";;
+  *) cat <<'H'
+tools/co t [all|<crate> [part of a test name]]  tests (nextest). Prints failures and the count
+tools/co slow                       the 15 slowest tests
+tools/co b                          build the game
+tools/co smoke                      build + 3 s start-up run (finds query conflicts)
+tools/co look <scenario> <dir> [..] build + scenario with pictures, holding the window lock
+tools/co play [--mission N]         build and play
+H
+  ;;
+esac

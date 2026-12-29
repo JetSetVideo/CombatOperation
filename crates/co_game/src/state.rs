@@ -597,6 +597,9 @@ pub use wave5::*;
 /// Wave 6 contracts (gate 6.0), `state/wave6.rs`.
 pub mod wave6;
 pub use wave6::*;
+/// Wave 8 contracts (gate 8.0), `state/wave8.rs`.
+pub mod wave8;
+pub use wave8::*;
 
 #[allow(dead_code)]
 mod wave5 {
@@ -992,8 +995,9 @@ impl Plugin for StatePlugin {
             .add_event::<Launched>()
             .add_event::<Sedated>()
             .add_event::<Disarmed>()
-            .add_event::<SoundCue>()
-            .configure_sets(Update, (ContextSet::Submit, ContextSet::Pick).chain().in_set(CoSet::Script))
+            .add_event::<SoundCue>();
+        wave8::register(app);
+        app.configure_sets(Update, (ContextSet::Submit, ContextSet::Pick).chain().in_set(CoSet::Script))
             .configure_sets(
                 Update,
                 (

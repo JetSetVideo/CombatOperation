@@ -20,6 +20,12 @@ pub mod rank;
 pub mod robot;
 pub mod terrain;
 pub mod wind;
+// wave 8
+pub mod brush;
+pub mod enclosure;
+pub mod gauge;
+pub mod sweep;
+pub mod water;
 
 pub use body::{BodyPart, BodyRegion, Side};
 pub use caliber::{Caliber, CaliberProps};

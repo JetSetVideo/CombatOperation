@@ -15,6 +15,7 @@ pub mod hit;
 /// Wave 6 stubs (BRAIN, ARMS, DOG).
 pub mod idle;
 pub mod ik;
+pub mod interact; // wave 8
 pub mod limits;
 pub mod locomotion;
 pub mod pair;

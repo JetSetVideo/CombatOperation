@@ -26,8 +26,23 @@ co_mesh = { path = "crates/co_mesh" }
 # Bevy-recommended: our crates fast to rebuild, dependencies fully optimised.
 [profile.dev]
 opt-level = 1
+# Panics keep file and line; full debug info made target/ 57 GB and every link slow.
+debug = "line-tables-only"
 
 [profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+# Geometry and simulation crates: their tests loop over thousands of poses and rays.
+[profile.dev.package.co_core]
+opt-level = 3
+[profile.dev.package.co_body]
+opt-level = 3
+[profile.dev.package.co_motion]
+opt-level = 3
+[profile.dev.package.co_ai]
+opt-level = 3
+[profile.dev.package.co_mesh]
 opt-level = 3
 
 [profile.release]

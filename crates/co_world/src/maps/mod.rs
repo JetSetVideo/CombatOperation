@@ -11,6 +11,10 @@ pub mod kit_b;
 pub mod kit_c;
 /// SETS5 helpers (wave 5): lair / range composites (CORE stub, SETS5 owns).
 pub mod kit_d;
+/// Wave 8.
+pub mod beams8;
+pub mod kit_f;
+pub mod switches8;
 pub mod palette;
 
 /// Wave 6: rank of every guard, and the M0 test bench (`CO_W6_BENCH=1`).

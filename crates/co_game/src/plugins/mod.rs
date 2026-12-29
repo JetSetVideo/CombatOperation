@@ -39,6 +39,12 @@ pub mod knife; // ARMS
 pub mod letter_pass; // FX
 pub mod skin; // BODY
 pub mod status; // ARMS
+// wave 8 (gate 8.0): registered up front so no lane edits this file.
+pub mod beams; // LIGHT
+pub mod doors; // SWITCH
+pub mod gauges; // GAUGE
+pub mod switches; // SWITCH
+pub mod water; // RAIN
 
 pub struct GamePlugins;
 
@@ -79,6 +85,12 @@ impl PluginGroup for GamePlugins {
             .add(hats::HatsPlugin)
             .add(skin::SkinPlugin)
             .add(letter_pass::LetterPassPlugin)
+            // wave 8
+            .add(beams::BeamsPlugin)
+            .add(switches::SwitchesPlugin)
+            .add(doors::DoorsPlugin)
+            .add(water::WaterPlugin)
+            .add(gauges::GaugesPlugin)
     }
 }
 

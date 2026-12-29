@@ -126,8 +126,21 @@ struct Case {
 fn case(name: String, p: Proportions, pose: Pose, rig: Rig) -> Case {
     let tris = drawn(&p, &pose, rig);
     let rays = rays(&tris);
-    let near = |r: &Ray| tris.iter().filter_map(|t| hit(&t.0, r).map(|d| (d, t.1))).min_by(|a, b| a.0.total_cmp(&b.0)).map(|h| h.1);
-    let seen = rays.iter().map(near).collect();
+    let near = |r: &Ray, some: &[&Tri]| some.iter().filter_map(|t| hit(&t.0, r).map(|d| (d, t.1))).min_by(|a, b| a.0.total_cmp(&b.0)).map(|h| h.1);
+    // All rays are level, so a ray can only meet triangles that span its height: rows of 1 cm, a hair wider than the triangle.
+    let low = tris.iter().flat_map(|t| t.0).fold(f32::MAX, |m, p| m.min(p.y));
+    let row = |y: f32| ((y - low) * 100.0).floor().max(0.0) as usize;
+    let mut rows: Vec<Vec<&Tri>> = vec![];
+    for t in &tris {
+        let (a, b) = t.0.iter().fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p.y), b.max(p.y)));
+        let (a, b) = (row(a - 1e-3), row(b + 1e-3));
+        rows.resize(rows.len().max(b + 1), vec![]);
+        rows[a..=b].iter_mut().for_each(|r| r.push(t));
+    }
+    let seen: Vec<_> = rays.iter().map(|r| near(r, rows.get(row(r.origin.y)).map_or(&[], |v| v))).collect();
+    // The shortcut against the full search, on every 97th ray.
+    let all: Vec<&Tri> = tris.iter().collect();
+    assert!(rays.iter().zip(&seen).step_by(97).all(|(r, s)| near(r, &all) == *s), "rows lose a triangle");
     Case { name, p, pose, rays, seen }
 }
 
