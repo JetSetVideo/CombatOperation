@@ -229,7 +229,10 @@ fn dry_volumes(roofs: &[Roof], site: &Site) -> Vec<Aabb> {
         }
     }
     merge(&mut out);
-    out
+    // The slabs of one house are one room. Only six volumes are handed over: cut into pieces, the seventh held the far wall of M1's inn.
+    let mut b: Vec<_> = out.iter().map(|b| (b.min, b.max)).collect();
+    let n = co_core::brush::rooms(&mut b);
+    b[..n].iter().map(|b| Aabb::new(b.0, b.1)).collect()
 }
 
 /// The six volumes that fill most of the view: distance over size, nearest first.

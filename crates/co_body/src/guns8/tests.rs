@@ -299,6 +299,33 @@ fn a_shot_works_the_action_once() {
     assert!(w.t(Slide, Action8::SelfLoading) < 0.01);
 }
 
+/// Gate 8.2: a shot in every frame must not freeze the bolt, neither shut nor open.
+#[test]
+fn the_bolt_moves_at_any_frame_rate() {
+    for rpm in [400.0f32, 600.0, 800.0, 1100.0] {
+        for fps in [4.0f32, 6.0, 8.0, 10.0, 12.0, 13.4, 15.0, 20.0, 30.0, 60.0, 144.0] {
+            let (cycle, dt) = (60.0 / rpm, 1.0 / fps);
+            // The clock of `combat.rs`: at most one shot a frame, the rest of a long frame is lost.
+            let (mut w, mut wait, mut seen) = (Work::default(), 0.0f32, vec![]);
+            for _ in 0..(fps * 2.0) as usize {
+                wait = (wait - dt).max(0.0);
+                let shot = wait <= 0.0;
+                if shot {
+                    wait = cycle;
+                }
+                w.step(WorkIn { dt, shot, empty: false, cycle_s: cycle, open01: 0.0, rack01: 0.0, aiming: true });
+                seen.push(w.t(Moving::Slide, Action8::SelfLoading));
+            }
+            // In every stretch of two shots (and three frames at least) it is seen back and seen home.
+            let n = ((2.0 * cycle / dt).ceil() as usize + 1).max(3);
+            for s in seen.windows(n) {
+                let (lo, hi) = s.iter().fold((1.0f32, 0.0f32), |(l, h), v| (l.min(*v), h.max(*v)));
+                assert!(hi > 0.6 && lo < 0.35, "{rpm} rpm at {fps} fps: bolt between {lo:.2} and {hi:.2}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_contract_gun_still_has_its_materials() {
     // The old boxes stay complete for `CO_W8_OFF=G1`, the codex and the range.

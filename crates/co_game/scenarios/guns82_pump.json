@@ -1,0 +1,96 @@
+{
+ "duration": 6.8999999999999995,
+ "mission": 3,
+ "god": true,
+ "shot_every": 0,
+ "shots_at": [
+  4.0,
+  4.13,
+  4.26,
+  4.39,
+  4.52,
+  4.65,
+  4.78,
+  4.91,
+  5.04,
+  5.17,
+  5.3,
+  5.43,
+  5.56,
+  5.69,
+  5.82,
+  5.95
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "label": "wait",
+   "god": true,
+   "slot": 3
+  },
+  {
+   "god": true,
+   "aim_at": "point:-20.0,1.45,78",
+   "slot": 3,
+   "cam": {
+    "pos": [
+     -0.75,
+     1.62,
+     76.45
+    ],
+    "look_at": [
+     -0.42,
+     1.4,
+     78
+    ],
+    "fov": 38
+   },
+   "aim": true,
+   "t": 1.0,
+   "label": "slot 2 R ready"
+  },
+  {
+   "god": true,
+   "aim_at": "point:-20.0,1.45,78",
+   "slot": 3,
+   "cam": {
+    "pos": [
+     -0.75,
+     1.62,
+     76.45
+    ],
+    "look_at": [
+     -0.42,
+     1.4,
+     78
+    ],
+    "fov": 38
+   },
+   "aim": true,
+   "t": 3.2,
+   "fire": true,
+   "label": "slot 2 R fire"
+  },
+  {
+   "god": true,
+   "aim_at": "point:-20.0,1.45,78",
+   "slot": 3,
+   "cam": {
+    "pos": [
+     -0.75,
+     1.62,
+     76.45
+    ],
+    "look_at": [
+     -0.42,
+     1.4,
+     78
+    ],
+    "fov": 38
+   },
+   "aim": true,
+   "t": 3.35,
+   "label": "slot 2 R works"
+  }
+ ]
+}

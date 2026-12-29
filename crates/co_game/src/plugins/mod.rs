@@ -43,6 +43,7 @@ pub mod status; // ARMS
 pub mod beams; // LIGHT
 pub mod doors; // SWITCH
 pub mod gauges; // GAUGE
+pub mod secrets; // SECRETS (gate 8.2)
 pub mod switches; // SWITCH
 pub mod water; // RAIN
 
@@ -91,6 +92,7 @@ impl PluginGroup for GamePlugins {
             .add(doors::DoorsPlugin)
             .add(water::WaterPlugin)
             .add(gauges::GaugesPlugin)
+            .add(secrets::SecretsPlugin)
     }
 }
 

@@ -1,0 +1,28 @@
+== first shader, 1 round (cost of wave 8 tail, grade + flash, 3200x1800)
+beam1 0.422  inn1 0.974  beam5 0.442  mall9 1.020 (medians on-off, ms; load 7)
+== roofs asked only under a flake
+beam1 0 on 10.39 off 10.05 ms on-off median 0.299 quartiles ['0.13', '0.30', '0.43'] n 46 load 8.2 True
+inn1 0 on 12.64 off 12.51 ms on-off median 0.203 quartiles ['-0.26', '0.20', '0.74'] n 46 load 8.3 True
+beam5 0 on 12.04 off 12.03 ms on-off median 0.014 quartiles ['-0.13', '0.01', '0.16'] n 46 load 11.9 True
+mall9 0 on 11.80 off 11.88 ms on-off median -0.062 quartiles ['-0.73', '-0.06', '0.27'] n 46 load 12.9 True
+beam1 1 on 10.36 off 10.19 ms on-off median 0.100 quartiles ['-0.03', '0.10', '0.28'] n 46 load 7.4 True
+inn1 1 on 10.30 off 9.55 ms on-off median 0.628 quartiles ['0.42', '0.63', '0.80'] n 46 load 8.2 True
+beam5 1 on 10.52 off 9.96 ms on-off median 0.426 quartiles ['0.23', '0.43', '0.57'] n 46 load 7.5 True
+mall9 1 on 10.54 off 9.96 ms on-off median 0.600 quartiles ['0.10', '0.60', '0.79'] n 46 load 6.4 True
+beam1 2 on 10.36 off 10.31 ms on-off median 0.069 quartiles ['-0.06', '0.07', '0.30'] n 46 load 10.0 True
+inn1 2 on 10.32 off 9.64 ms on-off median 0.608 quartiles ['0.38', '0.61', '0.72'] n 46 load 9.3 True
+beam5 2 on 10.46 off 10.04 ms on-off median 0.345 quartiles ['0.06', '0.35', '0.46'] n 46 load 8.7 True
+mall9 2 on 10.46 off 9.72 ms on-off median 0.612 quartiles ['0.44', '0.61', '0.81'] n 46 load 9.6 True
+== and corner stops at the first room (as delivered)
+inn1 0 on 12.58 off 12.76 ms on-off median -0.051 quartiles ['-1.04', '-0.05', '0.37'] n 46 load 9.1 True
+mall9 0 on 11.49 off 11.57 ms on-off median -0.106 quartiles ['-0.27', '-0.11', '-0.02'] n 46 load 10.8 True
+beam5 0 on 10.61 off 10.36 ms on-off median 0.219 quartiles ['-0.16', '0.22', '0.58'] n 46 load 10.8 True
+beam1 0 on 10.18 off 10.08 ms on-off median 0.054 quartiles ['-0.11', '0.05', '0.17'] n 46 load 9.1 True
+inn1 1 on 9.91 off 9.59 ms on-off median 0.260 quartiles ['0.12', '0.26', '0.42'] n 46 load 6.2 True
+mall9 1 on 10.25 off 9.90 ms on-off median 0.350 quartiles ['0.23', '0.35', '0.53'] n 46 load 6.5 True
+beam5 1 on 10.49 off 10.15 ms on-off median 0.179 quartiles ['-0.01', '0.18', '0.39'] n 46 load 6.9 True
+beam1 1 on 10.34 off 10.18 ms on-off median 0.080 quartiles ['-0.02', '0.08', '0.20'] n 46 load 7.5 True
+inn1 2 on 9.90 off 9.54 ms on-off median 0.307 quartiles ['0.14', '0.31', '0.45'] n 46 load 7.2 True
+mall9 2 on 10.28 off 9.98 ms on-off median 0.346 quartiles ['0.07', '0.35', '0.46'] n 46 load 6.3 True
+beam5 2 on 10.31 off 10.05 ms on-off median 0.259 quartiles ['0.02', '0.26', '0.39'] n 46 load 6.4 True
+beam1 2 on 10.29 off 10.14 ms on-off median 0.128 quartiles ['-0.01', '0.13', '0.27'] n 46 load 8.6 True

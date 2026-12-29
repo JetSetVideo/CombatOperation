@@ -1,5 +1,6 @@
 //! Wave 8, S2: guards plan through doors: with the leaves hidden from the grid (`doors.rs`) both sides of every shut door are
-//! connected. `--nocapture` prints which patrol meets which doorway: none does today, only searches, chases and breaches.
+//! connected. `--nocapture` prints which authored patrol leg meets which doorway;
+//! `rounds82.rs` proves the rounds as the game really walks them.
 use co_ai::nav::{NavGrid, NavParams, NavScratch, PathStatus};
 use co_core::{Aabb, Vec3};
 use co_world::maps::{all_level_ids, level, switches8::doors};

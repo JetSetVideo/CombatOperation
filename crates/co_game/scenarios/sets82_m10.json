@@ -1,0 +1,46 @@
+{
+ "mission": 10,
+ "duration": 4.6,
+ "god": true,
+ "shot_every": 0,
+ "shots_at": [
+  1.8,
+  3.8
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "cam": {
+    "pos": [
+     -48.4,
+     1.7,
+     2.6
+    ],
+    "look_at": [
+     -49.75,
+     1.4,
+     -6.0
+    ],
+    "fov": 55
+   },
+   "label": "lane door"
+  },
+  {
+   "t": 2.0,
+   "cam": {
+    "pos": [
+     -49.9,
+     1.7,
+     -10.8
+    ],
+    "look_at": [
+     -49.7,
+     1.4,
+     -6.0
+    ],
+    "fov": 55
+   },
+   "label": "lane door north"
+  }
+ ]
+}

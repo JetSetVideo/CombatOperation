@@ -208,9 +208,26 @@ pub struct Areas {
     /// Which areas hang together, and how many areas each such ground has.
     ground: Vec<u32>,
     grounds: Vec<u32>,
-    /// Blocks to look at again (`rebuild`), done a few at a time (`work`).
+    /// Blocks to look at again (`rebuild`), done a few at a time (`work`); `marked` = is in the list.
     dirty: Vec<u32>,
+    marked: Vec<bool>,
+    /// A block changed since the last count of the grounds began.
+    recount: bool,
+    count: Count,
 }
+
+/// The next `ground` / `grounds`, counted a few areas at a time. Until it is done the old ones stand.
+#[derive(Clone, Debug, Default)]
+struct Count {
+    running: bool,
+    ground: Vec<u32>,
+    grounds: Vec<u32>,
+    next: usize,
+    todo: Vec<u32>,
+}
+
+/// Areas looked at per step of the count: about 4 us.
+const COUNT_STEP: usize = 256;
 
 /// A ground of fewer areas than this is a table top or a ledge, no place to be.
 const ISLAND: u32 = 8;
@@ -248,7 +265,7 @@ fn ways_of(a: &[Area], bw: usize, i: usize) -> impl Iterator<Item = (usize, usiz
 impl Areas {
     pub fn build(g: &NavGrid) -> Areas {
         let (bw, bh) = (g.w.div_ceil(BLOCK), g.h.div_ceil(BLOCK));
-        let mut s = Areas { bw, bh, a: vec![Area::default(); bw * bh * SLOTS], label: vec![NONE; g.w * g.h * LAYERS], size: BLOCK as f32 * g.p.cell, ..Default::default() };
+        let mut s = Areas { bw, bh, a: vec![Area::default(); bw * bh * SLOTS], label: vec![NONE; g.w * g.h * LAYERS], size: BLOCK as f32 * g.p.cell, marked: vec![false; bw * bh], ..Default::default() };
         for bz in 0..bh {
             for bx in 0..bw {
                 s.pieces(g, bx, bz);
@@ -264,35 +281,57 @@ impl Areas {
     }
 
     fn connect(&mut self) {
-        self.ground.clear();
-        self.ground.resize(self.a.len(), u32::MAX);
-        self.grounds.clear();
-        let mut todo = vec![];
-        for i in 0..self.a.len() {
-            if self.a[i].n == 0 || self.ground[i] != u32::MAX {
-                continue;
+        self.recount = true;
+        while self.connect_some(usize::MAX) {}
+    }
+
+    /// Goes on counting, about `n` areas. True while there is more.
+    fn connect_some(&mut self, n: usize) -> bool {
+        let c = &mut self.count;
+        if !c.running {
+            if !self.recount {
+                return false;
             }
-            let id = self.grounds.len() as u32;
-            let mut n = 0;
-            self.ground[i] = id;
-            todo.push(i);
-            while let Some(j) = todo.pop() {
-                n += 1;
-                for (_, k) in ways_of(&self.a, self.bw, j) {
-                    if self.ground[k] == u32::MAX {
-                        self.ground[k] = id;
-                        todo.push(k);
+            self.recount = false;
+            (c.running, c.next) = (true, 0);
+            c.ground.clear();
+            c.ground.resize(self.a.len(), u32::MAX);
+            c.grounds.clear();
+            c.todo.clear();
+        }
+        for _ in 0..n {
+            if let Some(j) = c.todo.pop() {
+                let id = c.grounds.len() as u32 - 1;
+                c.grounds[id as usize] += 1;
+                for (_, k) in ways_of(&self.a, self.bw, j as usize) {
+                    if c.ground[k] == u32::MAX {
+                        c.ground[k] = id;
+                        c.todo.push(k as u32);
                     }
                 }
+            } else if c.next < self.a.len() {
+                let i = c.next;
+                c.next += 1;
+                if self.a[i].n > 0 && c.ground[i] == u32::MAX {
+                    c.ground[i] = c.grounds.len() as u32;
+                    c.grounds.push(0);
+                    c.todo.push(i as u32);
+                }
+            } else {
+                std::mem::swap(&mut self.ground, &mut c.ground);
+                std::mem::swap(&mut self.grounds, &mut c.grounds);
+                c.running = false;
+                return self.recount;
             }
-            self.grounds.push(n);
         }
+        true
     }
 
     /// The area for something at `p` (feet, a button on a wall, a hole in a door): where it is, or the nearest real ground
     /// beside or under it. `with` = it must hang together with this area.
     pub fn place(&self, g: &NavGrid, p: Vec3, with: Option<usize>) -> Option<usize> {
-        let fits = |i: usize| self.a[i].n > 0 && with.map_or(self.grounds[self.ground[i] as usize] >= ISLAND, |w| self.ground[i] == self.ground[w]);
+        // An area that is new since the last count belongs to no ground yet: nobody is sent there.
+        let fits = |i: usize| self.a[i].n > 0 && self.grounds.get(self.ground[i] as usize).is_some_and(|n| with.map_or(*n >= ISLAND, |w| self.ground[i] == self.ground[w]));
         if let Some(i) = self.at(g, p).filter(|i| fits(*i)) {
             return Some(i);
         }
@@ -322,34 +361,28 @@ impl Areas {
         for bz in z0..=z1 {
             for bx in x0..=x1 {
                 let b = (bz * self.bw + bx) as u32;
-                if !self.dirty.contains(&b) {
+                if !std::mem::replace(&mut self.marked[b as usize], true) {
                     self.dirty.push(b);
                 }
             }
         }
     }
 
-    /// Up to `blocks` of what `rebuild` left. True while there is more.
-    pub fn work(&mut self, g: &NavGrid, blocks: usize) -> bool {
-        if self.dirty.is_empty() {
-            return false;
-        }
-        for _ in 0..blocks {
-            let Some(b) = self.dirty.pop() else { break };
-            let (bx, bz) = (b as usize % self.bw, b as usize / self.bw);
-            self.pieces(g, bx, bz);
-            self.join(g, bx, bz);
-            for d in DIRS {
-                let (x, z) = (bx as i32 + d.0, bz as i32 + d.1);
-                if x >= 0 && z >= 0 && x < self.bw as i32 && z < self.bh as i32 {
-                    self.join(g, x as usize, z as usize);
-                }
+    /// One step of what `rebuild` left: a block, or `COUNT_STEP` areas of the count. True while there is more.
+    pub fn work(&mut self, g: &NavGrid) -> bool {
+        let Some(b) = self.dirty.pop() else { return self.connect_some(COUNT_STEP) };
+        self.marked[b as usize] = false;
+        self.recount = true;
+        let (bx, bz) = (b as usize % self.bw, b as usize / self.bw);
+        self.pieces(g, bx, bz);
+        self.join(g, bx, bz);
+        for d in DIRS {
+            let (x, z) = (bx as i32 + d.0, bz as i32 + d.1);
+            if x >= 0 && z >= 0 && x < self.bw as i32 && z < self.bh as i32 {
+                self.join(g, x as usize, z as usize);
             }
         }
-        if self.dirty.is_empty() {
-            self.connect();
-        }
-        !self.dirty.is_empty()
+        true
     }
 
     fn block_nodes(&self, g: &NavGrid, bx: usize, bz: usize) -> ([u32; BLOCK * BLOCK * LAYERS], usize) {
@@ -1072,8 +1105,33 @@ mod tests {
         let rest = [b(-0.15, -30.0, 0.15, -1.0), b(-0.15, 1.0, 0.15, 30.0)];
         g.rebuild_region(&rest, wall);
         ar.rebuild(&g, wall.min, wall.max);
-        while ar.work(&g, 12) {}
+        while ar.work(&g) {}
         assert!(count(&ar, &g) > 100);
+    }
+
+    /// Gate 8.2: the map is asked while the repair after a change is still under way. (It used to end the program: a floor that
+    /// is new belongs to no ground until they are counted again.)
+    #[test]
+    fn the_map_can_be_asked_while_it_is_being_repaired() {
+        let (mut g, mut ar) = yard(&[]);
+        // A gallery is put up in the yard: second floors that did not exist before.
+        let deck = Aabb::new(Vec3::new(-13.0, 3.0, -13.0), Vec3::new(13.0, 3.2, 13.0));
+        g.rebuild_region(&[deck], deck);
+        ar.rebuild(&g, deck.min, deck.max);
+        let (mut w, mut steps, mut more) = (Walk::default(), 0, true);
+        while more {
+            more = ar.work(&g);
+            steps += 1;
+            for p in [Vec3::Y * 3.2, Vec3::new(8.0, 3.2, 8.0), Vec3::new(20.0, 0.0, 0.0)] {
+                let i = ar.place(&g, p, None);
+                exit_near(&ar, &g, &mut w, &mut Walk::default(), &HuntLaw::default(), &seen(p, Vec3::ZERO, 0.0), &[]);
+                assert!(more || i.is_some_and(|i| ar.get(i).pos.distance(p) < 3.0), "{p}");
+            }
+        }
+        // The end is what a fresh map says.
+        let fresh = Areas::build(&g);
+        assert!(steps > 100 && ar.a.iter().zip(&fresh.a).all(|(x, y)| (x.pos, x.n, x.links) == (y.pos, y.n, y.links)));
+        assert_eq!((&ar.ground, &ar.grounds), (&fresh.ground, &fresh.grounds), "after {steps} steps");
     }
 
     #[test]

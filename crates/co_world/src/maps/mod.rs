@@ -14,6 +14,8 @@ pub mod kit_d;
 /// Wave 8.
 pub mod beams8;
 pub mod kit_f;
+pub mod sets82;
+pub mod secrets8;
 pub mod switches8;
 pub mod palette;
 
@@ -123,6 +125,7 @@ pub fn level_with(mission_id: u32, h1: bool, e2: bool, i3: bool, i2: bool, i1: b
     if i3 {
         banks::add(&mut k);
     }
+    sets82::add(&mut k);
     if mission_id == 0 {
         bench::apply(&mut k);
     }

@@ -86,3 +86,5 @@ Two faults found late and repaired:
 The roof word first (rarely drawn), then the rings of rain on open water.
 
 **PARENT, 29 Dec 11:45: the roof word is CUT** (code removed). Drawn 1 time in 4, small, at the edge. Rain on a roof comes back with wave 7's WORDS, which owns word priority.
+
+Gate 8.2: puddles are smaller and calm, water writes the light band, cost measured: `SETS82.md`.

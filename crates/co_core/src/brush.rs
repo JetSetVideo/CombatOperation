@@ -346,6 +346,21 @@ impl Default for BeamLaw {
         BeamLaw { core: 0.30, rim: 0.24, strokes: 4.0, dust: 0.10 }
     }
 }
+/// Width of the lamp's own glass, the beam's radius at the lens, m. Mirror: `r0` in flash.wgsl.
+pub const BEAM_GLASS: f32 = 0.30;
+/// Way out of the light over which the lit air comes back, m.
+pub const BEAM_AIR_M: f32 = 3.0;
+/// Share 0..1 of the beam's air that is drawn. `who` = lens and agent, seen from the lamp; the beam runs along `axis` with `tan` of its
+/// half angle and is `len` metres long. With one of them in the light nothing: there the air lies over the page and hides the edge
+/// of the pool, the one thing he must see to get out. The lit ground stays, it is no part of the air.
+pub fn beam_air(who: &[Vec3], axis: Vec3, tan: f32, len: f32) -> f32 {
+    let out = |p: &Vec3| {
+        let z = p.dot(axis);
+        let r = (*p - axis * z).length();
+        (r - BEAM_GLASS - tan * z.max(0.0)).max(-z).max(z - len)
+    };
+    smooth(0.0, BEAM_AIR_M, num(who.iter().map(out).fold(1e3, f32::min), 0.0, 1e3))
+}
 /// How far from the axis a sight line passes, 0 through the middle .. 1 at the edge, from the length it runs inside the cone over the
 /// cone's own width there. A wall that cuts the line short pushes it outward, so the beam thins against what it touches.
 /// Mirror: `beams` in flash.wgsl.

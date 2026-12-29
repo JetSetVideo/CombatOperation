@@ -182,18 +182,29 @@ pub enum Eye {
     Radar,
 }
 
-/// `visual_transmission` without its hole: that one goes on BEHIND a pane, so a wall that starts inside the pane's thickness was
-/// skipped, and one man saw another through a wall who could not see him. This one goes on just behind the pane's front.
-/// Goes away when `lib.rs` has the same line (asked on `comms/board-W8-CAM.md`).
+/// Share of sight along `a -> b`: the product of the transparency of every solid that is entered on the way. `visual_transmission`
+/// is this function. `first_hit` cannot say which solids begin together, so a wall that starts less than [`STEP`] behind the face
+/// of a pane is stepped over. From the other side it is met on its own face: where a look came through a pane, both ways must agree.
 pub fn through<O: Occluder + ?Sized>(occ: &O, a: Vec3, b: Vec3) -> f32 {
-    const EPS: f32 = 1e-3;
+    let forth = steps(occ, a, b, false);
+    if forth <= 0.0 || forth >= 1.0 { forth } else { forth.min(steps(occ, b, a, true)) }
+}
+
+/// m
+const STEP: f32 = 1e-3;
+
+/// From face to face. `back`: solids that hold the end do not count, because on the way forth they hold the eye.
+fn steps<O: Occluder + ?Sized>(occ: &O, a: Vec3, b: Vec3, back: bool) -> f32 {
     let len = a.distance(b);
     let dir = (b - a).normalize_or_zero();
     let (mut at, mut t) = (0.0, 1.0);
     for _ in 0..4 * crate::MAX_CROSSINGS {
-        let Some((m, h)) = occ.first_hit(&co_core::Ray { origin: a + dir * at, dir }, len - at) else { return t };
-        t *= m.props().transparency;
-        at += h.t_enter + EPS;
+        let left = len - at;
+        let Some((m, h)) = occ.first_hit(&co_core::Ray { origin: a + dir * at, dir }, left) else { return t };
+        if !(back && h.t_exit >= left) {
+            t *= m.props().transparency;
+        }
+        at += h.t_enter + STEP;
         if t < 0.02 {
             return 0.0;
         }
@@ -330,6 +341,62 @@ mod tests {
         assert_eq!((through(&occ, a, b), through(&occ, b, a)), (0.0, 0.0));
         let clean = SolidList(vec![pane]);
         assert_eq!(through(&clean, a, b), visual_transmission(&clean, a, b));
+    }
+
+    /// The law without its steps: the product over every solid that is entered on the way.
+    fn exact(l: &SolidList, a: Vec3, b: Vec3) -> f32 {
+        let ray = co_core::Ray { origin: a, dir: (b - a).normalize() };
+        l.0.iter().filter(|(x, _)| x.ray(&ray, a.distance(b)).is_some_and(|h| h.t_enter >= 0.0)).map(|(_, m)| m.props().transparency).product()
+    }
+
+    /// GAIT's hole: the wall begins 0 to 5 mm behind the face of the pane, seen from both sides, in both orders of the list.
+    #[test]
+    fn a_wall_flush_with_a_pane_hides_from_both_sides() {
+        let slab = |z0: f32, z1: f32, m| (Aabb::new(Vec3::new(-5.0, 0.0, z0), Vec3::new(5.0, 3.0, z1)), m);
+        let (a, b) = (Vec3::new(0.3, 1.5, -5.0), Vec3::new(-0.4, 1.2, 5.0));
+        for gap in [0.0, 0.0002, 0.0005, 0.0009, 0.001, 0.0011, 0.005] {
+            let pane = slab(-0.05, 0.05, MaterialId::Glass);
+            for wall in [slab(-0.05 + gap, 0.4, MaterialId::Concrete), slab(-0.4, 0.05 - gap, MaterialId::Concrete)] {
+                for list in [vec![pane, wall], vec![wall, pane]] {
+                    let occ = SolidList(list);
+                    assert_eq!((through(&occ, a, b), through(&occ, b, a)), (0.0, 0.0), "gap {gap}");
+                }
+            }
+        }
+        // his eye in a crate behind a pane: he still looks out, as he does without the pane
+        let occ = SolidList(vec![slab(-5.5, -4.5, MaterialId::Wood), slab(0.0, 0.05, MaterialId::Glass)]);
+        assert!(through(&occ, a, b) > 0.8);
+    }
+
+    /// Every pane of every level, looked through from both sides: the steps give the exact law.
+    #[test]
+    fn every_pane_of_every_level_hides_what_it_should() {
+        let (mut n, mut blocked) = (0, 0);
+        for id in 0..=12 {
+            let Some(def) = co_world::maps::level(id) else { continue };
+            let all = SolidList(def.solids.iter().map(|s| (Aabb::from_center_half(s.center, s.size * 0.5), s.material)).collect());
+            let clear = |m: MaterialId| m.props().transparency > 0.5;
+            for (p, _) in all.0.iter().filter(|x| clear(x.1)) {
+                let (c, h) = (p.center(), p.half());
+                let across = if h.x < h.z { Vec3::X } else { Vec3::Z };
+                let along = Vec3::Y.cross(across);
+                for i in 0..75 {
+                    let at = c + along * h.dot(along.abs()) * ((i % 5) as f32 * 0.4 - 0.8) + Vec3::Y * h.y * ((i / 5 % 5) as f32 * 0.4 - 0.8);
+                    let d = (across + along * ((i / 25) as f32 - 1.0) * 0.4).normalize();
+                    let (a, b) = (at - d * 1.5, at + d * 1.5);
+                    if all.0.iter().any(|x| x.0.contains(a) || x.0.contains(b)) {
+                        continue;
+                    }
+                    let want = exact(&all, a, b);
+                    let (forth, back) = (through(&all, a, b), through(&all, b, a));
+                    assert!((forth >= SEEN_MIN) == (want >= SEEN_MIN) && (back >= SEEN_MIN) == (want >= SEEN_MIN), "M{id} {a} {b}: {forth} {back}, exact {want}");
+                    n += 1;
+                    blocked += (want < SEEN_MIN) as u32;
+                }
+            }
+        }
+        println!("{n} looks through panes, {blocked} end at something solid");
+        assert!(n > 1000);
     }
 
     #[test]

@@ -1,0 +1,1 @@
+{"_comment": "gate 8.2 R-LOOK: still camera for CO_GRADE_AB", "duration": 26, "mission": 9, "god": true, "shot_every": 0, "shots_at": [], "keys": [{"t": 0, "label": "mall9", "cam": {"pos": [1.0, 1.8, 25.0], "look_at": [0.0, 2.0, -20.0], "fov": 65}}]}

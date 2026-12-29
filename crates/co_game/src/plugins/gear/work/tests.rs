@@ -2,7 +2,7 @@ use super::*;
 use std::time::Duration;
 
 /// The real systems in their real order, without a window. The agent with a 9 mm, a guard with a rifle at `z`.
-fn stage(z: f32) -> (World, Schedule, Entity, Entity) {
+pub fn stage(z: f32) -> (World, Schedule, Entity, Entity) {
     let mut w = World::new();
     w.init_resource::<Assets<Mesh>>();
     w.init_resource::<Assets<StandardMaterial>>();

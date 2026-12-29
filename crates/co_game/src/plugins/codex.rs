@@ -60,6 +60,8 @@ pub enum PShape {
     Frustum(f32, f32, f32),
     /// Piece `i` of the knife of mission `m` (`co_body::props6::knife`), centred, with its half extents.
     Knife(u32, usize, Vec3),
+    /// The drawn gun of a catalogue id (`gear::work::on_show`), centred, with its half extents.
+    Gun(&'static str, Vec3),
 }
 
 /// One coloured, ink-outlined piece of a preview model (model space, +Y up, front = -Z).
@@ -85,7 +87,7 @@ impl Piece {
             PShape::Cyl(r, h) => Vec3::new(r, h * 0.5, r),
             PShape::Ball(d) => d * 0.5,
             PShape::Frustum(a, b, h) => Vec3::new(a.max(b), h * 0.5, a.max(b)),
-            PShape::Knife(_, _, h) => h,
+            PShape::Knife(_, _, h) | PShape::Gun(_, h) => h,
         }
     }
 }
@@ -235,7 +237,7 @@ pub fn character_pieces(archetype: Archetype, sex: Sex, mission: u32, player: bo
         let palm = wr + (pose.get(Joint::FingerTipR) - wr) * 0.42;
         let (dir, up) = if player { (Vec3::new(0.0, -0.94, -0.34).normalize(), Vec3::NEG_Z) } else { (Vec3::NEG_Z, Vec3::Y) };
         let (origin, rot) = gear::held_transform(&spec, palm, dir, up, 0.0);
-        for p in gun_parts(&spec) {
+        for p in drawn_gun(&w).map_or_else(|| gun_parts(&spec), |p| vec![p]) {
             out.push(Piece { pos: origin + rot * p.pos, rot: rot * p.rot, ..p });
         }
     }
@@ -251,6 +253,12 @@ pub fn character_pieces(archetype: Archetype, sex: Sex, mission: u32, player: bo
         }
     }
     out
+}
+
+/// Gate 8.2: the gun as it is drawn in the game, one piece.
+fn drawn_gun(w: &co_combat::WeaponDef) -> Option<Piece> {
+    let (c, h) = knife_box(&super::gear::work::on_show(w)?);
+    Some(Piece::new(PShape::Gun(w.id, h), c, Quat::IDENTITY, gear::METAL_RGB))
 }
 
 fn gun_parts(spec: &gear::GunSpec) -> Vec<Piece> {
@@ -291,6 +299,9 @@ pub fn weapon_pieces(id: &str) -> Vec<Piece> {
         return k.knife.iter().enumerate().map(|(i, p)| { let (c, h) = knife_box(&p.mesh); Piece::new(PShape::Knife(m, i, h), c, Quat::IDENTITY, p.rgb) }).collect();
     }
     let Some(w) = co_combat::weapons::by_id(id) else { return Vec::new() };
+    if let Some(p) = drawn_gun(&w) {
+        return vec![p];
+    }
     let fam = gear::GunFamily::from_id(id).unwrap_or(gear::GunFamily::Pistol);
     gun_parts(&gear::gun_spec(fam, w.length_m, w.suppressed, w.era_from))
 }
@@ -499,6 +510,14 @@ fn setup_preview(mut commands: Commands, mut images: ResMut<Assets<Image>>, mut 
     commands.insert_resource(AmbientLight { color: Color::WHITE, brightness: 900.0, ..default() });
 }
 
+/// A drawn gun round its own middle; with `ink`, the hull of its outline.
+fn gun_mesh(id: &str, ink: Option<f32>) -> Mesh {
+    use super::gear::work as gw;
+    let Some(m) = co_combat::weapons::by_id(id).and_then(|w| gw::on_show(&w)) else { return Cuboid::from_length(1e-3).into() };
+    let m = m.clone().moved(-knife_box(&m).0);
+    ink.map_or_else(|| gw::to_mesh(&m), |w| gw::hull(&m, w))
+}
+
 fn piece_mesh(s: PShape) -> Mesh {
     match s {
         PShape::Capsule(r, l) => Capsule3d::new(r, l).mesh().rings(4).latitudes(10).longitudes(14).build(),
@@ -510,6 +529,7 @@ fn piece_mesh(s: PShape) -> Mesh {
             let p = k.knife.swap_remove(i);
             super::gear::knife::to_mesh(&p).translated_by(-knife_box(&p.mesh).0)
         }
+        PShape::Gun(id, _) => gun_mesh(id, None),
     }
 }
 
@@ -559,6 +579,13 @@ fn preview_sync(
         .spawn((PreviewModel, Transform::from_rotation(Quat::from_rotation_y(pv.yaw)), Visibility::default(), RenderLayers::layer(LAYER)))
         .with_children(|m| {
             for p in &pieces {
+                if let PShape::Gun(id, h) = p.shape {
+                    let tf = Transform { translation: p.pos - c, rotation: p.rot, ..default() };
+                    m.spawn((Mesh3d(meshes.add(gun_mesh(id, None))), MeshMaterial3d(super::gear::work::paint(&mut mats)), tf, RenderLayers::layer(LAYER)));
+                    let line = (h.max_element() * 0.012).clamp(0.0012, 0.006);
+                    m.spawn((Mesh3d(meshes.add(gun_mesh(id, Some(line)))), MeshMaterial3d(ink.clone()), tf, RenderLayers::layer(LAYER)));
+                    continue;
+                }
                 let mesh = meshes.add(piece_mesh(p.shape));
                 let col = Color::srgb(p.rgb[0], p.rgb[1], p.rgb[2]);
                 let mat = mats.add(StandardMaterial {
@@ -990,7 +1017,7 @@ mod tests {
     fn every_entry_has_a_bounded_model() {
         for e in entries() {
             let p = model_pieces(&e);
-            assert!(p.len() >= 3, "{} has {} pieces", e.id, p.len());
+            assert!(p.len() >= 3 || matches!(p[..], [Piece { shape: PShape::Gun(..), .. }]), "{} has {} pieces", e.id, p.len());
             let (lo, hi) = bounds(&p);
             let size = hi - lo;
             assert!(size.is_finite() && size.max_element() > 0.05 && size.max_element() < 4.0, "{} size {size:?}", e.id);

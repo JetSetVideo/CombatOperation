@@ -1,0 +1,64 @@
+{
+ "mission": 0,
+ "duration": 6.6,
+ "god": true,
+ "shot_every": 0,
+ "shots_at": [
+  1.8,
+  3.8,
+  5.8
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "cam": {
+    "pos": [
+     -5.5,
+     1.7,
+     -21.0
+    ],
+    "look_at": [
+     -10,
+     1.3,
+     -22.0
+    ],
+    "fov": 55
+   },
+   "label": "house door out"
+  },
+  {
+   "t": 2.0,
+   "cam": {
+    "pos": [
+     -13.2,
+     1.6,
+     -23.5
+    ],
+    "look_at": [
+     -10,
+     1.3,
+     -22.0
+    ],
+    "fov": 55
+   },
+   "label": "house door in"
+  },
+  {
+   "t": 4.0,
+   "cam": {
+    "pos": [
+     -7.2,
+     1.7,
+     17.0
+    ],
+    "look_at": [
+     -9,
+     1.3,
+     12
+    ],
+    "fov": 55
+   },
+   "label": "practice door"
+  }
+ ]
+}

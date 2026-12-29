@@ -45,8 +45,7 @@ Looked at, `artifacts/wave8/gait/`: `run_pistol_rifle`, `run_rifle_smg`, `run_fr
 - Very low or very near points move the arm fast (up to 19 cm change a frame); at switch and door height it is under 9.5 cm.
 
 ## Open, not mine
-- `gear.rs::place_gear` puts guns in the world in `CoSet::Rig`, then `CoSet::Ai` moves the guards: their guns trail one frame (7 cm at 60 fps, 40 cm at 10).
-- The support hand does not follow the pump or the turn-bolt after a shot (asked by GUNS). Not in A1 or A2, not built.
+- Both closed by gate 8.2 (guns trail one frame; support hand and pump): see `GUNS.md`, part "Gate 8.2".
 
 ## What I would cut
 `Take`, until a pick-up uses it.

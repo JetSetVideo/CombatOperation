@@ -218,10 +218,26 @@ fn setup(
     let mut furn_cache: BTreeMap<[u32; 3], Handle<StandardMaterial>> = BTreeMap::new();
     let olive = flat(&mut mats, [0.30, 0.34, 0.18]);
     let mut parts_total = 0usize;
+    let paint = super::gear::work::paint(&mut mats);
     for (i, w) in cat.iter().enumerate() {
-        let slot = kd::range_table_slot(i, n);
+        // The table has `RANGE_SLOTS` mats, the catalogue may be longer: the grenades share the last one.
+        let guns = cat.iter().filter(|w| w.throwable.is_none()).count();
+        let slot = match cat[..i].iter().filter(|o| o.throwable.is_some() == w.throwable.is_some()).count() {
+            k if w.throwable.is_some() => kd::range_table_slot(guns.min(kd::RANGE_SLOTS - 1), kd::RANGE_SLOTS) + Vec3::X * (k as f32 - 1.0) * 0.4,
+            k => kd::range_table_slot(k, kd::RANGE_SLOTS.max(guns + 1)),
+        };
         rt.table.push((w.id, w.name, slot));
         let parent = commands.spawn((Transform::from_translation(slot + Vec3::Y * 0.045), Visibility::default(), Name::new(format!("RangeGun {}", w.id)))).id();
+        // Gate 8.2: the drawn gun (`co_body::guns8`), on its right side, touching the mat; grenades too.
+        if let Some(mut m) = super::gear::work::on_show(w) {
+            let lay = Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2);
+            m.transform(bevy::math::Affine3A::from_quat(lay));
+            let (lo, hi) = m.bounds();
+            let at = Vec3::new(-0.5 * (lo.x + hi.x), -0.043 - lo.y, -0.5 * (lo.z + hi.z));
+            commands.spawn((Mesh3d(meshes.add(super::gear::work::to_mesh(&m))), MeshMaterial3d(paint.clone()), Transform::from_translation(at), ChildOf(parent)));
+            parts_total += 1;
+            continue;
+        }
         match co_body::gear::GunFamily::from_id(w.id) {
             Some(fam) if w.throwable.is_none() => {
                 let can = w.suppressed && fam != co_body::gear::GunFamily::Crossbow;

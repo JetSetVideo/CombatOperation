@@ -162,6 +162,9 @@ pub struct WorkIn {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Work {
     since: f32,
+    /// The bolt of a self-loader as drawn, and whether the last frame had a shot too.
+    own: f32,
+    shot: bool,
     fired: bool,
     cover: f32,
     safe: f32,
@@ -171,7 +174,7 @@ pub struct Work {
 impl Default for Work {
     fn default() -> Self {
         let now = WorkIn { dt: 0.0, shot: false, empty: false, cycle_s: 0.1, open01: 0.0, rack01: 0.0, aiming: false };
-        Work { since: 99.0, fired: false, cover: 0.0, safe: 0.0, now }
+        Work { since: 99.0, own: 0.0, shot: false, fired: false, cover: 0.0, safe: 0.0, now }
     }
 }
 
@@ -192,24 +195,61 @@ fn stroke(t: f32, len: f32) -> f32 {
     }
 }
 
+/// Seconds since the last shot, one frame on. The shot fell somewhere inside the frame: in its middle, as far as we know.
+/// MOTION runs the same clock for the hand (`co_motion::cycle`), so hand and pump cannot part.
+pub fn clock(since: f32, shot: bool, dt: f32) -> f32 {
+    let dt = if dt.is_finite() { dt.clamp(0.0, 0.25) } else { 0.0 };
+    if shot { (0.5 * dt).min(0.025) } else { (since + dt).min(99.0) }
+}
+
+/// The stroke by hand, in shares of the cycle: a beat to recover, then back and home before the next shot.
+pub const HAND_FROM: f32 = 0.24;
+pub const HAND_LEN: f32 = 0.62;
+
+/// Pump or turn-bolt worked by hand: 0 home, 1 back.
+pub fn hand_stroke(since: f32, cycle_s: f32) -> f32 {
+    stroke(since - cycle_s * HAND_FROM, cycle_s * HAND_LEN)
+}
+
+/// The part a hand has to work after each shot: where the hand takes it (weapon-local, at rest) and its way.
+pub fn hand_part(spec: &GunSpec) -> Option<(Moving, Vec3, Travel)> {
+    if action_of(spec.family) != Action8::Manual {
+        return None;
+    }
+    let g = model(spec, &Look::plain(1965), Lod::Far);
+    let g = if g.parts.is_empty() { model(spec, &Look::plain(1965), Lod::Near) } else { g };
+    g.parts.iter().find_map(|p| match p.moving {
+        Moving::Pump => Some((p.moving, spec.foregrip_point(), p.travel)),
+        // The knob is the end of the handle that stands furthest out.
+        Moving::BoltHandle => {
+            let out = p.mesh.bounds().1.x;
+            let far: Vec<Vec3> = p.mesh.pos.iter().copied().filter(|v| v.x > out - 0.012).collect();
+            Some((p.moving, far.iter().sum::<Vec3>() / far.len().max(1) as f32, p.travel))
+        }
+        _ => None,
+    })
+}
+
 impl Work {
     pub fn step(&mut self, i: WorkIn) {
         let c = |v: f32| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
         let dt = if i.dt.is_finite() { i.dt.clamp(0.0, 0.25) } else { 0.0 };
-        self.since = if i.shot { 0.0 } else { (self.since + dt).min(99.0) };
+        self.since = clock(self.since, i.shot, dt);
         self.fired |= i.shot;
         self.cover = (self.cover + if self.fired { dt * 14.0 } else { 0.0 }).min(1.0);
         let safe = !i.aiming && self.since > 6.0;
         self.safe = (self.safe + if safe { dt * 6.0 } else { -dt * 20.0 }).clamp(0.0, 1.0);
         let cycle_s = if i.cycle_s.is_finite() { i.cycle_s.clamp(0.04, 3.0) } else { 0.1 };
+        // Real slides are back in 10 ms. Drawn over 0.11 s, shorter than one shot of the fastest gun, so it can be seen.
+        let len = (cycle_s * 0.92).min(0.11);
+        // A shot in every frame: back in one picture, all but home in the next, or it would seem to stand still.
+        self.own = if i.shot && self.shot && self.own > 0.5 { 0.1 } else if i.shot { stroke(self.since.min(len / 3.0), len) } else { stroke(self.since, len) };
+        self.shot = i.shot;
         self.now = WorkIn { dt, open01: c(i.open01), rack01: c(i.rack01), cycle_s, ..i };
     }
     pub fn t(&self, m: Moving, a: Action8) -> f32 {
         let n = &self.now;
-        // Real slides are back in 10 ms. Drawn over 0.11 s, shorter than one shot of the fastest gun, so it can be seen.
-        let own = stroke(self.since, (n.cycle_s * 0.92).min(0.11));
-        // By hand: a beat to recover, then the stroke, home before the next shot.
-        let hand = stroke(self.since - n.cycle_s * 0.24, n.cycle_s * 0.62);
+        let (own, hand) = (self.own, hand_stroke(self.since, n.cycle_s));
         match (m, a) {
             (Moving::Slide | Moving::Pump | Moving::BoltHandle, Action8::Manual) => hand.max(n.rack01).max(if m == Moving::Pump { 0.0 } else { n.open01 }),
             (Moving::Slide, _) => own.max(n.rack01).max(if n.empty { 0.92 } else { 0.0 }),

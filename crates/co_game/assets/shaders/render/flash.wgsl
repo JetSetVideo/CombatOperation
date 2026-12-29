@@ -100,10 +100,13 @@ fn hash11(x: f32) -> f32 {
 // Wave 8 (R1, lane RAIN): how deep the line of sight runs under roofs, in view depth: streaks and flakes start behind it.
 fn dry_exit(ro: vec3<f32>, rd: vec3<f32>) -> f32 {
     var t = 0.0;
+    let inv = 1.0 / rd;
     for (var pass_i = 0; pass_i < 2; pass_i++) {
+        // the first round found no roof over the lens: the second would find none either
+        if (pass_i == 1 && t == 0.0) { break; }
         for (var k = 0; k < i32(g.dry[0].w); k++) {
-            let a = (g.dry[2 * k].xyz - ro) / rd;
-            let b = (g.dry[2 * k + 1].xyz - ro) / rd;
+            let a = (g.dry[2 * k].xyz - ro) * inv;
+            let b = (g.dry[2 * k + 1].xyz - ro) * inv;
             let lo = min(a, b);
             let hi = max(a, b);
             let t0 = max(lo.x, max(lo.y, lo.z));
@@ -262,8 +265,9 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         let l = beam_light(i, cam, sight, vdepth / cosv, focal, scale, time);
         col = vec3<f32>(1.0) - (vec3<f32>(1.0) - min(col, vec3<f32>(1.0))) * (vec3<f32>(1.0) - l);
     }
-    var roofs = 0.0;
-    if (g.dry[0].w > 0.5 && (g.snow.x > 0.0 || g.stars.w > 0.0)) { roofs = dry_exit(cam, sight / cosv); }
+    // Roofs are asked for only where a flake or a streak would be drawn, a few pixels in a hundred: asked for every pixel this
+    // cost half a millisecond in a house (gate 8.2).
+    let roofed = g.dry[0].w > 0.5;
 
     // ---------------- falling snow (3 parallax layers, depth-tested) ----------------
     if (g.snow.x > 0.0) {
@@ -272,7 +276,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         for (var l = 0; l < 3; l++) {
             let fl = f32(l);
             let ld = 2.5 * pow(2.6, fl);
-            if (vdepth < roofs + ld) { continue; }
+            if (vdepth < ld) { continue; }
             let size = g.snow.z * scale * (1.7 - 0.5 * fl);
             let cellpx = size * 11.0;
             let fall = g.snow.y * focal / ld;
@@ -286,6 +290,8 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             let dpx = length(fract(q) - o) * cellpx;
             let present = step(hash21(cell + vec2<f32>(3.7, fl)), g.snow.x * 0.55);
             let flake = band(dpx, size * 0.5, 0.8) * present;
+            if (flake <= 0.0) { continue; }
+            if (roofed && vdepth < dry_exit(cam, sight / cosv) + ld) { continue; }
             col = mix(col, vec3<f32>(0.92, 0.95, 1.0), flake * (0.95 - 0.2 * fl));
         }
     }
@@ -297,7 +303,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         for (var l = 0; l < 2; l++) {
             let fl = f32(l);
             let ld = 3.0 * pow(3.0, fl);
-            if (vdepth < roofs + ld) { continue; }
+            if (vdepth < ld) { continue; }
             let cell = vec2<f32>(46.0, 110.0) * scale * (1.0 - 0.35 * fl);
             let fall = 9.0 * focal / ld;
             let off = vec2<f32>(-yaw * focal + time * fall * 0.18, pitch * focal - time * fall);
@@ -317,6 +323,8 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             let r_in = max(0.5 * scale, 0.5 * g.h6.z * fdims.y / 1080.0);
             let streak = (1.0 - smoothstep(r_in, r_in + max(0.8 * scale, 1.0), dx)) * along * present
                 * clamp(1.3 * scale / max(r_in + 0.4, 1e-3), 0.35, 1.0);
+            if (streak <= 0.0) { continue; }
+            if (roofed && vdepth < dry_exit(cam, sight / cosv) + ld) { continue; }
             col = mix(col, vec3<f32>(0.80, 0.86, 0.95), streak * (0.40 - 0.15 * fl) * (0.6 + 0.4 * h.x));
         }
     }

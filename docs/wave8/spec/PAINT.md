@@ -44,14 +44,22 @@ Ported from wave 7, not invented again: `Op` OR AND NOT XOR NOR and `combine` (`
 | Before / after | SEEN `ba_m1 m5 m7 m9 m10.jpg` (top before, bottom after). The "before" binary lacks the other lanes' work too |
 
 ## 5. NOT proven
-- **M1's inn is still half wrong:** flakes on the far wall and a false dark band across the ceiling. The house is more than 6 slabs and RAIN hands over the nearest 6. The patch for `water/find.rs dry_volumes` is on my board; `paint8_a_house_is_one_room` shows that it works on the real maps.
-- GPU cost of `grade.wgsl` and `flash.wgsl` (corners, script, up to 4 beams). The bench replays the ink pass only.
 - The ink timing is from before the last change (night wash and clean paper, a few operations). The bench is deleted, the disk was full.
 - LIGHT's own beam against open sky. Dust marks are hard to find.
 - Only a kick was looked at. Headshot, explosion and robot part use the same path (READ).
 - Rows off were compared for the ink pass only, not grade, flash or cel.
 - The doorway: the law has no jump, nobody walked through one with a camera.
 - Colour blind eyes. The accent is colour only; no meaning hangs on it.
+
+## 5b. Gate 8.2 (R-LOOK)
+- **The air of a beam** (`brush::beam_air`): with the lens or the agent in the light nothing of it is drawn, it comes back over 3 m outside. Only the lit pool stays. SEEN M0 M1 M5 M7 M8 M11, before and
+  after, `artifacts/wave8/look82`. From far outside the wedge is as it was (SEEN M1).
+- **Pools on M5 and M8:** their lamps were shadowed by their own tower roof (0.82 m) and skids (0.70 m): `shadow_map_near_z` 2.5 m in `beams.rs`. Ten times the light had changed nothing.
+- **M1's inn:** `dry_volumes` joins the slabs of a house. RAN: 100 places of the lens x 200 places in the room: 300 open to the snow before (a strip under the stair), 0 after.
+  RAIN's later choice of volumes had already cleaned the rest, so the pictures before and after differ only in the flakes behind the windows.
+- **Cost:** `CO_GRADE_AB=<file>` takes the wave 8 tail of grade and flash away every second half second within one run; scenarios `look82_cost_*`. RAN at 3200x1800, median of on minus off, machine never quiet (load 6 to 11):
+  inn 0.97 at first, now 0.26 and 0.31; mall 1.02, now 0.35 and 0.35; outside with beams 0.42 and 0.44, now 0.05 to 0.22 ms. Limit 0.6. A third, noisier round of each gave less. The gain: roofs are asked
+  for only under a flake or streak, and `corner` stops at the first volume that holds the place. NOT in it: what the added shader code costs while it is switched off, and the ink pass.
 
 ## 6. What I would cut
 First the dust, then the leg echoes. Never the border: it is what makes a shadow drawn.

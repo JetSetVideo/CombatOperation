@@ -25,6 +25,9 @@ const FIRST_BOT: u32 = 100;
 const FALL_M: f32 = 800.0;
 /// A searchlight casts a shadow map while its pool or its lamp is this near to the agent, m.
 const MAP_M: f32 = 45.0;
+/// Nearer than this to the lamp nothing throws a shadow, m. M5's lamps stand 25 cm over the roof of their own tower: it filled the
+/// whole map, and no pool was drawn where the guards' law had him fully lit.
+const OWN_ROOF_M: f32 = 2.5;
 /// Guards farther than this do not make a silhouette, m.
 const SIL_M: f32 = 40.0;
 /// `seen_from_m` is searched this often, s.
@@ -162,7 +165,7 @@ fn spawn(
                 c.spawn((Mesh3d(ring.clone()), MeshMaterial3d(steel.clone()), Transform::from_rotation(flat), NotShadowCaster, Name::new("SearchRing")));
                 spot = c
                     .spawn((
-                        SpotLight { intensity: def.lumens * bright, range: def.range, color: Color::linear_rgb(r, g, b), inner_angle: inner, outer_angle: outer, shadows_enabled: false, shadow_depth_bias: 0.05, ..default() },
+                        SpotLight { intensity: def.lumens * bright, range: def.range, color: Color::linear_rgb(r, g, b), inner_angle: inner, outer_angle: outer, shadows_enabled: false, shadow_depth_bias: 0.05, shadow_map_near_z: OWN_ROOF_M, ..default() },
                         Transform::default(),
                         Name::new(format!("SearchSpot#{n}")),
                     ))

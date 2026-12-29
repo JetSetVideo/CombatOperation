@@ -53,7 +53,7 @@ pub fn paint(mats: &mut Assets<StandardMaterial>) -> Handle<StandardMaterial> {
     mats.add(StandardMaterial { base_color: Color::linear_rgb(GREY, GREY, GREY), perceptual_roughness: 0.55, reflectance: 0.3, ..default() })
 }
 
-fn to_mesh(m: &PMesh) -> Mesh {
+pub fn to_mesh(m: &PMesh) -> Mesh {
     let b = m.bake();
     let rgba: Vec<[f32; 4]> = b.rgba.iter().map(|c| [c[0] / GREY, c[1] / GREY, c[2] / GREY, 1.0]).collect();
     Mesh::new(PrimitiveTopology::TriangleList, bevy::asset::RenderAssetUsages::default())
@@ -61,6 +61,38 @@ fn to_mesh(m: &PMesh) -> Mesh {
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, b.nrm)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, b.uv)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, rgba)
+        .with_inserted_indices(Indices::U32(b.idx))
+}
+
+/// The drawn gun of a catalogue entry in one mesh, clean, as it left the armoury (codex, range table). `None` = no model, or row off.
+pub fn on_show(d: &cc::WeaponDef) -> Option<PMesh> {
+    if w8_off("G1") || w8_off("G82") {
+        return None;
+    }
+    let fam = family_of(d);
+    let spec = cg::gun_spec(fam, d.length_m, d.suppressed && fam != GunFamily::Crossbow, d.era_from);
+    Some(g8::model(&spec, &Look::plain(d.era_from), Lod::Near).whole())
+}
+
+/// The same body `w` m thicker, seen from inside: an ink line of one width round every barrel and through every trigger guard.
+/// (Scaling a gun from its middle would push the line off the parts that lie far from it.)
+pub fn hull(m: &PMesh, w: f32) -> Mesh {
+    let b = m.bake();
+    let key = |p: &[f32; 3]| p.map(|v| (v * 2e4).round() as i32);
+    let mut sum: HashMap<[i32; 3], Vec3> = HashMap::new();
+    for t in b.idx.chunks_exact(3) {
+        let [p, q, r] = [t[0], t[1], t[2]].map(|i| Vec3::from(b.pos[i as usize]));
+        // Weighed by the corner's angle: how a flat side happens to be cut must not matter.
+        for (i, u, v, c) in [(t[0], q, r, p), (t[1], r, p, q), (t[2], p, q, r)] {
+            let (u, v) = ((u - c).normalize_or_zero(), (v - c).normalize_or_zero());
+            *sum.entry(key(&b.pos[i as usize])).or_default() += u.cross(v).normalize_or_zero() * u.dot(v).clamp(-1.0, 1.0).acos();
+        }
+    }
+    let pos: Vec<[f32; 3]> = b.pos.iter().map(|p| (Vec3::from(*p) + sum.get(&key(p)).copied().unwrap_or_default().normalize_or_zero() * w).to_array()).collect();
+    Mesh::new(PrimitiveTopology::TriangleList, bevy::asset::RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, b.nrm)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, b.uv)
         .with_inserted_indices(Indices::U32(b.idx))
 }
 
@@ -261,4 +293,4 @@ pub fn work_guns(
 }
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

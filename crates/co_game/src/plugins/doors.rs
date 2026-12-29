@@ -4,9 +4,9 @@
 //!   1.6 m slide along `along` instead (`swing` = 0). The law is `co_destruction::hinge`.
 //! * Below `open01` 0.15 the leaf is a solid of `WorldSolids`: it stops feet, sight and rounds. Above, it is only drawn.
 //!   It never closes on a body.
-//! * Guards plan THROUGH doors: a leaf is hidden while `nav_sync` looks (it looks only on frames on which some solid has
-//!   changed), else a shut door would cut their route and nobody would come to open it. `guards_at_doors` opens in front of
-//!   them, and on calm rounds they pull it shut behind them.
+//! * Guards plan THROUGH doors: `nav_sync` and the guards' feet skip solids with `LEAF_CHUNK` (`bots.rs::walled`), else a shut
+//!   door would cut their route and nobody would come to open it. Their eyes never skip it. `guards_at_doors` opens in front
+//!   of them, and on calm rounds they pull it shut behind them.
 //! * Every push is a `DoorPush`: the agent's hand, a guard, a kick (`KickHit`), a blast, a squad that breaks in.
 //! * Locked is locked for the agent only. A kick, a round at the lock or a blast breaks it.
 //!
@@ -44,18 +44,10 @@ impl Plugin for DoorsPlugin {
         if w8_off("S2") {
             return;
         }
-        app.init_resource::<DoorNav>()
-            .add_systems(Startup, hang_doors)
+        app.add_systems(Startup, hang_doors)
             .add_systems(Update, offer_doors.in_set(ContextSet::Submit))
-            .add_systems(Update, hide_from_nav.after(CoSet::Rig).before(CoSet::Ai))
             .add_systems(Update, (guards_at_doors, move_doors).chain().after(CoSet::Ai).before(CoSet::Combat));
     }
-}
-
-/// Are the leaves hidden from `nav_sync` this frame?
-#[derive(Resource, Default)]
-struct DoorNav {
-    hidden: bool,
 }
 
 #[derive(Component)]
@@ -231,19 +223,6 @@ fn offer_doors(q: Query<(&DoorC, &DoorRt)>, player: Query<(&Transform, &Kinemati
     }
 }
 
-/// `nav_sync` reads the solids only when they have changed: on such a frame every leaf steps aside until the guards are done.
-/// The flag goes back in `move_doors`, both without waking anybody who watches for changes.
-fn hide_from_nav(mut solids: ResMut<WorldSolids>, mut nav: ResMut<DoorNav>, q: Query<&DoorRt>) {
-    if !solids.is_changed() {
-        return;
-    }
-    nav.hidden = true;
-    let s = solids.bypass_change_detection();
-    for i in q.iter().filter_map(|rt| rt.solid) {
-        s.solids[i].alive = false;
-    }
-}
-
 /// Would a man at `p` with velocity `v` walk through this doorway? (metres to it when yes)
 fn heads_for(d: &DoorC, rt: &DoorRt, p: Vec3, v: Vec3) -> Option<f32> {
     let (s, n) = local(d, p);
@@ -305,7 +284,8 @@ fn guards_at_doors(
                     let to = (mid - t.translation).with_y(0.0);
                     hp.alive && a.id != id && to.length() < 6.0 && k.velocity.length() > 0.3 && to.normalize_or_zero().dot(k.velocity.normalize_or_zero()) > 0.7
                 });
-                if !in_the_way && !coming && rt.kicked_s <= 0.0 {
+                // While the leaf still swings his pull would be refused: he asks again next frame.
+                if !in_the_way && !coming && rt.kicked_s <= 0.0 && rt.hinge.resting() {
                     rt.passer = None;
                     push.write(DoorPush { id: rt.id, by: id, from: him.unwrap().1.translation, force: 0.1 });
                 }
@@ -368,7 +348,6 @@ fn move_doors(
     mut q: Query<(&mut DoorC, &mut DoorRt, &mut Transform), Without<Actor>>,
     bodies: Query<(&Actor, &Transform, &Health)>,
     player: Query<&Actor, With<Player>>,
-    mut nav: ResMut<DoorNav>,
     mut solids: ResMut<WorldSolids>,
     (mut pushes, mut kicks, mut blasts, mut squads): Knocks,
     mut bus: SimBus,
@@ -496,16 +475,12 @@ fn move_doors(
         }
         // ---- the wall it is, or is not
         let want = d.open01 < BLOCKS_01;
-        let i = rt.solid.unwrap();
         if want != rt.blocks {
             rt.blocks = want;
-            solids.solids[i].alive = want;
-        } else if nav.hidden {
-            solids.bypass_change_detection().solids[i].alive = want;
+            solids.solids[rt.solid.unwrap()].alive = want;
         }
         shut_n += want as u32;
     }
-    nav.hidden = false;
     tel.set("doors_shut", shut_n as f64);
     tel.set("doors_us", t0.elapsed().as_secs_f64() * 1e6);
 }

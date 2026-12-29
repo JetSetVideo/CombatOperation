@@ -3,7 +3,7 @@
 use super::judge::{between, obb_of, Drawns, Round};
 use super::*;
 use crate::plugins::render::CelMaterial;
-use co_core::sweep::{arm_way, free_way, is_thing_size, things, ArmLaw, Obb, SpringArm};
+use co_core::sweep::{NO_PICTURE_M, arm_way, free_way, is_thing_size, things, ArmLaw, Obb, SpringArm};
 use bevy::render::render_resource::{AsBindGroup, ShaderRef, ShaderType};
 use std::collections::HashMap;
 
@@ -142,18 +142,23 @@ impl Arm8 {
         let spin = Quat::from_rotation_y(yaw);
         let l = spin.inverse() * v;
         let bends = [Vec3::ZERO, Vec3::new(-l.x * 0.7, 0.12, 0.0), Vec3::new(-l.x * 0.7, 0.45, 0.0), Vec3::new(0.0, 0.45, 0.0), Vec3::new(-l.x * 1.7, 0.12, 0.0)];
-        let way = |s: &Self, b: Vec3| free_way(&s.walls, a, a + v + spin * b, r.0);
-        let straight = way(self, Vec3::ZERO);
+        let straight = free_way(&self.walls, a, a + v, r.0);
+        // where the lens would really stand, things counted: a bend into an open door leaf is no way out
+        let way = |s: &Self, b: Vec3| arm_way(&s.walls, &s.boxes, a, a + v + spin * b, r, f32::MAX).1;
         if straight > 1.8 {
             self.nook = 0;
         } else if straight < 1.4 {
             let now = way(self, bends[self.nook]);
-            let (best, m) = (1..bends.len()).map(|i| (i, way(self, bends[i]))).max_by(|x, y| x.1.total_cmp(&y.1)).unwrap_or((0, straight));
+            let (best, m) = (1..bends.len()).map(|i| (i, way(self, bends[i]))).max_by(|x, y| x.1.total_cmp(&y.1)).unwrap_or((0, now));
             if m > now + 0.35 {
                 self.nook = best;
             }
         }
         self.bend += (bends[self.nook] - self.bend) * (dt * 9.0).min(1.0);
+        // halfway between two bends something stands right beside his head: a cut, no glide
+        if way(self, self.bend) < NO_PICTURE_M.min(way(self, bends[self.nook]) - 0.3) {
+            self.bend = bends[self.nook];
+        }
         let v = v + spin * self.bend;
         let (free, at) = arm_way(&self.walls, &self.boxes, a, a + v, r, self.arm.len);
         let free = free.min(over_ground(ground, a, a + v, r.0));
@@ -171,14 +176,30 @@ impl Arm8 {
         (v, self.arm.step(&self.law, free, &soon, dt))
     }
 
-    /// Last word on a lens that kicks, cranes and shakes have moved: on the way from his head it may not stand in anything.
-    pub fn settle(&self, a: Vec3, p: Vec3, ground: &co_core::Terrain) -> Vec3 {
+    /// The lawful place nearest to `p` on the line from his head through it.
+    fn on_line(&self, a: Vec3, p: Vec3, ground: &co_core::Terrain) -> Vec3 {
         let (len, d) = (a.distance(p), (p - a).normalize_or_zero());
-        let r = (self.law.radius_m, self.law.thing_m);
         // a little further than wanted, so that it may leave a thing by its far end
         let end = p + d * 0.5;
-        let (free, at) = arm_way(&self.walls, &self.boxes, a, end, r, len);
-        a + d * free.min(at).min(over_ground(ground, a, end, r.0))
+        let (free, at) = arm_way(&self.walls, &self.boxes, a, end, (self.law.radius_m, self.law.thing_m), len);
+        a + d * free.min(at).min(over_ground(ground, a, end, self.law.radius_m))
+    }
+
+    /// Last word on a lens that kicks, cranes and shakes have moved to `p`: on the way from his head it may not stand in anything.
+    /// `stand` = where the arm had put it: on the line to a craned lens an open door leaf may leave no room at all, and then it
+    /// goes from there toward `p` as far as it can.
+    pub fn settle(&self, a: Vec3, p: Vec3, stand: Vec3, ground: &co_core::Terrain) -> Vec3 {
+        let q = self.on_line(a, p, ground);
+        if a.distance(q) >= NO_PICTURE_M {
+            return q;
+        }
+        let s = self.on_line(a, stand, ground);
+        if a.distance(s) < a.distance(q) + 0.1 {
+            return q;
+        }
+        let (r, len) = (self.law.radius_m, s.distance(p));
+        let way = free_way(&self.walls, s, p, r).min(free_way(&self.boxes, s, p, self.law.thing_m)).min(over_ground(ground, s, p, r)).min(len);
+        s + (p - s).normalize_or_zero() * way
     }
 
     /// Who stands between the lens and three points of his body.
@@ -373,6 +394,46 @@ mod tests {
         assert_eq!(run(&|_| vec![2.0, 5.0, 30.0]), (1.0, 0));
         // one man steps over the 6 m line and back, five times a second
         assert_eq!(run(&|t| vec![2.0, 6.0 + 0.5 * (t * 31.0).sin()]), (1.0, 0));
+    }
+
+    /// Gate 8.2, M8: he stands inside the lobby door, its leaf open 7 cm beside his head, a window wall 1 m behind him, and turns.
+    /// Wherever he came from: after a second of standing the lens is not in his head.
+    #[test]
+    fn an_open_leaf_beside_his_head_does_not_swallow_the_lens() {
+        let def = co_world::maps::level(8).unwrap();
+        let near: Vec<Aabb> = def.solids.iter().map(|s| Aabb::from_center_half(s.center, s.size * 0.5)).filter(|b| b.intersects(&Aabb::from_center_half(Vec3::new(-9.0, 1.5, -6.2), Vec3::splat(6.0)))).collect();
+        let mut arm = Arm8 { law: ArmLaw::default(), ..default() };
+        for (b, thing) in near.iter().zip(things(&near)) {
+            if thing { arm.boxes.push((*b).into()) } else { arm.walls.push((*b).into()) }
+        }
+        arm.boxes.push(Obb { center: Vec3::new(-8.70, 1.10, -5.74), half: Vec3::new(0.6, 1.1, 0.102), rot: Quat::from_rotation_y(1.75) });
+        let (head, g) = (Vec3::new(-8.965, 1.6, -6.247), co_core::Terrain::default());
+        let (mut bad, mut short) = (vec![], 0);
+        for side in [1.0f32, -1.0] {
+            for turn in [1.0f32, -1.0] {
+                for i in 0..=48 {
+                    let to = turn * i as f32 * PI / 12.0;
+                    let from = turn * (i as f32 - 1.0) * PI / 12.0;
+                    let mut len = 0.0;
+                    for f in 0..75 {
+                        let yaw = from + (to - from) * (f as f32 / 15.0).min(1.0);
+                        let v = Quat::from_rotation_y(yaw) * Vec3::new(0.55 * side, 0.1, 2.55);
+                        let (w, l) = arm.step(head, v, v, yaw, Vec3::ZERO, &g, 1.0 / 60.0);
+                        len = l;
+                        // the lens cranes up when it is near, as in `camera.rs`
+                        let stand = head + w.normalize() * len;
+                        let p = arm.settle(head, stand + Vec3::Y * ((1.5 - len) * 0.9).clamp(0.0, 0.95), stand, &g);
+                        assert!(arm.boxes.iter().all(|o| o.distance(p) > 0.05) && arm.walls.iter().all(|o| o.distance(p) > 0.05), "side {side} turn {turn} step {i}.{f}: the lens stands in something at {p}");
+                        short += (p.distance(head) < 0.35) as u32;
+                    }
+                    if len < 0.6 {
+                        bad.push((side, turn, i, (len * 100.0).round()));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{} of 196 stands with the lens in his head (side, turn, step, cm): {bad:?}", bad.len());
+        assert!(short <= 30, "{short} of 14,700 frames have the lens in his head");
     }
 
     #[test]

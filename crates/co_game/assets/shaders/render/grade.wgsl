@@ -174,7 +174,8 @@ fn mood(c_in: vec3<f32>) -> vec3<f32> {
     let y = lum(c);
     if (y < 1e-5) { return c_in; }
     let e = c - y;
-    let near = smoothstep(0.6, 0.9, dot(e / max(length(e), 1e-6), g.accent.rgb)) * smoothstep(0.15, 0.5, length(e) / y);
+    let el = length(e);
+    let near = smoothstep(0.6, 0.9, dot(e, g.accent.rgb) / max(el, 1e-6)) * smoothstep(0.15, 0.5, el / y);
     let w = c * mix(g.mood.rgb, vec3<f32>(1.0), near);
     let sat = 1.0 + g.accent.a * mix(-g.script.x, g.script.y, near);
     let q = (w * (y / max(lum(w), 1e-6)) - y) * sat;
@@ -186,16 +187,19 @@ fn mood(c_in: vec3<f32>) -> vec3<f32> {
 
 // Wave 8 (P1): 0..1 share of a corner of a room at `p`: near two faces of the volume under a roof. Mirror: RoomLaw::corner_at.
 fn corner(p: vec3<f32>) -> f32 {
-    var c = 0.0;
+    // the first volume that holds the place is its room (the one round the lens comes first, `hand.rs`); no other is asked
     for (var i = 0; i < i32(g.dry[0].w); i++) {
-        let lo = g.dry[2 * i].xyz;
-        let hi = g.dry[2 * i + 1].xyz;
-        if (any(p < lo - 0.4) || any(p > hi + 0.4)) { continue; }
-        let d = max(min(p - lo, hi - p), vec3<f32>(0.0));
-        c = max(c, 1.0 - smoothstep(0.25, 0.25 + g.room.z, max(min(d.x, d.y), min(d.z, max(d.x, d.y)))));
+        let d = min(p - g.dry[2 * i].xyz, g.dry[2 * i + 1].xyz - p);
+        let lo = min(d.x, d.y);
+        if (min(lo, d.z) < -0.4) { continue; }
+        let mid = max(lo, min(d.z, max(d.x, d.y)));
+        // a wall is near one face, a corner near two: most of the page is neither
+        if (mid >= 0.25 + g.room.z) { return 0.0; }
+        let c = 1.0 - smoothstep(0.25, 0.25 + g.room.z, mid);
+        // two flat steps: a printed corner, not a gradient
+        return 0.5 * smoothstep(0.28, 0.32, c) + 0.5 * smoothstep(0.76, 0.80, c);
     }
-    // two flat steps: a printed corner, not a gradient
-    return 0.5 * smoothstep(0.28, 0.32, c) + 0.5 * smoothstep(0.76, 0.80, c);
+    return 0.0;
 }
 
 // Hard band edge with ~1 px AA.
@@ -506,12 +510,16 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         if (g.room.x > 0.01) {
             let fig = step(0.15, src_a) * (1.0 - step(0.24, src_a));
             let c = corner(wp) * (1.0 - fig);
-            col *= 1.0 - g.room.y * c;
-            // the ink pass hatches by the band: a corner counts as a quarter tone darker
-            if (src_a > 0.24) { out_a -= min(0.08 * c * g.room.x, src_a - 0.25); }
-            let pool = smoothstep(0.92, 0.98, src_a) * smoothstep(0.12, 0.35, lum(col)) * g.room.w;
-            let warm = col * vec3<f32>(1.25, 0.98, 0.55);
-            col = mix(col, warm * (lum(col) / max(lum(warm), 1e-5)), pool);
+            if (c > 0.0) {
+                col *= 1.0 - g.room.y * c;
+                // the ink pass hatches by the band: a corner counts as a quarter tone darker
+                if (src_a > 0.24) { out_a -= min(0.08 * c * g.room.x, src_a - 0.25); }
+            }
+            if (src_a > 0.92) {
+                let pool = smoothstep(0.92, 0.98, src_a) * smoothstep(0.12, 0.35, lum(col)) * g.room.w;
+                let warm = col * vec3<f32>(1.25, 0.98, 0.55);
+                col = mix(col, warm * (lum(col) / max(lum(warm), 1e-5)), pool);
+            }
         }
         // ---------------- muzzle spill (screen-space light of each flash, day and night) ----------------
         for (var i = 0; i < 4; i++) {

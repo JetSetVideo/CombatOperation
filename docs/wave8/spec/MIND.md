@@ -77,8 +77,39 @@ Missions, `tools/qa/w5mission.py`, on / off [ran]. All completed, no crash. M1 M
 
 One or two runs each: M5 costs about twice the damage in both pairs; M1's alarm came in one run of two (an earlier build had none), cause not traced.
 
+## 5b. Gate 8.2 (R-MIND) [ran]
+| Fault | Shown by | Now |
+|---|---|---|
+| Guards saw through shut doors whenever any solid changed | `a_shut_leaf_hides_him_also_while_a_drum_rolls..`: 60 of 60 frames | 0; `hide_from_nav` deleted, `bots.rs::walled` skips leaves for feet only |
+| A wall that begins inside a pane hid one way only | `a_wall_that_begins_inside_a_pane..` 0.9 / 0 | 0 / 0; one law, `view::through` |
+| GOLIATH walked and shot at the true place | 4 tests in `bots/boss_tests.rs`: one hit from nowhere, he walked 41 m to him; blind rounds 28 deg off the seen place, after him | `co_ai::boss::Belief`: eyes, then ears, then a guess or the alarm; blind rounds 2.1 deg; at an empty place he stops and turns |
+| A friend's shot or HALT far away told the exact place (M5: 62 m, 31 m) | `a_shot_or_a_shout_far_away..` | beyond `voice_m` or radio only the place of the bang |
+| `Areas::place` ended the program when asked during a repair | `the_map_can_be_asked_while_it_is_being_repaired`: index 4294967295 | new floors belong to no ground until counted |
+| Long frames of `hunt_us` | `no_frame_of_the_search_is_long`: grounds counted in one frame 250..400 us, 14 maps begun in one frame, 8 rays each against the whole level | count in steps of 256 areas, 2 maps a frame, rays ask near solids only (same answers: 16,000 looks) |
+| Grid rebuilt on every frame of M11 (15,303 in 165 s) | the glass of a searchlight moves while it is not solid | `nav::changes` ignores what is solid neither before nor after |
+
+M1's alarm is honest: guard 103 hears running steps on the stairs, goes there and sees him from under 1 m (on and off). Off, he then turns his
+back and walks to a random point; on, he keeps looking. `CO_AI_LOG=1` now prints what a guard believes and who told him.
+
+One run each, frozen build of 12:55 (`bin2`), numbers fixed before the start. All completed, no crash:
+| Mission | Time | Damage | Alarm | Grade |
+|---|---|---|---|---|
+| 1 | 238.5 s | 0 | yes | B 4514 |
+| 3 | 95.5 s | 28.3 | yes | B 4417 |
+| 5 | 293.1 s | 10.3 | yes | B 4812 |
+| 5, N1 off | 282.4 s | 0 | yes | B 5230 |
+| 11 | 166.6 s | 42 | yes | D 3211 |
+
+M11's 42 are one round of GOLIATH with a clear line at 24 m; the runs before the repair fired the same 24 rounds and missed.
+M11 also shows: guards take GOLIATH's own fire for an enemy's (he is not in their list of friends) and hunt the place of his muzzle. Open.
+
+Damage in M5, all three pairs: on 22.6 25.6 10.3, off 11.7 11.3 0. Every hit of these runs falls on a FIRST contact at one fixed place of the script
+(guard 109 at 1 m, 156 s; guard 102 once, 67.7 s; M3 always 18.8 s), before any search begins, on and off alike. So the "double damage" is one
+round more or less from a man who sees him, not the search. Six runs do not prove the two rows equal.
+Load or code: `hunt_cpu_max` (processor time) beside `hunt_us_max` (wall): M1 104 / 1295 us, M5 436 / 610 us, M5 with N1 off (the search does nothing)
+60 / 6118 us. The 17 ms frame of M5 had no rebuild in it: long wall times are other programs. The 436 us are not traced.
+
 ## 6. Not proven
-- The +100 us budget: the middle holds, p95 does not always, and single frames reach 0.5..5 ms (one 17 ms in M5). Load or code: not separated.
 - In missions no door, siren, missing friend, beam or dark room reaction ever fired (counters 0); these are proven by tests, the dark room also in M0.
 - M1 M3 M5 were not repeated after the shot repair. Their scripted agent never shoots.
 - Whether a player reads the search as fair, and whether 0.35 / 14 m feels right: nobody has played it. [guess]

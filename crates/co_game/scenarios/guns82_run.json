@@ -1,0 +1,41 @@
+{
+ "duration": 14.7,
+ "mission": 10,
+ "god": true,
+ "shot_every": 0,
+ "shots_at": [
+  12.75,
+  12.9,
+  13.05,
+  13.2,
+  13.35,
+  13.5,
+  13.65,
+  13.8,
+  13.95,
+  14.1,
+  14.25,
+  14.4
+ ],
+ "_comment": "R-GUNS: CO_TACTICS4_TEST_ENTRANCE=all@0.3, a guard runs past at 4.2 m/s",
+ "keys": [
+  {
+   "t": 0,
+   "label": "runner",
+   "god": true,
+   "cam": {
+    "pos": [
+     0.2,
+     6.0,
+     51.6
+    ],
+    "look_at": [
+     -2.68,
+     5.05,
+     52.4
+    ],
+    "fov": 50
+   }
+  }
+ ]
+}

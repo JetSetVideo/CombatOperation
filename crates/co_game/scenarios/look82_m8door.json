@@ -1,0 +1,260 @@
+{
+ "_comment": "gate 8.2 R-LOOK: M8, the door at (-9.15, 0, -6.19), in, out, in, a turn in the frame",
+ "duration": 60,
+ "mission": 8,
+ "god": true,
+ "shot_every": 0,
+ "shots_at": [],
+ "end_on_finish": 4.0,
+ "keys": [
+  {
+   "t": 0,
+   "label": "start"
+  },
+  {
+   "t": 0.6,
+   "goto": [
+    -10.25,
+    0.0,
+    -0.75
+   ],
+   "label": "wp18->81 sneak",
+   "wait": true,
+   "wait_max": 28.0,
+   "sneak": true
+  },
+  {
+   "t": 0.75,
+   "goto": [
+    -8.75,
+    0.0,
+    -2.75
+   ],
+   "label": "wp19->81 sneak",
+   "wait": true,
+   "wait_max": 18.0,
+   "sneak": true
+  },
+  {
+   "t": 0.9,
+   "goto": [
+    -8.75,
+    0.0,
+    -3.75
+   ],
+   "label": "wp20->81 sneak",
+   "wait": true,
+   "wait_max": 12.0,
+   "sneak": true
+  },
+  {
+   "t": 1.05,
+   "goto": [
+    -8.25,
+    0.0,
+    -4.75
+   ],
+   "label": "wp21->81 sneak",
+   "wait": true,
+   "wait_max": 12.5,
+   "sneak": true
+  },
+  {
+   "t": 1.2,
+   "goto": [
+    -8.25,
+    0.0,
+    -5.75
+   ],
+   "label": "wp22->81 sneak",
+   "wait": true,
+   "wait_max": 12.0,
+   "sneak": true,
+   "crouch": true
+  },
+  {
+   "t": 1.35,
+   "goto": [
+    -9.75,
+    0.0,
+    -6.75
+   ],
+   "label": "wp23->81 sneak",
+   "wait": true,
+   "wait_max": 15.2,
+   "sneak": true
+  },
+  {
+   "t": 1.5,
+   "goto": [
+    -15.25,
+    0.0,
+    -6.75
+   ],
+   "label": "wp24->81 sneak",
+   "wait": true,
+   "wait_max": 30.0,
+   "sneak": true,
+   "crouch": true
+  },
+  {
+   "t": 1.65,
+   "goto": [
+    -16.25,
+    0.0,
+    -6.25
+   ],
+   "label": "wp25->81 sneak",
+   "wait": true,
+   "wait_max": 12.5,
+   "sneak": true
+  },
+  {
+   "t": 1.8,
+   "goto": [
+    -17.75,
+    0.0,
+    -6.25
+   ],
+   "label": "wp26->81 sneak",
+   "wait": true,
+   "wait_max": 14.0,
+   "sneak": true
+  },
+  {
+   "t": 1.95,
+   "goto": [
+    -18.95,
+    0.0,
+    -5.75
+   ],
+   "label": "wp27->81",
+   "wait": true,
+   "wait_max": 13.2
+  },
+  {
+   "t": 2.1,
+   "goto": [
+    -17.75,
+    0.0,
+    -6.25
+   ],
+   "label": "b -17.75 -6.25",
+   "wait": true,
+   "wait_max": 20
+  },
+  {
+   "t": 2.25,
+   "goto": [
+    -15.25,
+    0.0,
+    -6.75
+   ],
+   "label": "b -15.25 -6.75",
+   "wait": true,
+   "wait_max": 20
+  },
+  {
+   "t": 2.4,
+   "goto": [
+    -9.75,
+    0.0,
+    -6.75
+   ],
+   "label": "b -9.75 -6.75",
+   "wait": true,
+   "wait_max": 20
+  },
+  {
+   "t": 2.55,
+   "goto": [
+    -8.25,
+    0.0,
+    -5.75
+   ],
+   "label": "b -8.25 -5.75",
+   "wait": true,
+   "wait_max": 20
+  },
+  {
+   "t": 2.7,
+   "goto": [
+    -8.25,
+    0.0,
+    -4.75
+   ],
+   "label": "b -8.25 -4.75",
+   "wait": true,
+   "wait_max": 20
+  },
+  {
+   "t": 2.85,
+   "goto": [
+    -8.75,
+    0.0,
+    -2.75
+   ],
+   "label": "b -8.75 -2.75",
+   "wait": true,
+   "wait_max": 20
+  },
+  {
+   "t": 3.0,
+   "goto": [
+    -8.25,
+    0.0,
+    -4.75
+   ],
+   "label": "b -8.25 -4.75",
+   "wait": true,
+   "wait_max": 20
+  },
+  {
+   "t": 3.15,
+   "goto": [
+    -8.25,
+    0.0,
+    -5.75
+   ],
+   "label": "b -8.25 -5.75",
+   "wait": true,
+   "wait_max": 20
+  },
+  {
+   "t": 3.3,
+   "goto": [
+    -9.15,
+    0.0,
+    -6.19
+   ],
+   "label": "b -9.15 -6.19",
+   "wait": true,
+   "wait_max": 20
+  },
+  {
+   "t": 3.45,
+   "aim_at": "point:-9.15,1.4,20",
+   "label": "turn (-9.15, 20)"
+  },
+  {
+   "t": 4.95,
+   "aim_at": "point:20,1.4,-6.19",
+   "label": "turn (20, -6.19)"
+  },
+  {
+   "t": 6.45,
+   "aim_at": "point:-9.15,1.4,-30",
+   "label": "turn (-9.15, -30)"
+  },
+  {
+   "t": 7.95,
+   "aim_at": "point:-40,1.4,-6.19",
+   "label": "turn (-40, -6.19)"
+  },
+  {
+   "t": 9.45,
+   "aim_at": "point:-9.15,1.4,20",
+   "label": "turn (-9.15, 20)"
+  }
+ ]
+}

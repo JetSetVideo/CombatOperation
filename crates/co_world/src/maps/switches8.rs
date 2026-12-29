@@ -106,9 +106,18 @@ const BOXES: &[(u32, P, P, Cmd)] = &[
     (11, [4.75, 1.35, -59.94], [0.0, 0.0, 1.0], Lamps(&[[0.0, 5.0, -65.0]])),
 ];
 
-/// Leaves for doorways that had none: (mission, middle of the threshold, wall runs along X). M0's is the practice door: it
-/// stands free, and doors.rs draws two posts and a head for it.
-const ADDED: &[(u32, P, bool)] = &[(0, [-9.0, 0.0, 12.0], true), (7, [-40.15, 0.0, -64.0], false)];
+/// Leaves for doorways that had none: (mission, middle of the threshold, wall runs along X). M0's is the practice door; its
+/// wall comes from `sets82` (with row F1 off it stands free, and doors.rs draws two posts and a head for it).
+const ADDED: &[(u32, P, bool)] = &[
+    (0, [-9.0, 0.0, 12.0], true),
+    (7, [-40.15, 0.0, -64.0], false),
+    // gate 8.2: doors on the rounds of `sets82::ROUNDS`
+    (2, [25.15, 1.5, 4.0], false),
+    (5, [5.15, 0.0, -72.0], false),
+    (6, [-10.15, 0.0, -41.0], false),
+    (9, [-33.6, 0.0, -22.0], true),
+    (10, [-49.75, 0.0, -6.0], true),
+];
 
 /// Doors a scripted route walks through (`mission_<id>_run`): they start open. (mission, centre x, centre z)
 const AJAR: &[(u32, f32, f32)] = &[
@@ -137,8 +146,9 @@ fn v(p: P) -> Vec3 {
     Vec3::from_array(p)
 }
 
+/// Two gates of `sets82` move their leaf up to 1.2 m along the wall; no level has two doors that close together.
 fn listed(list: &[(u32, f32, f32)], m: u32, c: Vec3) -> bool {
-    list.iter().any(|d| d.0 == m && (d.1 - c.x).abs() < 0.3 && (d.2 - c.z).abs() < 0.3)
+    list.iter().any(|d| d.0 == m && (d.1 - c.x).abs() < 1.25 && (d.2 - c.z).abs() < 0.3)
 }
 
 fn ids(l: &LevelDef, kind: K) -> impl Iterator<Item = (u32, Vec3)> + '_ {
@@ -295,7 +305,7 @@ mod tests {
                 let along = if x.size.x > x.size.z { Vec3::X } else { Vec3::Z };
                 let solid = |p: Vec3| l.solids.iter().any(|s| Aabb::from_center_half(s.center, s.size * 0.5).contains(p));
                 assert!(!l.solids.iter().any(|s| Aabb::from_center_half(s.center, s.size * 0.5).intersects(&b)), "M{id} {x:?} stands in something");
-                assert!(id == 0 || solid(x.center + along * 0.8) && solid(x.center - along * 0.8), "M{id} {x:?} has no jambs");
+                assert!(solid(x.center + along * 0.8) && solid(x.center - along * 0.8), "M{id} {x:?} has no jambs");
             }
         }
     }

@@ -20,6 +20,9 @@ pub const MAX_NARROW_M: f32 = 0.05;
 /// Surfaces that look the same way and overlap stay at least this far apart, metres.
 pub const MIN_STEP_M: f32 = 0.01;
 
+/// Trim this far outside the bounds of a level is dropped: the wall on the edge keeps its outer face, metres.
+const OUTSIDE_M: f32 = 1.0;
+
 /// Rows that are switched on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rows {
@@ -467,6 +470,14 @@ fn find_openings(map: &Map) -> Vec<Opening> {
         let n = if along_x { Vec3::Z } else { Vec3::X };
         out.push(Opening { c, along_x, w, y0, y1, thick, wall_top: s.center.y + s.size.y * 0.5, glass, door, wall: s.material, lintel: i, inside: sides(c, n, thick) });
     }
+    // a wide gap that was walled up around a smaller door (`sets82`) is no hole any more
+    let walled = |o: &Opening| {
+        let u = o.axes().0;
+        out.iter().any(|q| q.along_x == o.along_x && q.w < o.w - 0.1 && same(q.y0, o.y0) && q.y1 < o.y1 && (q.c - o.c).reject_from(u).length() < 0.05 && (q.c - o.c).dot(u).abs() + q.w * 0.5 < o.w * 0.5)
+    };
+    let keep: Vec<bool> = out.iter().map(|o| !walled(o)).collect();
+    let mut k = keep.iter();
+    out.retain(|_| *k.next().unwrap());
     for d in l.interactives.iter().filter(|d| d.kind == InteractiveKind::Door) {
         let foot = d.center.y - d.size.y * 0.5;
         let hung = out.iter().any(|o| o.door && o.w < 2.7 && (d.center - o.c).with_y(0.0).length() < 0.5 && (foot - o.y0).abs() < 0.3);
@@ -730,6 +741,11 @@ pub fn trim(l: &LevelDef, rows: Rows) -> Vec<Piece> {
             crate_boards(i, &l.solids[i], x, &mut out);
         }
     }
+    let (lo, hi) = (l.bounds.min - Vec3::splat(OUTSIDE_M), l.bounds.max + Vec3::splat(OUTSIDE_M));
+    out.retain(|p| {
+        let b = prop_box(&p.prop);
+        b.max.x > lo.x && b.min.x < hi.x && b.max.z > lo.z && b.min.z < hi.z
+    });
     settle(&map, &mut out);
     out.retain(|p| p.prop.size.min_element() > 0.003);
     out

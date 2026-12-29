@@ -113,9 +113,12 @@ pub fn free_way(boxes: &[Obb], a: Vec3, b: Vec3, r: f32) -> f32 {
     free
 }
 
+/// A lens nearer to him than this shows nothing of him, m: his body is faded out by then.
+pub const NO_PICTURE_M: f32 = 0.6;
+
 /// Where the lens may stand on the way `a -> b`, metres from `a`. Walls end the way. Things (posts, crates, props) may stand
 /// BETWEEN the two, but the lens never stands in one: from the outside it stops before it, inside it leaves by the nearer
-/// end. `r` = clearance to walls and to things, `len` = where it stands now. Returns (longest way allowed, where it must stand at once: `len` or the end of the thing).
+/// end; a thing right beside his head is passed. `r` = clearance to walls and to things, `len` = where it stands now. Returns (longest way allowed, where it must stand at once: `len` or the end of the thing).
 pub fn arm_way(walls: &[Obb], things: &[Obb], a: Vec3, b: Vec3, (r, r_thing): (f32, f32), len: f32) -> (f32, f32) {
     let wall = free_way(walls, a, b, r);
     let mut cuts: Vec<(f32, f32)> = things
@@ -139,12 +142,17 @@ pub fn arm_way(walls: &[Obb], things: &[Obb], a: Vec3, b: Vec3, (r, r_thing): (f
             t1 = t1.max(cuts[i].1);
         }
         i += 1;
+        let out = t1 + 2e-3;
+        // before a thing that begins this near he has no picture at all: the lens goes past it, whatever the way there
+        if t0 < NO_PICTURE_M && out < wall {
+            at = at.max(out);
+            continue;
+        }
         if t0 >= at {
             return (wall.min(t0), at);
         }
         // a cut that ends with the way itself (`t1 == at`) still holds the lens
         if t1 >= at - 1e-3 {
-            let out = t1 + 2e-3;
             if out < wall && out - at < at - t0 {
                 at = out;
             } else {

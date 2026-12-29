@@ -55,7 +55,7 @@ fn plant(
         if let (true, Some(first)) = (old.iter().count() >= KEEP, old.iter().next()) {
             commands.entity(first).despawn();
         }
-        let root = commands.spawn((Name::new("GearItem"), Stuck { victim: e, part: s.part.index(), out, limb, man: tf.rotation }, Transform::default(), Visibility::Hidden)).id();
+        let root = commands.spawn((Name::new("GearItem"), Stuck { victim: e, part: s.part.index(), out, limb, man: tf.rotation }, super::keep::WornBy(e), Transform::default(), Visibility::Hidden)).id();
         for (i, p) in dart().iter().enumerate() {
             let mat = mats.add(StandardMaterial { base_color: Color::srgb(p.rgb[0], p.rgb[1], p.rgb[2]), unlit: i == 2, ..default() });
             commands.spawn((Mesh3d(meshes.add(super::knife::to_mesh(p))), MeshMaterial3d(mat), Transform::default(), ChildOf(root)));

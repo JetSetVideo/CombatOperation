@@ -51,8 +51,39 @@ patrol carry guns that differ: wood tone, rubbed edges, a slack sling, cloth tap
 - Frame time: other lanes' windows were open. Clean measure of draws and triangles belongs to the gate.
 - Thermal view: the grey behind the vertex colours keeps the old heat within a guess; not looked at. Night looked at once (M5, behind the agent):
   same as wave 6, the white disc on the scope's eyepiece is older than this row.
-- The support hand does not follow the pump (50 mm) or the turn-bolt after a shot: the parts move, the hand waits. GAIT or MOTION owns it.
-- Codex and range table still draw the old boxes (`codex.rs`, `range.rs` are not mine): requests on the board.
+
+## Gate 8.2 (R-GUNS). Off for an A/B: `CO_W8_OFF=G82`
+**What the player sees.** A running guard's gun, rank bands, dart and cigarette stay on him. Codex and range table show the drawn guns; every gun lies on a
+mat of its own, the grenades share one. After a shot the support hand pulls the pump, or goes over the scope, lifts and pulls the bolt, and is back on the
+fore-end for the next shot. In automatic fire the bolt moves at any frame rate.
+
+| File | What |
+|---|---|
+| `gear/keep.rs` | `WornBy(man)` on every world object a man carries. `note` (Rig) remembers where he stood, `catch_up` (after Destruction, before Camera) moves things and `muzzle_world` by his way and turn since. New worn things: add `WornBy`, nothing else |
+| `guns8.rs` | `clock`, `hand_stroke`, `hand_part`: the ONE law of the stroke by hand, for GEAR and MOTION. `Work.own`: a shot in every frame shows the bolt back and home in turn |
+| `co_motion/src/cycle.rs` | `Worked::hand` (where the palm goes), `CycleState` (an interruption fades out in 0.24 s). In: `MotionExtra.cycle`. The firing hand never moves: the gun hangs on it |
+| `gear/work.rs` | `on_show(&WeaponDef)` one clean mesh, `hull` ink line of even width (scaling pushes it off the barrel) |
+
+| Name | Value | Bounds | Meaning |
+|---|---|---|---|
+| `HAND_FROM`, `HAND_LEN` | 0.24, 0.62 of the cycle | sum under 1 | Beat before the stroke, stroke |
+| `LEAVE`, `BACK` | 0.02, 1.12 | - | Hand leaves the fore-end, is on it again (bolt only) |
+| `OVER_KNOB`, `KNOB_DIR` | 6 cm above; across, down, a little back | palm to knob under 7.5 cm | Clear of scope and face |
+| `CHEEK_UP` | 0.2 | 0 = hand in the face of two soldier bodies | Share of the aim given up on the knob |
+
+Proof (ran). Before = same binary with `CO_W8_OFF=G82`:
+| Claim | Before | After | Command |
+|---|---|---|---|
+| grip to palm, guards running over 2.5 m/s (M10 entrance, 4.2 m/s) | median 3.45, p95 8.90, worst 41.3 cm, 294 lines | 0.00 in all 291 | `CO_GUNS82_LOG=<file> CO_TACTICS4_TEST_ENTRANCE=all@0.3 --scenario guns82_run` |
+| all moving guards of that run | worst 62.9 cm | 0.00 in 7929 | same |
+| palm to knob while the bolt moves (M5, `sn762`) | 38.6 to 46.5 cm | 6.21, constant | `guns82_bolt`, `H` lines of the log |
+| palm to pump (M3, `sg12p`) | not measured | 1.50, constant | `guns82_pump` |
+| bolt of automatic guns, 400 to 1100 rpm, 4 to 144 fps | 0.00 to 0.00 at low rates | over 0.6 and under 0.35 within two shots | `co_body the_bolt_moves` |
+| hand to face, 7 bodies | - | over 0.5 cm | `co_motion cycle82` |
+Five lines broken on purpose, five caught (one as the built-in control of `keep.rs`'s test). motion2, 4 to 8 and `review_gait8` green, unchanged.
+
+NOT proven: a guard with pump or bolt gun in the game (law only, all soldier bodies). Frame cost of `keep.rs` (tens of transforms, not timed). A stranger's eye on the
+codex. Older and not touched: the hand jumps 20 cm a frame between two shells of a reload (wave 5 `shell_keys`), and pulls 9 cm on the reload's rack where the pump goes 5.
 
 ## What I would cut
 The safety lever (4 px at play distance) and the tape on magazines.

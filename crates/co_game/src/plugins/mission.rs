@@ -566,6 +566,7 @@ fn track_mission(
     player: Query<(&Actor, &GlobalTransform), With<Player>>,
     bots: Query<(&Actor, &Awareness, &GlobalTransform), With<Bot>>,
     robots: Query<(&Actor, &RobotState)>,
+    secrets: Option<Res<super::secrets::SecretLog>>,
 ) {
     let t0 = std::time::Instant::now();
     let events = bus.read_new();
@@ -745,7 +746,11 @@ fn track_mission(
     }
     rt.stats.elapsed_s = rt.run_t;
     rt.stats.objectives = rt.objs.iter().map(|o| ObjectiveResult { id: o.id, score: o.score, optional: o.optional, done: o.done }).collect();
-    rt.card = Some(scoring::score(&rt.stats));
+    let mut card = scoring::score(&rt.stats);
+    if let Some(s) = secrets {
+        s.pay(&mut card, rt.stats.completed); // wave 8 E2: the hidden place of this level
+    }
+    rt.card = Some(card);
     for id in completed_ids {
         bus.emit(GameEvent::ObjectiveCompleted { id });
     }

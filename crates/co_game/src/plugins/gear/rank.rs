@@ -109,7 +109,7 @@ fn attach_bands(
             .or_insert_with(|| mats.add(StandardMaterial { base_color: Color::srgb(c[0], c[1], c[2]), unlit: true, ..default() }))
             .clone();
         let mesh = src.mesh.clone();
-        let bands = [0, 1].map(|_| [0, 1].map(|_| commands.spawn((Name::new("RankBand"), Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), Transform::default(), Visibility::Hidden, RankBand { owner: e })).id()));
+        let bands = [0, 1].map(|_| [0, 1].map(|_| commands.spawn((Name::new("RankBand"), Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), Transform::default(), Visibility::Hidden, RankBand { owner: e }, super::keep::WornBy(e))).id()));
         commands.entity(e).insert(RankBands { bands, mount: p6::arm_mount(&p.0, &o), rest: rest_pose(&p.0) });
     }
     for (b, band) in &bands {

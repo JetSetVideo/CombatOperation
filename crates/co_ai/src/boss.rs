@@ -242,6 +242,38 @@ pub enum Stage {
     Recover,
 }
 
+/// Beyond this his sensors do not make a man out, m.
+pub const SEE_MAX: f32 = 45.0;
+/// What he saw himself counts more than a hit or an alarm for this long, s.
+const FRESH_S: f32 = 2.0;
+/// He stands at the place and sees nobody: after this long it is only a place again, s.
+const GIVE_UP_S: f32 = 2.5;
+
+/// Where he thinks the agent is (gate 8.2). `boss_brain` steers and aims by this and never by the true position.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Belief {
+    pub at: Option<Vec3>,
+    /// Seconds since he learned it.
+    pub age: f32,
+    /// He has him before his eyes now.
+    pub sees: bool,
+}
+
+impl Belief {
+    /// One frame. `seen` = the agent's place, only if there is a clear line; `heard` = the place of a noise of his; `told` = a
+    /// guess or somebody else's word (the way a round came from, the alarm).
+    pub fn step(&mut self, dt: f32, me: Vec3, seen: Option<Vec3>, heard: Option<Vec3>, told: Option<Vec3>) {
+        self.age += dt;
+        self.sees = seen.is_some();
+        let old = self.at.is_none() || self.age > FRESH_S;
+        if let Some(p) = seen.or(heard).or(told.filter(|_| old)) {
+            (self.at, self.age) = (Some(p), 0.0);
+        } else if self.age > GIVE_UP_S && self.at.is_some_and(|p| p.distance(me) < STOMP_MAX) {
+            self.at = None;
+        }
+    }
+}
+
 /// Per-frame input for the state machine.
 #[derive(Clone, Copy, Debug)]
 pub struct In {
@@ -422,6 +454,26 @@ mod tests {
         hp[RobotPart::Core.index()] = 0.0;
         assert_eq!(phase(&a, &hp), 4);
         assert_eq!(phase_name(3), "CORE EXPOSED");
+    }
+
+    #[test]
+    fn he_believes_his_eyes_first_and_forgets_an_empty_place() {
+        let (a, b, c) = (Vec3::X * 20.0, Vec3::Z * 20.0, Vec3::X * -20.0);
+        let mut m = Belief::default();
+        m.step(0.1, Vec3::ZERO, None, None, None);
+        assert_eq!(m.at, None);
+        m.step(0.1, Vec3::ZERO, Some(a), Some(b), Some(c));
+        assert_eq!((m.at, m.sees), (Some(a), true));
+        m.step(0.1, Vec3::ZERO, None, None, Some(c));
+        assert_eq!((m.at, m.sees), (Some(a), false), "a guess does not beat what he just saw");
+        m.step(0.1, Vec3::ZERO, None, Some(b), None);
+        assert_eq!(m.at, Some(b), "a sound does");
+        m.step(3.0, Vec3::ZERO, None, None, Some(c));
+        assert_eq!(m.at, Some(c));
+        m.step(60.0, Vec3::ZERO, None, None, None);
+        assert_eq!(m.at, Some(c), "he has not been there yet");
+        m.step(0.1, c + Vec3::X * 2.0, None, None, None);
+        assert_eq!(m.at, None, "nobody here");
     }
 
     #[test]

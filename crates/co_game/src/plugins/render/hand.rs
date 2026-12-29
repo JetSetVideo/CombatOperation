@@ -94,7 +94,7 @@ fn reach(solids: &WorldSolids, b: &Beam) -> f32 {
 }
 
 /// The searchlights nearest to the eye: `[lens + length | axis + tan outer | inner share, strength, dwell, seed]`, and how many.
-pub fn beam_uniform(beams: &Beams, solids: &WorldSolids, eye: Vec3, night: bool) -> ([Vec4; MAX_BEAMS * 3], usize) {
+pub fn beam_uniform(beams: &Beams, solids: &WorldSolids, eye: Vec3, agent: Option<Vec3>, night: bool) -> ([Vec4; MAX_BEAMS * 3], usize) {
     let mut out = [Vec4::ZERO; MAX_BEAMS * 3];
     if w8_off("P2") {
         return (out, 0);
@@ -112,18 +112,25 @@ pub fn beam_uniform(beams: &Beams, solids: &WorldSolids, eye: Vec3, night: bool)
     }
     let mut n = 0;
     for (_, b) in near.iter().flatten() {
-        out[n * 3] = b.pos.extend(reach(solids, b));
+        let len = reach(solids, b);
+        let air = co_core::brush::beam_air(&[eye - b.pos, agent.unwrap_or(eye) - b.pos], b.dir, b.outer.tan(), len);
+        if air <= 0.0 {
+            continue;
+        }
+        out[n * 3] = b.pos.extend(len);
         out[n * 3 + 1] = b.dir.extend(b.outer.tan());
-        out[n * 3 + 2] = Vec4::new((b.inner.tan() / b.outer.tan()).clamp(0.2, 0.9), if night { 1.0 } else { 0.6 }, b.dwell.clamp(0.0, 1.0), n as f32 * 7.3);
+        out[n * 3 + 2] = Vec4::new((b.inner.tan() / b.outer.tan()).clamp(0.2, 0.9), air * if night { 1.0 } else { 0.6 }, b.dwell.clamp(0.0, 1.0), n as f32 * 7.3);
         n += 1;
     }
     (out, n)
 }
 
 /// The new tail of `GradeSettings`.
-pub fn fill(gs: &mut GradeSettings, level: u32, danger: f32, e: &Enclosure, dry: &DryBoxes, beams: ([Vec4; MAX_BEAMS * 3], usize)) {
+pub fn fill(gs: &mut GradeSettings, level: u32, eye: Vec3, danger: f32, e: &Enclosure, dry: &DryBoxes, beams: ([Vec4; MAX_BEAMS * 3], usize)) {
     let mut b = dry.b;
     let n = co_core::brush::rooms(&mut b[..dry.n.min(6)]);
+    // the room round the lens first: the shader asks the first volume that holds a place, and no other
+    b[..n].sort_by_key(|b| !(eye.cmpge(b.0).all() && eye.cmple(b.1).all()));
     for k in 0..n {
         gs.dry[2 * k] = b[k].0.extend(0.0);
         gs.dry[2 * k + 1] = b[k].1.extend(0.0);
@@ -144,6 +151,39 @@ pub fn fill(gs: &mut GradeSettings, level: u32, danger: f32, e: &Enclosure, dry:
     gs.script.z = beams.1 as f32;
 }
 
+/// What wave 8 costs in grade and flash, measured inside ONE run so that the drift of the machine cancels: `CO_GRADE_AB=<file>` takes the
+/// new tail of the uniforms away for every second half second. One line per half: `on median_ms frames`. The first 0.1 s of each
+/// half do not count (frames still under way). Read it with a still camera and nothing else on the GPU.
+#[derive(Default)]
+pub struct Ab {
+    file: Option<Option<std::fs::File>>,
+    half: u32,
+    ms: Vec<f32>,
+}
+
+impl Ab {
+    pub fn step(&mut self, now: f32, dt: f32, gs: &mut GradeSettings) {
+        use std::io::Write as _;
+        let f = self.file.get_or_insert_with(|| std::env::var("CO_GRADE_AB").ok().and_then(|f| std::fs::File::create(f).ok()));
+        let Some(f) = f else { return };
+        let half = (now * 2.0) as u32;
+        if half != self.half {
+            self.ms.sort_by(f32::total_cmp);
+            if let Some(m) = self.ms.get(self.ms.len() / 2) {
+                let _ = writeln!(f, "{} {m:.3} {}", 1 - self.half % 2, self.ms.len());
+            }
+            self.ms.clear();
+            self.half = half;
+        } else if (now * 2.0).fract() > 0.2 {
+            self.ms.push(dt * 1000.0);
+        }
+        if half % 2 == 1 {
+            let z = Vec4::ZERO;
+            (gs.dry, gs.beams, gs.room, gs.mood, gs.accent, gs.script) = ([z; 12], [z; 12], z, z, z, z);
+        }
+    }
+}
+
 pub fn follow_danger(now: f32, want: f32, dt: f32) -> f32 {
     follow(now, want, dt, &ScriptLaw::default())
 }
@@ -161,14 +201,38 @@ mod tests {
         let (solids, eye) = (WorldSolids::default(), Vec3::ZERO);
         let mut all = Beams((0..7).map(|i| beam(70.0 - i as f32 * 10.0)).collect());
         all.0[6].on = false;
-        let (u, n) = beam_uniform(&all, &solids, eye, true);
+        let (u, n) = beam_uniform(&all, &solids, eye, None, true);
         assert_eq!(n, MAX_BEAMS);
         assert_eq!((0..n).map(|i| u[i * 3].x).collect::<Vec<_>>(), [20.0, 30.0, 40.0, 50.0]);
         assert!(u.iter().all(|v| v.is_finite()));
         // rubbish in, nothing out
         let bad = Beams(vec![Beam { dir: Vec3::ZERO, ..beam(1.0) }, Beam { range: f32::NAN, ..beam(1.0) }, Beam { outer: 2.0, ..beam(1.0) }]);
-        assert_eq!(beam_uniform(&bad, &solids, eye, true).1, 0);
-        assert_eq!(beam_uniform(&Beams::default(), &solids, eye, true).1, 0);
+        assert_eq!(beam_uniform(&bad, &solids, eye, None, true).1, 0);
+        assert_eq!(beam_uniform(&Beams::default(), &solids, eye, None, true).1, 0);
+    }
+
+    /// Gate 8.2: a lens in the light sees the lit pool, no page in the lamp's colour. Walking out of it nothing jumps.
+    #[test]
+    fn paint8_a_lens_in_the_beam_draws_no_air() {
+        let b = Beam { range: 30.0, ..beam(0.0) }; // lens at y 6, straight down, 10 deg and more wide
+        let (all, solids) = (Beams(vec![b]), WorldSolids::default());
+        let at = |eye: Vec3| {
+            let (u, n) = beam_uniform(&all, &solids, eye, None, true);
+            if n == 0 { 0.0 } else { u[2].y }
+        };
+        assert_eq!(at(Vec3::new(0.0, 2.0, 0.0)), 0.0, "on the axis");
+        assert_eq!(at(Vec3::new(1.0, 1.0, 0.0)), 0.0, "just inside the edge");
+        assert_eq!(at(Vec3::new(8.0, 1.0, 0.0)), 1.0, "from outside the wedge is whole");
+        assert_eq!(at(Vec3::new(0.0, 12.0, 0.0)), 1.0, "behind the lamp");
+        // he stands in the light, the lens hangs four metres behind him outside of it; and he is far away
+        let him = |p: Vec3| beam_uniform(&all, &solids, Vec3::new(5.0, 1.8, 0.0), Some(p), true).1;
+        assert_eq!((him(Vec3::new(1.0, 1.0, 0.0)), him(Vec3::new(9.0, 1.0, 0.0))), (0, 1));
+        let mut last = 0.0;
+        for i in 0..=800 {
+            let k = at(Vec3::new(i as f32 * 0.01, 1.0, 0.0));
+            assert!(k >= last && k - last < 0.02, "{i} cm: {last} to {k}");
+            last = k;
+        }
     }
 
     /// The real houses, through RAIN's volumes: one room round the lens, no false corner across its ceiling.
@@ -192,6 +256,27 @@ mod tests {
             let size = room.1 - room.0;
             assert!(size.x > 7.0 && size.z > 7.0, "M{id}: the house is cut into pieces, {size}");
         }
+    }
+
+    /// Gate 8.2, M1's inn: from wherever the lens stands in the room, the six volumes it is handed hold the whole room.
+    #[test]
+    fn paint8_no_flake_falls_in_the_inn() {
+        use crate::plugins::water::find;
+        let mut def = co_world::maps::level(1).unwrap();
+        let trim = co_world::maps::kit_f::trim(&def, co_world::maps::kit_f::ALL_ROWS);
+        def.props.extend(trim.into_iter().map(|t| t.prop));
+        let dry = find::survey(&def, &Default::default(), 0.0, 0.0).dry;
+        let spot = |i: usize, y: f32| Vec3::new(-29.0 + 9.0 * (i % 10) as f32 / 9.0, y, 41.0 + 9.0 * (i / 10) as f32 / 9.0);
+        let (mut open, mut all) = (0, 0);
+        for eye in (0..100).map(|i| spot(i, 1.7)) {
+            let mut six = [(f32::INFINITY, usize::MAX); 6];
+            find::nearest_dry(&dry, eye, &mut six);
+            for p in (0..100).flat_map(|i| [spot(i, 0.3), spot(i, 2.4)]) {
+                all += 1;
+                open += !six.iter().any(|s| s.1 != usize::MAX && dry[s.1].contains(p)) as u32;
+            }
+        }
+        assert_eq!(open, 0, "of {all} places are open to the snow, {} volumes", dry.len());
     }
 
     #[test]

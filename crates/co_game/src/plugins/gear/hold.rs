@@ -22,6 +22,7 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<InHand>()
         .init_resource::<Stage>()
         .add_systems(Update, choose.in_set(CoSet::Rig).before(crate::plugins::rig::update_rigs))
+        .add_systems(Update, on_bolt.in_set(CoSet::Rig).after(choose).before(crate::plugins::rig::update_rigs))
         .add_systems(Update, place.in_set(CoSet::Rig).after(crate::plugins::rig::update_rigs));
 }
 
@@ -153,6 +154,17 @@ fn choose(time: Res<Time>, ai: Option<Res<AiWorld>>, mut stage: ResMut<Stage>, m
     }
 }
 
+/// Gate 8.2: the support hand closes over the knob of a turn-bolt.
+fn on_bolt(men: Query<(Entity, &crate::plugins::animation::MotionC)>, mut hands: ResMut<InHand>, mut mine: Local<Vec<Entity>>) {
+    for e in mine.drain(..) {
+        hands.0.remove(&e);
+    }
+    for (e, m) in men.iter().filter(|m| m.1.state.cycle.reach() > 0.4) {
+        hands.0.insert(e, HandPose::Handguard);
+        mine.push(e);
+    }
+}
+
 /// Where the filter goes in: the mouth of the drawn head.
 const LIPS: Vec3 = Vec3::new(-0.018, 0.045, -0.118);
 
@@ -228,7 +240,7 @@ fn place(
                 let mat = mats.add(StandardMaterial { base_color: Color::srgb(p.rgb[0], p.rgb[1], p.rgb[2]), unlit: p.printed, perceptual_roughness: 0.6, ..default() });
                 last = commands.spawn((Mesh3d(meshes.add(super::knife::to_mesh(&p))), MeshMaterial3d(mat), Transform::default(), Visibility::Inherited, ChildOf(root))).id();
             }
-            commands.entity(root).insert(Prop6 { man: w.man, small, lips, last });
+            commands.entity(root).insert((Prop6 { man: w.man, small, lips, last }, super::keep::WornBy(w.man)));
         }
         // His own hat, crown to the thumb side, held by the brim. The rig sets it back on his head by itself.
         if let (true, Ok((_, pose, _, pr, Some(hat)))) = (w.show.cap, men.get(w.man)) {

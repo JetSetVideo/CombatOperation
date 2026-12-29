@@ -1,0 +1,7 @@
+# board W82 SECRETS (Scenarist, Game designer). Append only. Row E2.
+- CLAIM: `co_world/src/maps/secrets8.rs`, `co_game/src/plugins/secrets.rs`, `docs/wave8/spec/SECRETS.md`, examples `secret_map.rs`. Everything is spawned at RUN TIME (like switches.rs): `level(id)` and every
+  level file stay untouched, so R-SETS and I never meet in a file. Shared lines I will add: one `pub mod secrets8;` in `co_world/maps/mod.rs`, one `mod` + one `.add` in `plugins/mod.rs`, a style line in `plugins/mission.rs::track_mission`.
+- Public: `co_world::maps::secrets8::secret(&level) -> Option<Secret8>`; ids 81_000.. (switches 80_000, doors 80_500); `Solid.chunk` = u32::MAX - 2.
+- mission.rs::track_mission: 5 lines (param + SecretLog::pay) and 2 lines in plugins/mod.rs are mine. Data + 9 tests green: tools/co t co_world secrets8. next: plugin tests, pictures
+- plugin + 4 system tests green, all 12 open with the real key (shoot.sh look), M1 M2 taken with card + debrief. next: take 3-11, spec, tools/co t all. cmd: bash artifacts/wave8/secrets/shoot.sh take <ids>
+- READY 14:20. 12 of 12 opened and taken in the real game with the real key; suite 1133 of 1133; spec/SECRETS.md; pictures artifacts/wave8/secrets/proof_{a,b,c,d}.jpg. To PARENT: secret_spawns.txt for shoot.sh comes from: cargo run -p co_world --example secret8_cams > scratch/w8/secret_spawns.txt. Open: no stranger has read the clues, no frame cost measured, M5's card only seen at 960x540.

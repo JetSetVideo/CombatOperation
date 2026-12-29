@@ -38,5 +38,14 @@ The judge is separate from the camera code. LOST = solid thing before two of thr
 - The runs were not alone on the GPU; frame times mean nothing. `camera_us` p50 rose from 50-72 to 89-111.
 - Rounds, bosses, prone, and levels other than M1 M5 M8 were not looked at. Vision by one pair of eyes.
 
+## Gate 8.2 (R-LOOK)
+- One sight law: `view::through`; `visual_transmission` only calls it (R-MIND). Where a look came through a pane, the way back must agree, so a wall flush with a pane
+  (0 to 5 mm) hides from both sides. RAN: every pane of 13 levels from 75 places against the exact product; no level has such a neighbour today. 10,000 pairs: 0 differ, 0 one way only.
+- M8 door. Cause: an open leaf 7 cm beside his head. The bend out of a nook was scored with walls only and steered into the leaf; a lens on the near side of a thing never
+  passed it again, so it hung 1 cm from his head for as long as he stood there. Now a thing that begins nearer than 0.6 m (`NO_PICTURE_M`) is passed, bends are scored with
+  things, and `settle` falls back to the place the arm had found. RAN: `an_open_leaf_beside_his_head..` 52 of 196 stands before, 0 after.
+  RAN `look82_m8door` (in, out, in, a turn in the frame): lost frames 2721, 260, 2368 before, 42, 45, 25 out of frame after.
+- Left: the lens comes within 7 cm of the leaf for 1 to 16 frames a turn; 16 to 20 lost frames at the stair foot (-18.9, 0, -5.9), before and after.
+
 ## What I would cut
 The nook bends (four other places for the lens when his back is at a wall), if a later wave wants the arm simpler.

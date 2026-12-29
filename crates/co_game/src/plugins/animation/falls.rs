@@ -302,7 +302,7 @@ mod tests {
         fn man(&mut self, id: u32, at: Vec3) -> Entity {
             let state = co_motion::MotionState::new(co_body::Proportions::default());
             let pose = PoseC { pose: state.skel.rest_pose(), ragdoll: false };
-            let mc = MotionC { state, ragdoll: None, last_hit: None, windup: 0.0, footfall_buf: vec![], rag_ground_t: 0.0, rag_age: 0.0, hit_clock: None, drawn_aim: None, last_aim: None, fall: None, launch: None };
+            let mc = MotionC { state, ragdoll: None, last_hit: None, windup: 0.0, footfall_buf: vec![], rag_ground_t: 0.0, rag_age: 0.0, hit_clock: None, drawn_aim: None, last_aim: None, fall: None, launch: None, since_shot: 99.0 };
             self.w.spawn((Bot, Actor { id: co_core::EntityId(id), team: 1 }, Transform::from_translation(at), Kinematics { grounded: true, ..default() }, mc, pose, Health::default(), ConditionC::default())).id()
         }
         fn throw(&mut self, e: Entity, velocity: Vec3) {

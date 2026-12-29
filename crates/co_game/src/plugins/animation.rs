@@ -60,6 +60,8 @@ pub struct MotionC {
     /// MOTION7 (B3, E6): a living man off his feet (`falls.rs`), and a throw that waits for a corpse.
     pub fall: Option<co_motion::thrown::Fall>,
     pub launch: Option<(Vec3, Vec3)>,
+    /// Gate 8.2: seconds since his last shot, by the clock of the drawn gun (`co_body::guns8::clock`).
+    pub since_shot: f32,
 }
 
 impl MotionC {
@@ -154,7 +156,7 @@ fn attach_motion(
         let mut state = MotionState::new(props);
         // MOTION3: de-synchronised idles (golden-ratio hash of the actor id).
         state.idle_seed = (actor.map_or(0, |a| a.id.0) as f32 * 0.618_034).fract();
-        ec.insert(MotionC { state, ragdoll: None, last_hit: None, windup: 0.0, footfall_buf: Vec::with_capacity(8), rag_ground_t: 0.0, rag_age: 0.0, hit_clock: None, drawn_aim: None, last_aim: None, fall: None, launch: None });
+        ec.insert(MotionC { state, ragdoll: None, last_hit: None, windup: 0.0, footfall_buf: Vec::with_capacity(8), rag_ground_t: 0.0, rag_age: 0.0, hit_clock: None, drawn_aim: None, last_aim: None, fall: None, launch: None, since_shot: 99.0 });
         if !has_pose {
             ec.insert(PoseC::default());
         }
@@ -197,10 +199,11 @@ pub fn load_mults(lo: Option<&LoadoutView>) -> (LoadMults, f32) {
 /// MOTION4: GEAR's weapon models by catalogue display name AND id (same rule as `plugins/gear.rs`:
 /// family from the id, a can when `suppressed` except the crossbow). Grenades / unknown = None.
 #[derive(Default)]
-pub struct GunModels(std::collections::HashMap<String, co_body::gear::GunSpec>);
+pub struct GunModels(std::collections::HashMap<String, (co_body::gear::GunSpec, f32)>);
 
 impl GunModels {
-    fn get(&mut self, name: &str) -> Option<&co_body::gear::GunSpec> {
+    /// The model, and seconds from shot to shot.
+    fn get(&mut self, name: &str) -> Option<&(co_body::gear::GunSpec, f32)> {
         if self.0.is_empty() {
             for d in co_combat::catalogue() {
                 let Some(fam) = co_body::gear::GunFamily::from_id(d.id) else { continue };
@@ -208,7 +211,7 @@ impl GunModels {
                     continue;
                 }
                 let can = d.suppressed && fam != co_body::gear::GunFamily::Crossbow;
-                let spec = co_body::gear::gun_spec(fam, d.length_m, can, d.era_from);
+                let spec = (co_body::gear::gun_spec(fam, d.length_m, can, d.era_from), d.cycle_s());
                 self.0.insert(d.name.to_string(), spec.clone());
                 self.0.insert(d.id.to_string(), spec);
             }
@@ -266,7 +269,7 @@ fn animate(
         (Option<&mut PoseTwistC>, Option<&mut DogHold>),
     )>,
     mut m6_clock: Local<f32>,
-    (mut test_raise, mut joints, mut floors, hand_work, mut weights, mut touched): (Local<Option<Option<[f32; 3]>>>, Local<Option<bool>>, Local<Vec<Aabb>>, Res<HandWork>, Local<hands8::Weights>, Local<bool>),
+    (mut test_raise, mut joints, mut floors, hand_work, mut weights, mut touched, mut g82_off): (Local<Option<Option<[f32; 3]>>>, Local<Option<bool>>, Local<Vec<Aabb>>, Res<HandWork>, Local<hands8::Weights>, Local<bool>, Local<Option<bool>>),
 ) {
     let t0 = std::time::Instant::now();
     *frame_no += 1;
@@ -375,6 +378,7 @@ fn animate(
                 }
             }
         }
+        mc.since_shot = co_body::guns8::clock(mc.since_shot, actor.is_some_and(|a| shots.iter().any(|s| s.0 == a.id)), dt);
         if let Some(a) = actor {
             for (sh, m) in shots.iter() {
                 if *sh == a.id {
@@ -558,8 +562,13 @@ fn animate(
             (_, _, Some(g)) if !g.name.is_empty() => Some(g.name.as_str()),
             _ => None,
         };
-        let spec = gun_key.and_then(|k| models.get(k));
-        mc.state.set_gun(spec);
+        let model = gun_key.and_then(|k| models.get(k));
+        let was = mc.state.worked;
+        mc.state.set_gun(model.map(|m| &m.0));
+        if mc.state.worked != was {
+            mc.since_shot = 99.0; // another gun: GEAR starts its clock afresh, too
+        }
+        let cycle = model.filter(|_| mc.state.worked.is_some() && !*g82_off.get_or_insert_with(|| w8_off("G82"))).map(|m| co_motion::cycle::CycleIn { since: mc.since_shot, cycle_s: m.1 });
         let grip_in = match grip {
             Some(g) => Some(super::player::grip_input(g)),
             None => fake,
@@ -584,7 +593,7 @@ fn animate(
             loadout_bulk: lo.map_or(0.0, |l| l.bulk),
             landing_speed: k.landing_speed,
             ground: &ground,
-            extra: MotionExtra { mults, limp, grip: grip_in, npc: !is_player, rank, old_twist: super::player::old_strafe(), joints: *joints.get_or_insert_with(|| !w6_off("B1")), carry8: !w8_off("A2"), gun_kg, free_hands: knife, work, ..Default::default() },
+            extra: MotionExtra { mults, limp, grip: grip_in, npc: !is_player, rank, old_twist: super::player::old_strafe(), joints: *joints.get_or_insert_with(|| !w6_off("B1")), carry8: !w8_off("A2"), gun_kg, free_hands: knife, work, cycle, ..Default::default() },
         };
         // Long frames (load): substeps of <= 0.05 s with the root interpolated along the frame's
         // motion, so the gait clock keeps pace with the controller (BUG-011) and every foot plant
@@ -609,6 +618,7 @@ fn animate(
             }
             // MOTION7: the controller's roll clock is at the end of this frame.
             sub.extra.roll = ctl.and_then(|c| c.roll).map(|r| (r.t - dt * (1.0 - (i + 1) as f32 / n_sub as f32)).max(0.0));
+            sub.extra.cycle = cycle.map(|c| co_motion::cycle::CycleIn { since: c.since - dt * (1.0 - (i + 1) as f32 / n_sub as f32), ..c });
             pose = co_motion::step(&mut mc.state, &sub, dt / n_sub as f32);
             falls.extend(mc.state.footfalls.iter().copied());
             if ctl.is_some() {

@@ -20,7 +20,6 @@ impl Bench {
         let mut w = World::new();
         w.init_resource::<Time>();
         w.init_resource::<Telemetry>();
-        w.init_resource::<DoorNav>();
         let wall = |x: f32| Solid { aabb: Aabb::from_center_half(Vec3::new(x, 1.5, 0.0), Vec3::new(2.4, 1.5, 0.15)), material: MaterialId::Brick, chunk: 0, alive: true, entity: None, surface: Surface::Stone };
         w.insert_resource(WorldSolids { solids: vec![wall(-3.05), wall(3.05)], ..default() });
         w.init_resource::<Events<DoorPush>>();
@@ -34,8 +33,10 @@ impl Bench {
         let door = w.spawn((d, rt, Transform::from_translation(x.center))).id();
         let me = w.spawn((Actor { id: ME, team: 0 }, Player, Transform::from_xyz(0.0, 0.0, 6.0), Health::default())).id();
         let mut s = Schedule::default();
-        s.add_systems((hide_from_nav, nav_eye, guards_at_doors, move_doors).chain());
-        w.init_resource::<NavEye>();
+        s.add_systems((crate::plugins::bots::nav_sync, brain_eye, guards_at_doors, move_doors).chain());
+        w.init_resource::<BrainEye>();
+        w.init_resource::<crate::plugins::bots::NavRes>();
+        w.resource_mut::<crate::plugins::bots::NavRes>().bounds = Some((Vec3::new(-10.0, -1.0, -10.0), Vec3::new(10.0, 6.0, 10.0)));
         let mut b = Self { w, s, door, me };
         b.run(0.05);
         b
@@ -72,17 +73,43 @@ impl Bench {
     }
 }
 
-/// Stands where `nav_sync` stands: reads the solids only on a frame on which they changed.
+/// Stands where `brain` stands: after `nav_sync`, before the leaves move. Looks through the doorway on every frame.
 #[derive(Resource, Default)]
-struct NavEye {
-    looks: u32,
-    saw_leaf: u32,
+struct BrainEye {
+    /// Frames on which a solid had changed / of those, frames on which he saw through a leaf that is shut.
+    changed: u32,
+    through: u32,
 }
-fn nav_eye(solids: Res<WorldSolids>, mut n: ResMut<NavEye>) {
-    if solids.is_changed() {
-        n.looks += 1;
-        n.saw_leaf += solids.solids.iter().skip(2).any(|s| s.alive) as u32;
+fn brain_eye(solids: Res<WorldSolids>, doors: Query<&DoorRt>, mut n: ResMut<BrainEye>) {
+    let shut = doors.iter().any(|d| d.blocks);
+    let open = solids.raycast(&Ray::new(Vec3::new(0.0, 1.4, 3.0), Vec3::NEG_Z), 6.0).is_none();
+    n.changed += solids.is_changed() as u32;
+    n.through += (shut && open) as u32;
+}
+
+/// The guards' planner finds the way through the doorway.
+fn route(b: &Bench) -> bool {
+    let g = b.w.resource::<crate::plugins::bots::NavRes>().grid.as_ref().unwrap();
+    let mut path = vec![];
+    let st = g.find_path(&mut co_ai::nav::NavScratch::default(), Vec3::new(0.0, 0.0, 4.0), Vec3::new(0.0, 0.0, -4.0), &mut path);
+    st == co_ai::nav::PathStatus::Found && path.iter().all(|p| p.x.abs() < 2.0)
+}
+
+/// LIGHT's finding: on every frame on which any solid changed (a crate breaks, a drum rolls) guards saw through shut doors.
+#[test]
+fn a_shut_leaf_hides_him_also_while_a_drum_rolls_and_the_route_stays() {
+    let mut b = Bench::new(false, false);
+    b.w.resource_mut::<WorldSolids>().solids.push(Solid { aabb: Aabb::from_center_half(Vec3::new(7.0, 0.5, 7.0), Vec3::splat(0.3)), material: MaterialId::Wood, chunk: 0, alive: true, entity: None, surface: Surface::Wood });
+    let before = b.w.resource::<BrainEye>().changed;
+    for i in 0..60 {
+        let c = Vec3::new(7.0 - i as f32 * 0.05, 0.5, 7.0);
+        b.w.resource_mut::<WorldSolids>().solids.last_mut().unwrap().aabb = Aabb::from_center_half(c, Vec3::splat(0.3));
+        b.run(0.016);
+        assert!(b.blocked() && route(&b), "frame {i}");
     }
+    let n = b.w.resource::<BrainEye>();
+    println!("LEAF: {} frames with a change, seen through the shut leaf on {}", n.changed - before, n.through);
+    assert!(n.changed - before >= 60 && n.through == 0, "he saw through a shut door on {} of {} frames", n.through, n.changed - before);
 }
 
 #[test]
@@ -163,8 +190,7 @@ fn a_guard_walks_through_shuts_it_behind_him_and_his_route_never_sees_the_leaf()
             assert_eq!(b.d().guards_left01 < 0.1, calm);
             assert_eq!(b.d().locked, locked, "his key, not a boot");
             assert_eq!(b.noise(), 0.0, "guards do not alarm guards with their own doors");
-            let n = b.w.resource::<NavEye>();
-            assert!(n.looks > 1 && n.saw_leaf == 0, "{} {}", n.looks, n.saw_leaf);
+            assert!(route(&b) && b.w.resource::<BrainEye>().through == 0);
         }
     }
 }
@@ -221,22 +247,8 @@ fn every_system_of_the_row_starts() {
     }
     ok(hang_doors);
     ok(offer_doors);
-    ok(hide_from_nav);
     ok(guards_at_doors);
     ok(move_doors);
-}
-
-/// Control: without `hide_from_nav` the guards' planner does see the leaf as a wall. (The line that row S2 lives on.)
-#[test]
-fn control_without_the_hiding_the_route_is_cut() {
-    let mut b = Bench::new(false, false);
-    b.s = Schedule::default();
-    b.s.add_systems((nav_eye, guards_at_doors, move_doors).chain());
-    b.push(ME, 1.0, 0.3);
-    b.run(2.0);
-    b.push(ME, 1.0, 0.3);
-    b.run(2.0);
-    assert!(b.blocked() && b.w.resource::<NavEye>().saw_leaf > 0);
 }
 
 #[test]

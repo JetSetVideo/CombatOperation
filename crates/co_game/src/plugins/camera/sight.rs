@@ -63,7 +63,7 @@ mod tests {
     fn lens_guard_and_radar_give_one_answer_on_ten_thousand_pairs() {
         let mut r = co_core::Rng::new(8);
         let (mut why, mut old_lens, mut old_radar) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
-        let (mut n, mut split_new, mut combat, mut pane, mut back_old) = (0, 0, 0, 0, 0);
+        let (mut n, mut split_new, mut combat, mut one_way) = (0, 0, 0, 0);
         for (level, pairs) in [(2, 3334), (7, 3333), (8, 3333)] {
             let (w, mut ai, b) = world(level);
             let spot = |r: &mut co_core::Rng| {
@@ -100,13 +100,7 @@ mod tests {
                 };
                 let radar = look.seen(Eye::Radar, a, c);
                 assert_eq!(lens.yes(), radar.yes());
-                back_old += ((co_ai::visual_transmission(&Occ(&w), a, c) >= 0.5) != (co_ai::visual_transmission(&Occ(&w), c, a) >= 0.5)) as u32;
-                if lens.yes() != guard(false) {
-                    // the guard still walks through a wall that begins in a pane (`lib.rs`, see `co_ai::view::through`)
-                    assert!(lens.why == Why::Solid && co_ai::visual_transmission(&Occ(&w), a, c) >= 0.5, "level {level}: {a} {c} {lens:?}");
-                    pane += 1;
-                    continue;
-                }
+                one_way += ((co_ai::visual_transmission(&Occ(&w), a, c) >= 0.5) != (co_ai::visual_transmission(&Occ(&w), c, a) >= 0.5)) as u32;
                 split_new += (lens.yes() != guard(false)) as u32;
                 // the one difference that is meant: a guard who fights keeps his eyes on the bush
                 if guard(true) != lens.yes() {
@@ -131,8 +125,8 @@ mod tests {
                 }
             }
         }
-        println!("pairs {n}\nwhy {why:?}\nnew: lens, guard, radar differ {split_new}; guard in combat sees into leaves {combat}\nguard sees through a wall that begins in a pane {pane}, wave 6 pairs where only one sees the other {back_old}\nwave 6 lens wrong {old_lens:?}\nwave 6 radar wrong {old_radar:?}");
-        assert_eq!((n, split_new), (10_000, 0));
+        println!("pairs {n}\nwhy {why:?}\nnew: lens, guard, radar differ {split_new}; guard in combat sees into leaves {combat}\npairs where only one sees the other {one_way}\nwave 6 lens wrong {old_lens:?}\nwave 6 radar wrong {old_radar:?}");
+        assert_eq!((n, split_new, one_way), (10_000, 0, 0));
         for w in [Why::Clear, Why::Glass, Why::Solid, Why::Smoke, Why::Leaves] {
             assert!(why.iter().filter(|((_, x), _)| *x == w).map(|(_, n)| n).sum::<i32>() > 20, "{w:?} hardly tested");
         }

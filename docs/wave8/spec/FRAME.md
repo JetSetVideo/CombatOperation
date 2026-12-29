@@ -47,6 +47,7 @@ Status: built. Marks: [ran] test or run, [seen] looked at in a picture, [guess].
 - M12 has no opening; only its office roof got trim, not looked at.
 
 ## Known, left alone
+The first two points are repaired in gate 8.2, frame time is measured there, trim outside the bounds is gone: `SETS82.md`.
 - M0: the leaf is 1.2 m in a 2 m gap, so its frame stands free with air on both sides; M9: one leaf in the middle of the 6 m back gate, same. Both need a solid beside the leaf.
 - M0: old switch #6 hangs in the air in that doorway. Moving it would break "row off = wave 6".
 - M1: a snowdrift prop lies in front of the chalet door.

@@ -19,6 +19,7 @@ use co_core::GameEvent;
 use std::time::Instant;
 
 pub mod find;
+pub mod shape;
 use find::{nearest_dry, rain_of, survey, tent_hit, Found, Pool};
 
 /// Enclosure rays per place and frame.
@@ -77,9 +78,10 @@ impl Material for WaterMaterial {
     }
     fn specialize(_: &MaterialPipeline<Self>, d: &mut RenderPipelineDescriptor, _: &MeshVertexBufferLayoutRef, _: MaterialPipelineKey<Self>) -> Result<(), SpecializedMeshPipelineError> {
         d.primitive.cull_mode = None;
-        // colour blends, alpha stays: it carries the light band of what lies below (cel.wgsl), and the grade colours by it
+        // Colour blends, alpha is written: it is the light band (cel.wgsl) by which grade and ink colour and hatch. Water has its
+        // own band, just under "lit": neither the hatching of a shadow nor the gold of a lit wall runs across a puddle.
         if let Some(b) = d.fragment.as_mut().and_then(|f| f.targets.first_mut()?.as_mut()?.blend.as_mut()) {
-            b.alpha = BlendComponent { src_factor: BlendFactor::Zero, dst_factor: BlendFactor::One, operation: BlendOperation::Add };
+            b.alpha = BlendComponent { src_factor: BlendFactor::One, dst_factor: BlendFactor::Zero, operation: BlendOperation::Add };
         }
         Ok(())
     }
@@ -177,7 +179,8 @@ fn wet_mesh(pos: Vec<[f32; 3]>, idx: Vec<u32>, uv: Vec<[f32; 2]>, kind: f32) -> 
 }
 
 /// All flat water of a level in one mesh. uv = place in metres, uv1 = half sizes, colour = kind, seed, fills, turn.
-fn flat_mesh(f: &Found) -> Mesh {
+fn flat_mesh(def: &co_world::LevelDef, f: &Found) -> Mesh {
+    let mut nrm: Vec<[f32; 3]> = vec![[0.0, 1.0, 0.0]; f.strips.len() * 4];
     let (mut pos, mut uv, mut ab, mut col, mut idx) = (vec![], vec![], vec![], vec![], vec![]);
     let mut quad = |p: [Vec3; 4], q: [Vec2; 4], size: Vec2, c: [f32; 4]| {
         let i = pos.len() as u32;
@@ -198,9 +201,10 @@ fn flat_mesh(f: &Found) -> Mesh {
     for p in &f.pools {
         let grow = if p.flat { 1.0 } else { 1.12 };
         let q = [Vec2::new(-1.0, -1.0), Vec2::new(-1.0, 1.0), Vec2::new(1.0, 1.0), Vec2::new(1.0, -1.0)].map(|c| c * p.ab * grow);
+        // unlit: the normal carries the hue of a neon sign that mirrors here, straight up = none
+        nrm.extend([shape::neon(def, p).to_array(); 4]);
         quad(q.map(|q| p.world(q)), q, p.ab, [p.flat as u8 as f32, p.seed, p.fills as u8 as f32, p.yaw]);
     }
-    let nrm = vec![[0.0f32, 1.0, 0.0]; pos.len()];
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nrm)
@@ -249,17 +253,18 @@ fn setup(
         f.pools.clear();
         f.in_pool.fill(None);
     }
+    shape::tidy(&mut f);
     // ---- colours of the page: the wash is wet ground, the sheen is the sky of the level
     let dim = if info.is_night { 0.38 } else { 1.0 };
     let (fog, ground) = (Vec3::from(def.fog_color), Vec3::from(def.ground_color));
     let sheen = fog.lerp(Vec3::splat(0.9), 0.5) * dim;
     // Golden Harbour's page lifts every dark to one blue: there a puddle can only show as a lighter mirror
-    let wash = if def.mission_id == 9 { sheen * 0.36 } else { (ground * 0.26 + fog * 0.07) * dim };
+    let wash = if def.mission_id == 9 { sheen * Vec3::new(0.39, 0.46, 0.56) } else { ((ground * 0.26 + fog * 0.07) * dim).lerp(sheen, 0.22) };
     let ink = palette.ink.to_linear();
     let strip = if info.is_night { 0.45 } else { 0.30 };
     wet.mat = mats.add(WaterMaterial { wash: wash.extend(0.86), sheen: sheen.extend(0.95 * dim), ink: Vec4::new(ink.red, ink.green, ink.blue, strip), p: Vec4::ZERO, rings: [Vec4::ZERO; RINGS] });
     if !f.pools.is_empty() || !f.strips.is_empty() {
-        commands.spawn((Mesh3d(meshes.add(flat_mesh(&f))), MeshMaterial3d(wet.mat.clone()), Transform::default(), NotShadowCaster, NotShadowReceiver, NoFrustumCulling, Name::new("FlatWater")));
+        commands.spawn((Mesh3d(meshes.add(flat_mesh(def, &f))), MeshMaterial3d(wet.mat.clone()), Transform::default(), NotShadowCaster, NotShadowReceiver, NoFrustumCulling, Name::new("FlatWater")));
     }
     // ---- the pool of beads, drops and crowns
     if !f.drips.is_empty() {

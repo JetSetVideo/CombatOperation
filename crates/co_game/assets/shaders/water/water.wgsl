@@ -5,6 +5,8 @@
 #import bevy_pbr::mesh_view_bindings::view
 
 const RINGS: i32 = 48;
+// alpha goes into the light band as it is (water.rs): 0.86 = just under "lit", no hatching, no gold
+const CALM: f32 = 0.86;
 
 struct Water {
     // rgb wash, a its opacity
@@ -65,19 +67,20 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let end = min(q.y, ab.y - q.y);
         let e = min(half_w - abs(q.x), end * 0.6 - 0.12 * vn(vec2<f32>(q.x * 9.0, seed * 31.0)));
         let on = smoothstep(-px, px, e);
-        if (on < 0.02) { discard; }
-        return vec4<f32>(s.ink.rgb, s.ink.a * on);
+        if (on < 0.5) { discard; }
+        // a wet stripe is a shade darker than its ground
+        return vec4<f32>(s.ink.rgb, max(s.ink.a, 0.36));
     }
 
     // ---- a drop, a bead, a thread of water: pale with its own ink rim (the ink pass would fill anything so small with black)
     if (kind > 2.5 && kind < 3.5) {
         let nv = abs(dot(normalize(in.world_normal), normalize(view.world_position - in.world_position.xyz)));
         let t = clamp(1.1 * fwidth(nv), 0.5, 0.78);
-        return vec4<f32>(mix(s.ink.rgb, mix(s.sheen.rgb, vec3<f32>(s.sheen.a), 0.65), step(t, nv)), 1.0);
+        return vec4<f32>(mix(s.ink.rgb, mix(s.sheen.rgb, vec3<f32>(s.sheen.a), 0.65), step(t, nv)), CALM);
     }
     // ---- a leaf of a splash: q.x across, q.y up
     if (kind > 3.5) {
-        return vec4<f32>(mix(s.ink.rgb, mix(s.sheen.rgb, vec3<f32>(s.sheen.a), 0.65), step(abs(q.x), 0.58) * step(q.y, 0.8)), 1.0);
+        return vec4<f32>(mix(s.ink.rgb, mix(s.sheen.rgb, vec3<f32>(s.sheen.a), 0.65), step(abs(q.x), 0.58) * step(q.y, 0.8)), CALM);
     }
 
     // ---- rings
@@ -122,19 +125,33 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     if (!round) {
         // open water is light: the pale line gets an ink line on both sides
         if (ring <= 0.0) { discard; }
-        return vec4<f32>(mix(s.ink.rgb, s.sheen.rgb, step(0.42, ring)), 0.95);
+        return vec4<f32>(mix(s.ink.rgb, s.sheen.rgb, step(0.42, ring)), CALM);
     }
     // ---- wash, sheen strokes, contour
     ring = smoothstep(0.0, 0.35, ring);
-    let on = smoothstep(-px, px, edge);
+    if (edge < 0.0) { discard; }
     let stroke = vn(vec2<f32>(q.x * 1.3 + seed * 20.0, q.y * 8.0));
-    let sheen = smoothstep(0.70, 0.73, stroke) * step(0.05, edge);
-    var col = mix(s.wash.rgb, s.sheen.rgb, sheen * 0.55);
+    let sheen = smoothstep(0.72, 0.75, stroke) * step(0.10, edge);
+    var col = mix(s.wash.rgb, s.sheen.rgb, sheen * 0.7);
+    // a neon sign above it: short dashes under each other, towards the eye
+    let hue = in.world_normal;
+    if (hue.y < 0.99) {
+        let eye = normalize(view.world_position.xz - in.world_position.xz);
+        let c = vec2<f32>(q.x * cs.x + q.y * cs.y, -q.x * cs.y + q.y * cs.x);
+        let far = dot(c, eye);
+        let row = floor(far * 7.0);
+        let side = dot(c, vec2<f32>(-eye.y, eye.x)) - 0.10 * (h2(vec2<f32>(row, seed * 9.0)) - 0.5);
+        let dash = step(abs(side), 0.10 + 0.16 * h2(vec2<f32>(row, seed * 31.0))) * step(0.42, fract(far * 7.0)) * step(0.10, edge);
+        col = mix(col, max(hue, vec3<f32>(0.0)) * max(s.sheen.r, 0.5), dash * 0.85);
+    }
     col = mix(col, s.sheen.rgb, ring);
-    let w = max(0.018, 1.2 * px);
+    // the edge: an ink line, and inside it a thin pale one where the water stands up against the ground
+    let w = max(0.022, 1.4 * px);
+    let lip = smoothstep(w, w + px, edge) * (1.0 - smoothstep(w * 1.9, w * 1.9 + px, edge)) * step(0.35, vn(vec2<f32>(atan2(q.y, q.x) * 1.5 + seed * 11.0, 3.0)));
+    col = mix(col, s.sheen.rgb, lip * 0.8);
     let contour = 1.0 - smoothstep(w, w + px, edge);
     col = mix(col, s.ink.rgb, contour);
-    return vec4<f32>(col, on * max(s.wash.a, max(ring, contour)));
+    return vec4<f32>(col, CALM);
 #else
     return vec4<f32>(0.0);
 #endif

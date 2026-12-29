@@ -13,7 +13,9 @@ const LOOK_RAYS: usize = 8;
 const PLANS: usize = 1;
 const REGROUP_S: f32 = 0.5;
 /// Microseconds per frame for the area map after something fell or was built.
-const REBUILD_US: u128 = 80;
+const REBUILD_US: u128 = 50;
+/// Maps begun per frame, all guards together: one alarm gives all of them a new place at once.
+const SEEDS: usize = 2;
 const FLANK_PAUSE_S: f32 = 20.0;
 const FLANK_MAX_S: f32 = 30.0;
 /// Seconds at the switch or the door.
@@ -106,13 +108,16 @@ pub struct HuntRt {
     pub doubts: u32,
     pub us: f64,
     pub us_max: f64,
+    /// The same without what other programs took: ours alone.
+    pub cpu: f64,
+    pub cpu_max: f64,
 }
 
 type Errand2 = (u32, u32, Vec3);
 
 impl Default for HuntRt {
     fn default() -> Self {
-        HuntRt { n1: !w8_off("N1"), n2: !w8_off("N2"), law: default(), areas: default(), version: 0, men: vec![], walk: default(), back: default(), regroup: 0.0, tick: 0, flank_wait: 0.0, dark: vec![], doors: vec![], gone: vec![], push: vec![], test: None, flights: vec![], guesses: 0, looks: 0, cleared: 0, words: 0, flanks: 0, odds: [0; 5], errands_done: 0, doubts: 0, us: 0.0, us_max: 0.0 }
+        HuntRt { n1: !w8_off("N1"), n2: !w8_off("N2"), law: default(), areas: default(), version: 0, men: vec![], walk: default(), back: default(), regroup: 0.0, tick: 0, flank_wait: 0.0, dark: vec![], doors: vec![], gone: vec![], push: vec![], test: None, flights: vec![], guesses: 0, looks: 0, cleared: 0, words: 0, flanks: 0, odds: [0; 5], errands_done: 0, doubts: 0, us: 0.0, us_max: 0.0, cpu: 0.0, cpu_max: 0.0 }
     }
 }
 
@@ -230,6 +235,45 @@ struct Info {
     post: Option<Vec3>,
 }
 
+/// `Occ` for several looks of one man that end within `r` metres of his eye: only what stands there is asked. Same answers.
+enum Near<'a> {
+    Few(co_ai::SolidList),
+    /// A height patch (it has no box) is near: ask the level.
+    All(Occ<'a>),
+}
+
+impl<'a> Near<'a> {
+    fn new(solids: &'a WorldSolids, eye: Vec3, r: f32) -> Self {
+        let hill = |p: &co_core::HeightPatch| {
+            let q = Vec3::new(eye.x.clamp(p.min[0], p.max()[0]), eye.y, eye.z.clamp(p.min[1], p.max()[1]));
+            q.distance(eye) <= r + 0.01
+        };
+        if solids.terrain.patches.iter().any(hill) {
+            return Near::All(Occ(solids));
+        }
+        let r2 = (r + 0.01) * (r + 0.01);
+        Near::Few(co_ai::SolidList(solids.solids.iter().filter(|s| s.alive && eye.distance_squared(eye.clamp(s.aabb.min, s.aabb.max)) < r2).map(|s| (s.aabb, s.material)).collect()))
+    }
+}
+
+impl Occluder for Near<'_> {
+    fn first_hit(&self, ray: &Ray, max_t: f32) -> Option<(MaterialId, RayHit)> {
+        match self {
+            Near::Few(l) => l.first_hit(ray, max_t),
+            Near::All(o) => o.first_hit(ray, max_t),
+        }
+    }
+}
+
+pub(super) fn has_radio(role: Role, rank: Rank) -> bool {
+    role == Role::Officer || rank == Rank::Elite
+}
+
+/// Can one tell the other WHERE? (place, has a radio) of both. A shout or a shot carries much further, but only says "here".
+pub(super) fn can_talk(k: &HuntLaw, a: (Vec3, bool), b: (Vec3, bool)) -> bool {
+    (a.0.distance(b.0) < k.voice_m && (a.0.y - b.0.y).abs() < 4.0) || (a.1 && b.1)
+}
+
 fn sees_point(occ: &Occ, i: &Info, p: Vec3, range: f32, half_deg: f32) -> bool {
     let to = p - i.eye;
     to.length() < range && to.with_y(0.0).normalize_or_zero().dot(sn::yaw_forward(i.gaze)) > half_deg.to_radians().cos() && co_ai::visual_transmission(occ, i.eye, p) > 0.5
@@ -258,6 +302,25 @@ fn test_dark(h: &mut HuntRt, now: f32, info: &[Info], occ: &Occ, wl: Option<&Wor
     eprintln!("[hunt] {now:.1} test: no switch with a guard under its lamps");
 }
 
+/// Processor time of this thread, us. Unlike a wall clock it stands still while other programs have the core.
+fn cpu_us() -> f64 {
+    #[cfg(unix)]
+    {
+        #[repr(C)]
+        struct Timespec(i64, i64);
+        unsafe extern "C" {
+            fn clock_gettime(clock: i32, t: *mut Timespec) -> i32;
+        }
+        let mut t = Timespec(0, 0);
+        let thread = if cfg!(target_os = "macos") { 16 } else { 3 };
+        // SAFETY: writes one timespec into `t`; CLOCK_THREAD_CPUTIME_ID exists on both systems.
+        if unsafe { clock_gettime(thread, &mut t) } == 0 {
+            return t.0 as f64 * 1e6 + t.1 as f64 * 1e-3;
+        }
+    }
+    0.0
+}
+
 /// One frame of believing. Never reads the agent.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn think(
@@ -276,7 +339,7 @@ pub fn think(
 ) {
     let alarm = ai.alarm_raised;
     let h = &mut ai.hunt;
-    let t0 = std::time::Instant::now();
+    let (t0, c0) = (std::time::Instant::now(), cpu_us());
     if !h.n1 && !h.n2 {
         switched.clear();
         caught.clear();
@@ -289,15 +352,16 @@ pub fn think(
     h.tick += 1;
     // --- The level in areas: once at load, later only what changed.
     if let Some(g) = nav.grid.as_ref().filter(|g| h.n1 && g.version != h.version) {
-        match nav.region.filter(|_| !h.areas.is_empty() && g.version == h.version + 1) {
-            Some(r) => h.areas.rebuild(g, r.min, r.max),
-            None => h.areas = Areas::build(g),
+        if !h.areas.is_empty() && g.version == h.version + 1 {
+            nav.changed.iter().for_each(|r| h.areas.rebuild(g, r.min, r.max));
+        } else {
+            h.areas = Areas::build(g);
         }
         h.version = g.version;
     }
     if let (true, Some(g)) = (h.n1, nav.grid.as_ref()) {
         let t = std::time::Instant::now();
-        while h.areas.work(g, 1) && t.elapsed().as_micros() < REBUILD_US {}
+        while h.areas.work(g) && t.elapsed().as_micros() < REBUILD_US {}
     }
     // --- Who is there.
     let info: Vec<Info> = men
@@ -311,7 +375,7 @@ pub fn think(
             seeing: b.mind.seeing,
             ok: hp.alive && !puppet && !entering && b.w6.groggy <= 0.0 && b.down <= 0.0 && cond.is_none_or(|c| c.kind == CondKind::Fine),
             armed: b.role.armed() && b.w6.dis.is_none(),
-            radio: b.role == Role::Officer || b.w6.rank == Rank::Elite,
+            radio: has_radio(b.role, b.w6.rank),
             recruit: b.w6.rank == Rank::Recruit,
             fixed: matches!(b.role, Role::Sniper | Role::Heavy),
             lkp: Lkp::of(&b.mind),
@@ -360,7 +424,7 @@ pub fn think(
         }
     }
     if let (true, Some(g)) = (h.n1 && !h.areas.is_empty(), nav.grid.as_ref()) {
-        search(h, &info, g, &occ, dt);
+        search(h, &info, g, &solids, dt);
     }
     test_dark(h, time.elapsed_secs(), &info, &occ, lights.as_deref(), &things, &mut push);
     if h.n2 {
@@ -380,14 +444,18 @@ pub fn think(
         None => Ghost { yaw: ghost.yaw, ..default() },
     };
     h.us = t0.elapsed().as_secs_f64() * 1e6;
+    h.cpu = cpu_us() - c0;
     // The first frames build the areas.
     if h.tick > 30 {
         h.us_max = h.us_max.max(h.us);
+        h.cpu_max = h.cpu_max.max(h.cpu);
     }
     let n = |f: fn(&Part) -> bool| h.men.iter().filter(|m| f(&m.part)).count() as f64;
     for (key, v) in [
         ("hunt_us", h.us),
         ("hunt_us_max", h.us_max),
+        ("hunt_cpu", h.cpu),
+        ("hunt_cpu_max", h.cpu_max),
         ("hunt_lead", n(|p| *p == Part::Lead)),
         ("hunt_follow", n(|p| matches!(p, Part::Follow(_)))),
         ("hunt_anchor", n(|p| *p == Part::Anchor)),
@@ -415,9 +483,10 @@ pub fn think(
 }
 
 /// N1: maps, groups, parts, next places.
-fn search(h: &mut HuntRt, info: &[Info], g: &NavGrid, occ: &Occ, dt: f32) {
+fn search(h: &mut HuntRt, info: &[Info], g: &NavGrid, solids: &WorldSolids, dt: f32) {
     let k = h.law;
     let HuntRt { areas: ar, men, walk, back, .. } = h;
+    let mut seeds = SEEDS;
     for (m, i) in men.iter_mut().zip(info) {
         let Some(l) = i.lkp.filter(|_| i.ok && i.state >= Alert::Searching) else { continue };
         if l.age < 0.25 {
@@ -429,6 +498,11 @@ fn search(h: &mut HuntRt, info: &[Info], g: &NavGrid, occ: &Occ, dt: f32) {
             continue;
         }
         if !m.map.seeded || m.map.origin().pos.distance(l.pos) > 1.0 {
+            // What he misses while he waits for his turn, `seed` catches up.
+            if seeds == 0 {
+                continue;
+            }
+            seeds -= 1;
             m.map.seed(ar, g, &l, &k, i.pos);
             m.map.stagger((i.id % 14) as f32 / 14.0 * ar.size / k.run_v.max(0.1));
             (m.goal, m.hold, m.fresh) = (None, None, true);
@@ -456,7 +530,9 @@ fn search(h: &mut HuntRt, info: &[Info], g: &NavGrid, occ: &Occ, dt: f32) {
             break;
         }
         if men[i].map.seeded && !info[i].seeing {
-            rays -= men[i].map.look(ar, &k, info[i].eye, sn::yaw_forward(info[i].gaze), info[i].light, rays.min(LOOK_RAYS / 2), |p| co_ai::visual_transmission(occ, info[i].eye, p) > 0.5);
+            let (eye, n) = (info[i].eye, rays.min(LOOK_RAYS / 2));
+            let near = Near::new(solids, eye, k.look_m);
+            rays -= men[i].map.look(ar, &k, eye, sn::yaw_forward(info[i].gaze), info[i].light, n, |p| co_ai::visual_transmission(&near, eye, p) > 0.5);
         }
     }
     h.flank_wait -= dt;
@@ -508,7 +584,7 @@ fn search(h: &mut HuntRt, info: &[Info], g: &NavGrid, occ: &Occ, dt: f32) {
 #[allow(clippy::too_many_arguments)]
 fn group(men: &mut [ManRt], info: &[Info], ar: &Areas, g: &NavGrid, walk: &mut Walk, back: &mut Walk, k: &HuntLaw, words: &mut u32, flanks: &mut u32, flank_wait: &mut f32, tick: usize) {
     let hunts = |i: &Info| i.ok && i.armed && i.state >= Alert::Searching;
-    let talk = |a: &Info, b: &Info| (a.pos.distance(b.pos) < k.voice_m && (a.pos.y - b.pos.y).abs() < 4.0) || (a.radio && b.radio);
+    let talk = |a: &Info, b: &Info| can_talk(k, (a.pos, a.radio), (b.pos, b.radio));
     let mut left: Vec<usize> = (0..info.len()).filter(|i| hunts(&info[*i])).collect();
     while let Some(first) = left.pop() {
         let mut team = vec![first];
@@ -976,6 +1052,37 @@ mod tests {
         }
     }
 
+    /// The short list gives the answer of the whole level, on every level with walls and panes.
+    #[test]
+    fn looking_at_the_near_things_only_changes_no_answer() {
+        let mut r = Rng::new(82);
+        for id in [1, 3, 5, 7, 8] {
+            let l = co_world::maps::level(id).unwrap();
+            let mut ws = WorldSolids { terrain: l.terrain(), ..default() };
+            for p in &l.terrain().patches {
+                ws.patch_solid.push(ws.solids.len());
+                ws.solids.push(Solid { aabb: Aabb::from_center_half(Vec3::Y * -99.0, Vec3::splat(0.01)), material: p.material, chunk: u32::MAX, alive: false, entity: None, surface: Surface::Stone });
+            }
+            ws.solids.extend(l.solids.iter().map(|s| Solid { aabb: Aabb::from_center_half(s.center, s.size * 0.5), material: s.material, chunk: u32::MAX, alive: r.f32() > 0.1, entity: None, surface: Surface::Stone }));
+            let (mut open, mut n, mut kept, mut few) = (0, 0, 0, 0);
+            for _ in 0..400 {
+                let eye = Vec3::new(r.range(l.bounds.min.x, l.bounds.max.x), r.range(0.3, 6.0), r.range(l.bounds.min.z, l.bounds.max.z));
+                let near = Near::new(&ws, eye, 13.0);
+                if let Near::Few(s) = &near {
+                    (kept, few) = (kept + s.0.len(), few + 1);
+                }
+                for _ in 0..8 {
+                    let p = eye + Vec3::new(r.range(-1.0, 1.0), r.range(-0.6, 0.3), r.range(-1.0, 1.0)).normalize_or(Vec3::X) * r.range(0.2, 13.0);
+                    let (a, b) = (co_ai::visual_transmission(&near, eye, p), co_ai::visual_transmission(&Occ(&ws), eye, p));
+                    assert_eq!(a, b, "M{id} {eye} {p}");
+                    (open, n) = (open + (a > 0.5) as u32, n + 1);
+                }
+            }
+            println!("NEAR M{id}: {n} looks, {open} open, short list for {few} of 400 eyes, {} of {} solids in it", kept / few.max(1), ws.solids.len());
+            assert!(open > n / 10 && open < n && few > 200);
+        }
+    }
+
     fn hut() -> Vec<Aabb> {
         vec![wall(-6.0, -4.0, 6.0, -3.7), wall(-10.0, -20.0, -9.7, -8.0), wall(4.0, -16.0, 10.0, -15.7)]
     }
@@ -1028,7 +1135,8 @@ mod tests {
         y.alert(at, Alert::Searching, 0.75);
         y.wait(35.0);
         println!("WALL alarm at {at}: {} places reached, {} seen empty", y.h().looks, y.h().cleared);
-        assert!(y.h().looks + y.h().cleared >= 6);
+        // 7 before gate 8.2 put a wall with a man's door into the 2 m gap of the hut, 5 since; the fault this test is for gave 0.
+        assert!(y.h().looks + y.h().cleared >= 4);
     }
 
     /// RAIN's finding. He never saw the agent; a silenced round hits him, passes him, cracks past him, a dart stings him, his gun is
@@ -1165,6 +1273,37 @@ mod tests {
             assert_eq!(most, usize::from(want));
             assert!(!want || (angle.unwrap() >= 59.0 && reach < 1.0));
         }
+    }
+
+    /// Gate 8.2, traced in M5: a friend's shot 62 m away told a calm man the very place the shooter had in mind. A bang tells where
+    /// it rang; the rest takes a voice he can understand or a radio.
+    #[test]
+    fn a_shot_or_a_shout_far_away_tells_only_where_it_came_from() {
+        let place = Vec3::new(-20.0, 0.0, -14.0);
+        let from = Vec3::new(-20.0, 0.0, 4.0);
+        let run = |d: f32, rank: Rank, kind: NoiseKind, n1: bool| {
+            let mut y = Yard::new(&[(from, 0.0, rank), (from + Vec3::X * d, 0.0, rank)], &[wall(-19.0, -29.0, -18.7, -6.0)], n1, true);
+            y.w.resource_mut::<NavRes>().bounds = Some((Vec3::new(-30.0, -1.0, -30.0), Vec3::new(60.0, 8.0, 30.0)));
+            y.wait(0.1);
+            let e = y.man(0);
+            y.w.get_mut::<Brain>(e).unwrap().mind = Mind { level: 0.6, state: Alert::Searching, last_known: Some(place), last_known_age: 1.0, known_by: Cause::Sight, seen_at: Some(place), seen_age: 1.0, ..default() };
+            y.tick(FAR, Vec3::ZERO);
+            y.w.send_event(SimEvent(GameEvent::Noise { pos: from + Vec3::Y * 1.5, loudness: if kind == NoiseKind::Voice { chal::HALT_LOUD } else { 1.0 }, kind, source: EntityId(100) }));
+            y.tick(FAR, Vec3::ZERO);
+            y.mind(1).last_known
+        };
+        for (d, rank, kind, want) in [
+            (50.0, Rank::Regular, NoiseKind::Gunshot, from),
+            (25.0, Rank::Regular, NoiseKind::Voice, from),
+            (10.0, Rank::Regular, NoiseKind::Gunshot, place),
+            (10.0, Rank::Regular, NoiseKind::Voice, place),
+            (50.0, Rank::Elite, NoiseKind::Gunshot, place),
+        ] {
+            let p = run(d, rank, kind, true).expect("he heard it");
+            println!("TOLD {kind:?} at {d} m, {rank:?}: thinks {p}");
+            assert!(p.distance(want) < 0.5, "{kind:?} at {d} m told him {p}");
+        }
+        assert_eq!(run(50.0, Rank::Regular, NoiseKind::Gunshot, false), Some(place), "control: wave 6 knew");
     }
 
     fn lamp_room(y: &mut Yard) -> Vec3 {
@@ -1338,5 +1477,41 @@ mod tests {
         us.sort_by(f64::total_cmp);
         println!("BUDGET 14 men, {} solids: p50 {:.0} us, p95 {:.0} us, max {:.0} us, {} places reached", solids.len(), us[600], us[1140], us[1199], y.h().looks);
         assert!(us[600] < 400.0);
+    }
+
+    /// Gate 8.2: the worst the search meets at once. 14 men get a new place in one frame every 6.7 s, and now and then two solids
+    /// far apart break. Processor time of this thread only, so a loaded machine does not change the verdict (much).
+    #[test]
+    fn no_frame_of_the_search_is_long() {
+        for id in [1, 5, 3] {
+            let l = co_world::maps::level(id).unwrap();
+            let solids: Vec<Aabb> = l.solids.iter().map(|s| Aabb::from_center_half(s.center, s.size * 0.5)).collect();
+            let c = l.player_spawn;
+            let guards: Vec<_> = (0..14).map(|i| (c + Vec3::new((i % 5) as f32 * 2.0 - 4.0, 0.0, -(i / 5) as f32 * 2.0), 0.0, Rank::Regular)).collect();
+            let mut y = Yard::new(&guards, &solids, true, true);
+            let mut nr = NavRes::default();
+            nr.bounds = Some((l.bounds.min, l.bounds.max));
+            y.w.insert_resource(nr);
+            y.wait(0.6);
+            let mut us: Vec<(f64, usize)> = vec![];
+            for f in 0..2400usize {
+                if f % 400 == 0 {
+                    y.alert(c + Vec3::new((f / 400) as f32 * 3.0 - 6.0, 0.0, -6.0), if f % 800 == 0 { Alert::Searching } else { Alert::Alerted }, if f % 800 == 0 { 0.75 } else { 0.95 });
+                }
+                if f % 97 == 50 {
+                    // Two things break in one frame, anywhere.
+                    let mut ws = y.w.resource_mut::<WorldSolids>();
+                    let n = ws.solids.len();
+                    for i in [(f * 31) % n, (f * 57) % n] {
+                        ws.solids[i].alive = false;
+                    }
+                }
+                y.tick(FAR, Vec3::ZERO);
+                us.push((y.h().cpu, f));
+            }
+            us.sort_by(|a, b| b.0.total_cmp(&a.0));
+            println!("SPIKES M{id}: p50 {:.0} p95 {:.0} p99 {:.0} us, longest {:?} (us, frame)", us[1200].0, us[120].0, us[24].0, us[..4].iter().map(|x| (x.0 as u32, x.1)).collect::<Vec<_>>());
+            assert!(us[1200].0 < 100.0 && us[120].0 < 250.0 && us[4].0 < 600.0);
+        }
     }
 }

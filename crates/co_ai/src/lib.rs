@@ -73,32 +73,13 @@ impl Occluder for SolidList {
 /// Max solids a single sight/sound ray will step through before giving up.
 pub const MAX_CROSSINGS: usize = 6;
 
-/// Visual transmission 0..1 along the segment a -> b: product of the
-/// `transparency` of every solid crossed (glass 0.9, water 0.7, opaque 0).
+/// Visual transmission 0..1 along the segment a -> b: product of the `transparency` of every solid crossed (glass 0.9, water
+/// 0.7, opaque 0). One law with the lens and the radar: [`view::through`].
 pub fn visual_transmission<O: Occluder + ?Sized>(occ: &O, a: Vec3, b: Vec3) -> f32 {
-    let d = b - a;
-    let len = d.length();
-    if len < 1e-4 {
+    if a.distance_squared(b) < 1e-8 {
         return 1.0;
     }
-    let dir = d / len;
-    let mut origin = a;
-    let mut left = len;
-    let mut t = 1.0;
-    for _ in 0..MAX_CROSSINGS {
-        let Some((m, h)) = occ.first_hit(&Ray { origin, dir }, left) else { return t };
-        t *= m.props().transparency;
-        if t < 0.02 {
-            return 0.0;
-        }
-        let step = h.t_exit + 1e-3;
-        origin += dir * step;
-        left -= step;
-        if left <= 0.0 {
-            return t;
-        }
-    }
-    t
+    view::through(occ, a, b)
 }
 
 /// Acoustic transmission 0..1 along a -> b. Each solid crossed keeps
@@ -148,6 +129,18 @@ mod tests {
         let g = visual_transmission(&wall(MaterialId::Glass, 0.02), a, b);
         assert!((g - 0.9).abs() < 1e-4, "glass {g}");
         assert_eq!(visual_transmission(&SolidList::default(), a, b), 1.0);
+    }
+
+    /// CAM's finding: the guard looked on BEHIND the pane and missed a wall that begins inside it.
+    #[test]
+    fn a_wall_that_begins_inside_a_pane_hides_from_guards_on_both_sides() {
+        let slab = |z0: f32, z1: f32, m| (Aabb::new(Vec3::new(-5.0, 0.0, z0), Vec3::new(5.0, 3.0, z1)), m);
+        for list in [vec![slab(-0.05, 0.05, MaterialId::Glass), slab(0.0, 0.4, MaterialId::Concrete)], vec![slab(0.0, 0.4, MaterialId::Concrete), slab(-0.05, 0.05, MaterialId::Glass)]] {
+            let occ = SolidList(list);
+            let (a, b) = (Vec3::new(0.0, 1.5, -5.0), Vec3::new(0.0, 1.5, 5.0));
+            assert_eq!((visual_transmission(&occ, a, b), visual_transmission(&occ, b, a)), (0.0, 0.0));
+        }
+        assert_eq!(visual_transmission(&SolidList::default(), Vec3::ONE, Vec3::ONE), 1.0);
     }
 
     #[test]

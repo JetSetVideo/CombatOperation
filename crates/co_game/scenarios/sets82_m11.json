@@ -1,0 +1,64 @@
+{
+ "mission": 11,
+ "duration": 6.6,
+ "god": true,
+ "shot_every": 0,
+ "shots_at": [
+  1.8,
+  3.8,
+  5.8
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "cam": {
+    "pos": [
+     3.5,
+     1.8,
+     -52.5
+    ],
+    "look_at": [
+     0.5,
+     1.7,
+     -60.5
+    ],
+    "fov": 55
+   },
+   "label": "arena gate inside"
+  },
+  {
+   "t": 2.0,
+   "cam": {
+    "pos": [
+     -1.6,
+     1.7,
+     -66.5
+    ],
+    "look_at": [
+     0.5,
+     1.7,
+     -60.5
+    ],
+    "fov": 55
+   },
+   "label": "arena gate outside"
+  },
+  {
+   "t": 4.0,
+   "cam": {
+    "pos": [
+     -30,
+     4.2,
+     16
+    ],
+    "look_at": [
+     -27,
+     2.4,
+     10
+    ],
+    "fov": 55
+   },
+   "label": "apron"
+  }
+ ]
+}

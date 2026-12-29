@@ -19,6 +19,8 @@ pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
+        // Before any `maps::level()`: those are read from Startup on.
+        co_world::maps::sets82::switch_rows_off(w8_off("F1"), w8_off("S2"));
         app.init_resource::<SpawnPoints>()
             .init_resource::<LevelInfo>()
             .add_systems(PreStartup, build_level)
@@ -370,7 +372,8 @@ fn build_level(
         use co_world::PropShape;
         let mut shape_mesh: HashMap<u8, Handle<Mesh>> = HashMap::new();
         let mut prop_mats: HashMap<([u32; 3], u32, u8), Handle<StandardMaterial>> = HashMap::new();
-        for p in &def.props {
+        let water_draws = !w8_off("R3");
+        for p in def.props.iter().filter(|p| !(water_draws && super::water::shape::is_painted(p))) {
             let mesh = shape_mesh
                 .entry(p.shape as u8)
                 .or_insert_with(|| match p.shape {

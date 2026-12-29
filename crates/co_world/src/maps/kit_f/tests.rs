@@ -67,9 +67,7 @@ fn frames_leave_the_gap_free() {
             free.min.y = o.y0 + 0.055;
             for p in &pieces {
                 let glazed = o.glass && p.prop.tag.starts_with("frame ");
-                // M9: one leaf stands in the middle of the 6 m back gate; its posts are where the leaf already was
-                let own = all.iter().any(|q| q.w < o.w && q.c.distance(o.c) < 0.5 && prop_box(&p.prop).intersects(&q.bounds(0.0)));
-                assert!(glazed || own || !prop_box(&p.prop).intersects(&free), "M{id} hole at {} ({} wide): {} at {}", o.c, o.w, p.prop.tag, p.prop.center);
+                assert!(glazed || !prop_box(&p.prop).intersects(&free), "M{id} hole at {} ({} wide): {} at {}", o.c, o.w, p.prop.tag, p.prop.center);
             }
         }
     }
@@ -133,7 +131,8 @@ fn every_gap_is_framed_and_every_leaf_hangs() {
         let l = level(id).unwrap();
         let holes = openings(&l);
         let lintels = l.solids.iter().filter(|s| s.tag == "lintel").count();
-        assert!(holes.len() >= lintels, "M{id}: {} holes for {lintels} lintels", holes.len());
+        // the back gate of M9 is walled up around its door (`sets82`): two lintels, one hole
+        assert!(holes.len() + (id == 9) as usize >= lintels, "M{id}: {} holes for {lintels} lintels", holes.len());
         let pieces = trim(&l, Rows { f1: true, ..OFF });
         for o in &holes {
             let b = o.bounds(0.0);
@@ -268,4 +267,26 @@ fn wide_eaves_do_not_make_an_outside_an_inside() {
     let count = |t: &str| p.iter().filter(|p| p.prop.tag == t).count();
     assert!(count("junction quoin") >= 60, "{} quoins", count("junction quoin"));
     assert!(openings(&l).iter().filter(|o| o.c.y > 0.0 && o.glass).all(|o| o.inside[0] != o.inside[1]), "every villa window looks out");
+}
+
+/// Trim is for places a player can stand near: nothing of it hangs on the houses of the backdrop.
+#[test]
+fn no_trim_outside_the_level() {
+    let mut bad = vec![];
+    for id in all_level_ids() {
+        let l = level(id).unwrap();
+        let out: Vec<(f32, String, Vec3)> = trim(&l, ALL_ROWS)
+            .iter()
+            .map(|p| {
+                let b = prop_box(&p.prop);
+                let far = (l.bounds.min - b.max).max(b.min - l.bounds.max).with_y(0.0).max_element();
+                (far, p.prop.tag.clone(), p.prop.center)
+            })
+            .filter(|p| p.0 > OUTSIDE_M)
+            .collect();
+        if !out.is_empty() {
+            bad.push(format!("M{id}: {} pieces, up to {:.0} m outside, first {} at {}", out.len(), out.iter().fold(0.0f32, |a, b| a.max(b.0)), out[0].1, out[0].2));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

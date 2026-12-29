@@ -656,27 +656,26 @@ impl NavGrid {
 /// Union of the boxes that differ between two solid snapshots `(aabb, alive)`
 /// (index-aligned; appended/removed entries count). None = no change.
 pub fn changed_region(old: &[(Aabb, bool)], new: &[(Aabb, bool)]) -> Option<Aabb> {
-    let mut acc: Option<Aabb> = None;
-    let mut add = |b: &Aabb| {
-        acc = Some(match acc {
-            None => *b,
-            Some(a) => Aabb::new(a.min.min(b.min), a.max.max(b.max)),
-        });
-    };
+    let mut v = vec![];
+    changes(old, new, &mut v);
+    v.into_iter().reduce(|a, b| Aabb::new(a.min.min(b.min), a.max.max(b.max)))
+}
+
+/// The same, box by box: where each changed solid was and where it is.
+pub fn changes(old: &[(Aabb, bool)], new: &[(Aabb, bool)], out: &mut Vec<Aabb>) {
     for i in 0..old.len().max(new.len()) {
         match (old.get(i), new.get(i)) {
             (Some(o), Some(n)) => {
-                if o.1 != n.1 || o.0.min != n.0.min || o.0.max != n.0.max {
-                    add(&o.0);
-                    add(&n.0);
+                // A thing that is not solid may move as it likes (the glass of a searchlight, every frame).
+                if o.1 != n.1 || (n.1 && (o.0.min != n.0.min || o.0.max != n.0.max)) {
+                    out.extend([o.0, n.0]);
                 }
             }
-            (Some(o), None) => add(&o.0),
-            (None, Some(n)) => add(&n.0),
+            (Some(o), None) => out.push(o.0),
+            (None, Some(n)) => out.push(n.0),
             (None, None) => {}
         }
     }
-    acc
 }
 
 /// Path follower state of one bot.
@@ -788,5 +787,21 @@ pub fn avoid(me: Vec3, dir: Vec3, others: &[Vec3], radius: f32) -> Vec3 {
         dir
     } else {
         out.normalize()
+    }
+}
+
+#[cfg(test)]
+mod changes_tests {
+    use super::*;
+
+    #[test]
+    fn only_solid_things_change_the_grid() {
+        let b = |x: f32| Aabb::from_center_half(Vec3::X * x, Vec3::splat(0.5));
+        assert_eq!(changed_region(&[(b(0.0), false)], &[(b(9.0), false)]), None, "a ghost moved");
+        assert_eq!(changed_region(&[(b(0.0), true)], &[(b(0.0), true)]), None);
+        let mut v = vec![];
+        changes(&[(b(0.0), true), (b(50.0), true)], &[(b(1.0), true), (b(50.0), false), (b(99.0), true)], &mut v);
+        assert_eq!(v, vec![b(0.0), b(1.0), b(50.0), b(50.0), b(99.0)]);
+        assert!(changed_region(&[(b(0.0), false)], &[(b(9.0), true)]).is_some());
     }
 }

@@ -37,13 +37,15 @@ mod dart;
 /// Wave 6: small things in the hands of idle men (row H1).
 pub mod hold;
 /// Wave 8: drawn guns with moving parts (rows G1, F3).
-mod work;
+pub mod work;
+/// Gate 8.2: what a man wears catches up with him when he has moved.
+pub mod keep;
 
 pub struct GearPlugin;
 
 impl Plugin for GearPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((rank::plugin, knife::plugin, ground::plugin, dart::plugin, hold::plugin))
+        app.add_plugins((rank::plugin, knife::plugin, ground::plugin, dart::plugin, hold::plugin, keep::plugin))
             .insert_resource(GearActive)
             .init_resource::<GearCost>()
             .add_systems(Startup, init_gear_assets)
@@ -76,6 +78,8 @@ pub struct GunModel {
     pub metal_nomag: Option<Handle<Mesh>>,
     /// Wave 8 (G1): drawn meshes by look, the agent's clean gun last. Empty = row off.
     looks: Vec<work::LookMeshes>,
+    /// Pump or turn-bolt a hand works: part, the hand's place on it, its way.
+    hand: Option<(co_body::guns8::Moving, Vec3, co_body::guns8::Travel)>,
     /// Seconds from shot to shot; no calibre, so no `ShotFired`.
     cycle_s: f32,
     silent: bool,
@@ -303,7 +307,8 @@ fn init_gear_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mu
             merge_parts(&parts).map(|m| meshes.add(m))
         });
         let mag = looks.last().and_then(|l| l.mag.clone()).or(mag);
-        models.push(GunModel { id: d.id, spec, meshes: groups, furn, glow, mag, metal_nomag, looks, cycle_s: d.cycle_s(), silent: d.caliber.is_none() });
+        let hand = co_body::guns8::hand_part(&spec);
+        models.push(GunModel { id: d.id, hand, spec, meshes: groups, furn, glow, mag, metal_nomag, looks, cycle_s: d.cycle_s(), silent: d.caliber.is_none() });
     }
     tel.set("gear8_tris_most", tris8 as f64);
     tel.set("gear_models", models.len() as f64);
@@ -493,6 +498,9 @@ fn attach_gear(
         } else {
             Vec::new()
         };
+        for x in [hand].iter().chain(&carried).chain(&strap) {
+            commands.entity(*x).insert(keep::WornBy(e));
+        }
         if seeded.is_none() {
             commands.entity(e).insert(WeaponGrip::default());
         }
