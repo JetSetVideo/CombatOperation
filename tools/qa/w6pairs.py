@@ -1,5 +1,5 @@
 """Paired mission runs, wave-6 rows on / off back to back, with the frame time each run really had.
-python3 tools/qa/w6pairs.py TAG BIN REPS M [M ...]   -> artifacts/qa/w5/pairs_TAG.jsonl + a table"""
+python3 tools/qa/w6pairs.py TAG BIN REPS M [M ...]   (W6_ON=CO_W6_ON=ALL: 'on' = every row)  -> artifacts/qa/w5/pairs_TAG.jsonl + a table"""
 import glob,json,os,statistics as st,subprocess,sys
 R=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); V=os.path.expanduser('~/.hermes/cache/scratch/verify3/')
 tag,binp,reps=sys.argv[1],sys.argv[2],int(sys.argv[3]); ms=sys.argv[4:]; out=f'{R}/artifacts/qa/w5/pairs_{tag}.jsonl'; os.makedirs(os.path.dirname(out),exist_ok=True)
@@ -13,7 +13,7 @@ for r in range(reps):
     for m in ms:
         for c in (('on','off') if r%2==0 else ('off','on')):
             t=f'{tag}_{c}{r}'
-            a=['python3',R+'/tools/qa/w5mission.py',t,m,'--bin',binp,'--max-siblings','9','--max-s','600']+(['--env','CO_W6_OFF=ALL'] if c=='off' else [])
+            a=['python3',R+'/tools/qa/w5mission.py',t,m,'--bin',binp,'--max-siblings','9','--max-s','600']+(['--env','CO_W6_OFF=ALL'] if c=='off' else ['--env',os.environ['W6_ON']] if os.environ.get('W6_ON') else [])
             subprocess.run(a,capture_output=True,text=True)
             L=[json.loads(l) for l in open(f'{R}/artifacts/qa/w5/missions_{t}.log') if l.startswith('{')]
             d=[x for x in L if str(x['mission'])==m][-1]
