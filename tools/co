@@ -9,10 +9,13 @@ NX=$(command -v cargo-nextest || echo "$HOME/.cargo/bin/cargo-nextest")
 build() { cargo build -p co_game 2>&1 | grep -E -A6 '^error|Finished' | tail -${1:-40}; return "${PIPESTATUS[0]}"; }
 # Runs the game with the window lock held; gives the lock back whatever happens.
 play() {
-  for _ in $(seq 60); do mkdir "$LOCK" 2>/dev/null && break
+  local got=
+  for _ in $(seq 180); do
+    if mkdir "$LOCK" 2>/dev/null; then got=1; break; fi
     if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +6 2>/dev/null)" ] && ! pgrep -x combat_operation >/dev/null; then rmdir "$LOCK" 2>/dev/null; fi
     sleep 10; done
-  [ -d "$LOCK" ] || { echo "no lock"; return 1; }
+  # Never run without the lock, never give back somebody else's.
+  [ -n "$got" ] || { echo "window lock busy for 30 minutes, nothing was run"; return 1; }
   trap 'rmdir "$LOCK" 2>/dev/null' EXIT
   "$BIN" "$@" > "${TMPDIR:-/tmp}/co_run_$$.log" 2>&1; rc=$?
   rmdir "$LOCK" 2>/dev/null; trap - EXIT
