@@ -380,7 +380,7 @@ fn draw_disc(
     mut rt: ResMut<GaugeRt>,
     mut tel: ResMut<Telemetry>,
     mission: Res<MissionStatus>,
-    fx: Res<CameraFx>,
+    (fx, drawn): (Res<CameraFx>, Res<RadarRing>),
     virt: Res<Time<Virtual>>,
     palette: Res<Palette>,
     windows: Query<&Window>,
@@ -402,7 +402,7 @@ fn draw_disc(
     let now = rt.now;
     let screen = Vec2::new(win.width(), win.height());
     let ui01 = gauge::ui_scale(screen.y);
-    let ring = Ring::wave6(screen, tel.counters.get("hud_radar_scale").copied().unwrap_or(1.0) as f32);
+    let ring = drawn.0.unwrap_or_else(|| Ring::wave6(screen, tel.counters.get("hud_radar_scale").copied().unwrap_or(1.0) as f32));
     let dock = gauge::dock(&ring, ui01, &law);
     let me = gt.translation();
     let yaw = aim.yaw;

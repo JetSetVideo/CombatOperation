@@ -225,6 +225,17 @@ fn slab_of(r: [f32; 4], s: Side, lo: f32, hi: f32, ya: f32, yb: f32, inset: f32)
     }
 }
 
+/// Light that a flat linear colour throws back, 0..1.
+pub fn luminance(c: [f32; 3]) -> f32 {
+    0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
+/// Contrast of two luminances, 1 (none) .. 21.
+pub fn contrast(a: f32, b: f32) -> f32 {
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+const CHALK: [f32; 3] = [0.98, 0.97, 0.93];
+const SOOT: [f32; 3] = [0.13, 0.12, 0.13];
+
 /// Colour and material of the wall of the house nearest to `p`.
 fn house_skin(l: &LevelDef, p: Vec3) -> (M, Option<[f32; 3]>) {
     let d = |s: &SolidDef| p.distance(p.clamp(s.center - s.size * 0.5, s.center + s.size * 0.5));
@@ -235,6 +246,8 @@ fn house_skin(l: &LevelDef, p: Vec3) -> (M, Option<[f32; 3]>) {
 struct Dress {
     k: Kit,
     s: Secret8,
+    /// The chalk mark: its middle over or under the latch.
+    mark_y: f32,
 }
 
 impl Dress {
@@ -302,16 +315,18 @@ impl Dress {
             lamp: Glow { pos: mid + out * (depth * 0.5 - 0.3) + Vec3::Y * (n.h - 0.2), color: n.lamp, lumens: 32_000.0, range: 6.0 },
             find,
         };
-        let mut d = Self { k, s };
-        d.chalk();
-        d
+        Self { k, s, mark_y: -0.45 }
     }
-    /// The Directorate's chalk: two strokes and a dot under what must be worked. The same hand in every year.
+    /// The Directorate's chalk: two strokes and a dot beside what must be worked. The same hand in every year. White shows
+    /// neither on a pale wall nor in lamplight, so the hand rubs soot on it first. Read from 4 m, by the light of the place alone.
     fn chalk(&mut self) {
         let o = self.s.latch_out;
-        let (p, a, yaw) = (self.s.latch - Vec3::Y * 0.26 - o * 0.035, Vec3::Y.cross(o), o.x.atan2(o.z));
-        for (dx, dy, h, roll) in [(-0.03, 0.0, 0.12, 0.5), (0.05, 0.0, 0.12, -0.35), (0.13, -0.045, 0.025, 0.0)] {
-            self.k.prop(S::Box, p + a * dx + Vec3::Y * dy, v(0.024, h, 0.012), v(yaw, 0.0, roll), [0.97, 0.96, 0.92], M::Plaster, "secret chalk");
+        let (p, a, yaw) = (self.s.latch + Vec3::Y * self.mark_y - o * 0.04, Vec3::Y.cross(o), o.x.atan2(o.z));
+        self.k.prop(S::Sphere, p - o * 0.004, v(0.66, 0.60, 0.016), v(yaw, 0.0, 0.0), SOOT, M::Plaster, "secret soot");
+        // Two strokes that lean the same way: no letter.
+        for (dx, dy, h, roll) in [(-0.14, 0.0, 0.36, -0.22), (0.02, 0.0, 0.36, -0.22), (0.17, -0.125, 0.10, 0.0)] {
+            let w = if h < 0.11 { h } else { 0.07 };
+            self.k.prop(S::Box, p + a * dx + Vec3::Y * dy + o * 0.008, v(w, h, 0.012), v(yaw, 0.0, roll), CHALK, M::Plaster, "secret chalk");
         }
     }
     fn clue(&mut self, kind: ClueKind, at: Vec3, why: &'static str) {
@@ -374,8 +389,8 @@ impl Dress {
         let (yaw, side) = (dir.x.atan2(dir.z), Vec3::Y.cross(dir));
         for i in 0..=n {
             let p = a + dir * (i as f32 * 0.38) + side * if i % 2 == 0 { 0.1 } else { -0.1 } + Vec3::Y * 0.008;
-            self.k.prop(S::Sphere, p + dir * 0.05, v(0.105, 0.012, 0.2), v(yaw, 0.0, 0.0), col, M::Dirt, "secret print");
-            self.k.prop(S::Sphere, p - dir * 0.1, v(0.08, 0.012, 0.09), v(yaw, 0.0, 0.0), col, M::Dirt, "secret print");
+            self.k.prop(S::Sphere, p + dir * 0.05, v(0.13, 0.014, 0.23), v(yaw, 0.0, 0.0), col, M::Dirt, "secret print");
+            self.k.prop(S::Sphere, p - dir * 0.1, v(0.10, 0.014, 0.11), v(yaw, 0.0, 0.0), col, M::Dirt, "secret print");
         }
     }
     /// A flat sheet of water between two corners on the floor.
@@ -409,7 +424,22 @@ impl Dress {
     fn words(&mut self, text: &str, at: Vec3, o: Vec3, h: f32, ink: [f32; 3], board: [f32; 3]) {
         self.k.sign(text, at, o.x.atan2(o.z), h, ink, board, Some(ink), "secret sign");
     }
+    /// A wire, cable or hose that is a clue: thick, one piece from end to end, round at the bends.
+    fn cable(&mut self, pts: &[Vec3], d: f32, col: [f32; 3]) {
+        for w in pts.windows(2) {
+            self.k.rod(w[0], w[1], d, col, M::Rubber, "secret cable");
+        }
+        for p in &pts[1..pts.len() - 1] {
+            self.k.prop(S::Sphere, *p, Vec3::splat(d), Vec3::ZERO, col, M::Rubber, "secret bend");
+        }
+    }
+    /// A painted figure on a wall that faces `o`.
+    fn figure(&mut self, text: &str, at: Vec3, o: Vec3, h: f32, col: [f32; 3]) {
+        // The letters of the kit stand 5 cm before their board.
+        self.k.letters(text, at - o * 0.04, o.x.atan2(o.z), h, col, 0.0, "secret figure");
+    }
     fn done(mut self) -> Secret8 {
+        self.chalk();
         self.s.solids = std::mem::take(&mut self.k.l.solids);
         self.s.props = std::mem::take(&mut self.k.l.props);
         self.s

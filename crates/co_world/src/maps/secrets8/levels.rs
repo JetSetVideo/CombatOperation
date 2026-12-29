@@ -6,6 +6,7 @@ use super::Move::*;
 use super::Side::{E, N, S, W};
 use super::*;
 use crate::def::PropShape as PropS;
+use std::f32::consts::PI;
 
 const PAPER: [f32; 3] = [0.95, 0.92, 0.82];
 const INK: [f32; 3] = [0.08, 0.07, 0.09];
@@ -77,7 +78,7 @@ fn m1(l: &LevelDef) -> Secret8 {
         d.on_panel(PropS::Box, [x, 0.53, 0.08], [0.05, 0.05, 0.14], BRASS, M::Steel);
     }
     d.light_line(WARM, "lamplight under a row of coats");
-    d.arc([0.93, 0.84, 0.66], "the coats have worn a quarter circle into the boards");
+    d.arc([0.34, 0.22, 0.13], "the coats have worn a quarter circle into the boards");
     // A candle on a stool: its flame leans away from the wall.
     let c = v(24.75, 0.0, 54.95);
     d.b(c + Vec3::Y * 0.42, v(0.36, 0.05, 0.36), [0.50, 0.34, 0.20], M::Wood);
@@ -108,16 +109,20 @@ fn m2(l: &LevelDef) -> Secret8 {
     d.b(p + v(0.02, 0.0, 0.0), v(0.05, 0.22, 0.15), PAPER, M::Plaster);
     d.b(p + v(-0.02, 0.03, 0.0), v(0.04, 0.07, 0.04), INK, M::Rubber);
     // The wire: up, then along, then INTO the wall above the panel. The lamp hangs on it too.
-    d.wire(&[p + v(0.02, 0.1, 0.0), p + v(0.02, 1.15, 0.0), p + v(0.02, 1.15, 1.18), p + v(0.02, 0.98, 1.18)], 0.035, INK);
-    d.clue(Wire, p + v(-0.02, 1.15, 0.6), "the wire of the switch goes on into a blank wall");
     let lamp = v(27.4, 3.75, 6.0);
+    // Red cloth cable as thick as a thumb: from the lamp over the ceiling to the switch, and a branch INTO the blank wall.
+    let x = p.x - 0.03;
+    d.cable(&[lamp + Vec3::Y * 0.78, v(x, 4.53, 6.0), v(x, 4.53, p.z), v(x, p.y + 0.1, p.z)], 0.08, RED);
+    d.cable(&[v(x, 4.0, p.z), v(x, 4.0, 6.8), v(p.x + 0.12, 4.0, 6.8)], 0.08, RED);
+    d.p(PropS::Cylinder, v(p.x + 0.04, 4.0, 6.8), v(0.30, 0.04, 0.30), v(0.0, 0.0, Q), INK, M::Rubber);
+    d.clue(Wire, v(x - 0.05, 4.0, 6.5), "the cable of lamp and switch goes on into a blank wall");
     d.k.rod(lamp + Vec3::Y * 0.1, lamp + Vec3::Y * 0.85, 0.03, INK, M::Rubber, "secret cord");
     d.k.glow(PropS::Sphere, lamp, Vec3::splat(0.2), O, WARM, 4.0, "secret bulb");
     d.only_before();
     d.p(PropS::Sphere, lamp, Vec3::splat(0.19), O, [0.60, 0.58, 0.52], M::Glass);
     d.s.lamp_before = Some(Glow { pos: lamp - Vec3::Y * 0.15, color: WARM, lumens: 50_000.0, range: 7.0 });
     d.clue(Odd, lamp, "a lamp burns in a pump house nobody uses");
-    let wet = [0.36, 0.46, 0.52];
+    let wet = [0.20, 0.28, 0.34];
     d.prints(v(25.7, 1.5, 4.0), v(28.0, 1.5, 6.8), wet);
     d.prints(v(28.0, 1.5, 6.8), v(30.25, 1.5, 6.8), wet);
     d.clue(Habit, v(30.1, 1.52, 6.8), "wet feet came from the pool and went into the wall");
@@ -138,6 +143,8 @@ fn m3(l: &LevelDef) -> Secret8 {
     let f = text(1963, "BEAM LOG, BOOK TWO", "Eleven rockets lost, each with its minute. The twelfth line is dated next month. Somebody was paid to know. Paid by A.V.");
     let n = Nook { r: [30.4, -74.8, 33.4, -72.0], y: 0.0, h: 3.0, walls: &[S, E], door: (E, -74.4), roof: true, how: Lift, skin: Some((M::SheetMetal, [0.56, 0.62, 0.56])), panel: Some((M::Steel, [0.46, 0.54, 0.52])), latch: Wall(-72.45, 1.2), word: "TURN WHEEL", work: Work::Crank, lamp: COLD };
     let mut d = Dress::new(l, n, f);
+    // Over the wheel: a pipe runs down under it.
+    d.mark_y = 0.50;
     let p = d.s.latch + v(0.08, 0.0, 0.0);
     d.p(PropS::Torus, p, v(0.5, 0.5, 0.5), v(Q, Q, 0.0), RED, M::Steel);
     d.wire(&[p + v(0.0, 0.0, -0.2), p + v(0.0, 0.0, 0.2)], 0.035, RED);
@@ -178,11 +185,21 @@ fn m4(l: &LevelDef) -> Secret8 {
     let n = Nook { r: [-50.55, -19.7, -46.3, -17.3], y: 4.9, h: 3.1, walls: &[S, W], door: (S, -47.95), roof: false, how: Slide(-1.0), skin: Some((M::Wood, [0.46, 0.22, 0.13])), panel: Some((M::Wood, [0.48, 0.23, 0.14])), latch: Wall(-48.4, 1.55), word: "TURN CLOCK", work: Work::Crank, lamp: WARM };
     let mut d = Dress::new(l, n, f);
     let p = d.s.latch;
-    d.p(PropS::Cylinder, p, v(0.46, 0.08, 0.46), v(0.0, Q, 0.0), BRASS, M::Steel);
-    d.p(PropS::Cylinder, p + v(0.0, 0.0, 0.02), v(0.38, 0.08, 0.38), v(0.0, Q, 0.0), PAPER, M::Plaster);
-    d.p(PropS::Box, p + v(0.05, 0.04, 0.07), v(0.02, 0.15, 0.012), v(0.0, 0.0, -0.9), INK, M::Steel);
-    d.p(PropS::Box, p + v(-0.03, 0.03, 0.07), v(0.025, 0.1, 0.012), v(0.0, 0.0, 0.8), RED, M::Steel);
-    d.words("TIDES", p + v(0.0, 0.42, -0.02), Vec3::Z, 0.13, INK, PAPER);
+    // The dial is lit like a ship's clock, and a brass lamp hangs over it: from the light on the floor the eye goes up to it.
+    d.mark_y = -0.55;
+    d.p(PropS::Cylinder, p, v(0.62, 0.08, 0.62), v(0.0, Q, 0.0), BRASS, M::Steel);
+    d.k.glow(PropS::Cylinder, p + v(0.0, 0.0, 0.02), v(0.52, 0.08, 0.52), v(0.0, Q, 0.0), [1.0, 0.88, 0.62], 1.2, "secret dial");
+    d.p(PropS::Box, p + v(0.07, 0.055, 0.07), v(0.035, 0.21, 0.012), v(0.0, 0.0, -0.9), INK, M::Steel);
+    d.p(PropS::Box, p + v(-0.045, 0.045, 0.07), v(0.04, 0.15, 0.012), v(0.0, 0.0, 0.8), RED, M::Steel);
+    for i in 0..12 {
+        let (y, x) = (i as f32 * PI / 6.0).sin_cos();
+        d.b(p + v(x * 0.215, y * 0.215, 0.066), v(0.026, 0.026, 0.012), INK, M::Steel);
+    }
+    d.words("TIDES", p + v(0.0, 0.50, -0.02), Vec3::Z, 0.17, PAPER, INK);
+    let lamp = p + v(0.0, 0.80, 0.30);
+    d.wire(&[p + v(0.0, 0.86, -0.03), lamp + v(0.0, 0.06, 0.0)], 0.035, BRASS);
+    d.p(PropS::Cylinder, lamp + v(0.0, 0.03, 0.0), v(0.11, 0.34, 0.11), v(0.0, 0.0, Q), BRASS, M::Steel);
+    d.s.lamp_before = Some(Glow { pos: lamp - v(0.0, 0.10, -0.15), color: WARM, lumens: 2_500.0, range: 2.4 });
     d.clue(Odd, p, "a tide clock, in a harbour that has no tide to speak of");
     // Wainscot in fields; one field of the panel is worn pale by hands.
     let field = [0.60, 0.32, 0.19];
@@ -193,7 +210,7 @@ fn m4(l: &LevelDef) -> Secret8 {
     for x in [-50.4, -49.9, -49.4, -48.9] {
         d.b(v(x, 6.0, -17.09), v(0.36, 1.7, 0.02), field, M::Wood);
     }
-    d.groove([0.88, 0.80, 0.64], "a pale groove in the floor runs on past the edge of the last field");
+    d.groove([0.97, 0.93, 0.82], "a pale groove in the floor runs on past the edge of the last field");
     d.light_line(WARM, "a line of light under the wainscot");
     let t = d.s.find.at;
     for (i, c) in [[0.12, 0.24, 0.40], [0.44, 0.10, 0.12]].into_iter().enumerate() {
@@ -218,35 +235,61 @@ fn m5(l: &LevelDef) -> Secret8 {
     for i in 0..7 {
         let (x, seven) = (43.35 + i as f32 * 0.4667, i == 6);
         let (foot, top) = (v(x, 4.15, -8.86), v(x, 4.66, if seven { -8.72 } else { -8.98 }));
-        d.wire(&[foot, top], 0.045, if seven { [0.88, 0.88, 0.84] } else { [0.42, 0.24, 0.16] });
+        d.wire(&[foot, top], 0.045, if seven { [0.92, 0.92, 0.88] } else { [0.42, 0.24, 0.16] });
         d.p(PropS::Sphere, top, Vec3::splat(0.085), O, if seven { BRASS } else { RED }, M::Rubber);
+        if seven {
+            break;
+        }
         d.b(v(x, 4.0, -8.785), v(0.16, 0.13, 0.02), PAPER, M::Plaster);
         for k in 0..=i {
             d.b(v(x - 0.055 + k as f32 * 0.018, 4.0, -8.77), v(0.008, 0.08, 0.012), INK, M::Plaster);
         }
     }
     d.clue(Odd, v(46.0, 4.3, -8.74), "seven levers, six of them rusty: the seventh is polished by use");
-    // Its wire leaves the box and comes down to the hut. The six others go to the rails.
-    d.wire(&[v(46.3, 3.3, -8.75), v(47.06, 3.3, -9.2), v(47.12, 0.35, -9.2), v(48.2, 0.35, -6.9), v(48.2, 0.35, -6.3)], 0.035, [0.80, 0.80, 0.76]);
-    for (x, z) in [(47.35, -8.7), (48.0, -7.3)] {
-        d.b(v(x, 0.2, z), v(0.07, 0.4, 0.07), IRON, M::Steel);
-        d.p(PropS::Cylinder, v(x, 0.38, z), v(0.16, 0.05, 0.16), v(0.0, 0.0, Q), IRON, M::Steel);
+    // The same black 7 on white enamel three times: under the polished lever, on the wall beside it, on the mast of the hut.
+    d.mark_y = -1.17;
+    let seven = v(46.15, 3.96, -8.78);
+    d.k.prop(PropS::Box, seven, v(0.38, 0.46, 0.03), O, PAPER, M::Plaster, "secret plate");
+    d.figure("7", seven, Vec3::Z, 0.34, INK);
+    let behind = v(46.12, 5.10, -9.67);
+    d.k.prop(PropS::Box, behind, v(0.72, 0.84, 0.04), O, PAPER, M::Plaster, "secret plate");
+    d.figure("7", behind, Vec3::Z, 0.62, INK);
+    // Its wire goes from the foot of the lever out of the window, over to the mast and down to the door. The six others go to the rails.
+    let mast = v(48.6, 4.35, -6.42);
+    let pale = [0.96, 0.94, 0.86];
+    d.cable(&[v(46.15, 4.24, -8.76), v(46.62, 4.24, -8.72), v(46.62, 4.36, -8.2), mast - v(0.0, 0.0, 0.08), v(48.6, 2.42, -6.42), v(49.66, 2.42, -6.42), v(49.66, 2.42, -5.62), v(49.66, 1.9, -5.62)], 0.07, pale);
+    d.p(PropS::Cylinder, v(46.85, 4.36, -7.99), v(0.18, 0.05, 0.18), v(0.0, 0.0, Q), IRON, M::Steel);
+    d.clue(Wire, v(47.8, 4.40, -7.1), "the wire of lever 7 leaves the rails and ends at a hut");
+    d.wire(&[v(48.6, 0.0, -6.5), v(48.6, 5.45, -6.5)], 0.09, IRON);
+    // Two boards on the mast: one to the window by the lever, one to the yard.
+    for o in [-Vec3::X, -Vec3::Z] {
+        let c = v(48.6, 5.02, -6.5) + o * 0.09;
+        d.k.prop(PropS::Box, c, v(0.72, 0.84, 0.04), v(o.x.atan2(o.z), 0.0, 0.0), PAPER, M::Plaster, "secret plate");
+        d.figure("7", c, o, 0.62, INK);
     }
-    d.clue(Wire, v(48.0, 0.45, -7.3), "one signal wire turns away from the rails and enters a hut");
+    d.figure("7", v(47.75, 1.35, -6.3), -Vec3::Z, 1.2, PAPER);
     // Door without a handle.
     for y in [-0.75, 0.75] {
         d.on_panel(PropS::Box, [0.0, y, 0.015], [1.3, 0.1, 0.03], IRON, M::Steel);
+    }
+    d.figure("7", d.s.panel.solid.center + Vec3::X * 0.08, Vec3::X, 1.1, PAPER);
+    for mut x in d.k.l.props.split_off(d.k.l.props.len() - 2) {
+        x.center -= d.s.panel.solid.center;
+        d.s.panel.look.push(x);
     }
     let q = d.foot();
     d.words("LAMPEN", q + v(0.03, 2.35, 0.0), Vec3::X, 0.13, INK, PAPER);
     d.light_line(WARM, "lamplight under a steel door that has no handle");
     d.arc([0.66, 0.60, 0.50], "the door has swept the gravel");
-    // A small signal on the roof: dark, then green. Seen from the window by the lever.
-    let sig = v(48.9, 2.95, -5.7);
-    d.wire(&[v(48.9, 2.6, -5.7), sig], 0.05, IRON);
-    d.p(PropS::Sphere, sig, Vec3::splat(0.2), O, IRON, M::Glass);
+    // The lamp on an arm of the mast lights boards, wire and wall; when the lever is pulled it goes green. Seen from the window by the lever.
+    let sig = v(48.6, 3.45, -7.30);
+    d.wire(&[v(48.6, 3.66, -6.5), sig + Vec3::Y * 0.21], 0.05, IRON);
+    d.p(PropS::Cone, sig + Vec3::Y * 0.16, v(0.42, 0.14, 0.42), O, IRON, M::Steel);
+    d.k.glow(PropS::Sphere, sig, Vec3::splat(0.2), O, WARM, 3.0, "secret signal");
+    d.only_before();
     d.k.glow(PropS::Sphere, sig, Vec3::splat(0.22), O, [0.35, 1.0, 0.55], 4.0, "secret signal");
     d.only_after();
+    d.s.lamp_before = Some(Glow { pos: sig - Vec3::Z * 0.15, color: WARM, lumens: 20_000.0, range: 7.0 });
     let t = d.s.find.at;
     d.p(PropS::Cylinder, t + v(0.0, 0.08, -0.3), v(0.16, 0.22, 0.16), O, RED, M::SheetMetal);
     d.b(t + v(0.02, 0.0, 0.05), v(0.24, 0.012, 0.32), PAPER, M::Fabric);
@@ -319,17 +362,29 @@ fn m7(l: &LevelDef) -> Secret8 {
     for (x, y, c) in [(-0.35, 0.3, [0.24, 0.30, 0.16]), (0.25, -0.2, [0.50, 0.50, 0.30]), (0.1, 0.7, [0.24, 0.30, 0.16]), (-0.2, -0.7, [0.50, 0.50, 0.30])] {
         d.on_panel(PropS::Sphere, [x, y, 0.01], [0.6, 0.34, 0.03], c, M::Fabric);
     }
-    // The hem moves in the wind of a gap in the roof behind it.
-    let q = d.foot();
-    for i in 0..4 {
-        d.k.prop(PropS::Box, q + v(-0.5 + i as f32 * 0.33, 0.16, 0.05), v(0.28, 0.32, 0.02), O, [0.44, 0.48, 0.28], M::Fabric, "draught hem");
+    // One corner of the hem hangs folded up: behind it is dark, and the toe of a boot.
+    let (q, low) = (d.foot(), -d.s.panel.solid.size.y * 0.5);
+    d.on_panel(PropS::Wedge, [-0.27, low + 0.43, 0.012], [0.86, 0.86, 0.03], INK, M::Fabric);
+    d.on_panel(PropS::Wedge, [-0.25, low + 0.47, 0.045], [0.80, 0.78, 0.03], [0.80, 0.76, 0.52], M::Fabric);
+    d.s.panel.look.last_mut().unwrap().rot = v(0.0, 0.0, PI);
+    let tan = [0.74, 0.42, 0.20];
+    // One boot stands, of the other only the toe comes out.
+    d.b(q + v(-0.55, 0.23, 0.04), v(0.15, 0.36, 0.05), tan, M::Rubber);
+    for x in [-0.55, -0.30] {
+        d.p(PropS::Sphere, q + v(x, 0.075, 0.14), v(0.16, 0.15, 0.36), O, tan, M::Rubber);
+        d.b(q + v(x, 0.015, 0.14), v(0.15, 0.03, 0.34), INK, M::Rubber);
+    }
+    d.clue(Odd, q + v(-0.5, 0.2, 0.12), "a corner of the cloth is folded up: a dark gap and a boot");
+    // The rest of the hem moves in the wind of a gap in the roof behind it.
+    for i in 0..3 {
+        d.k.prop(PropS::Box, q + v(0.15 + i as f32 * 0.21, 0.16, 0.05), v(0.20, 0.32, 0.02), O, [0.44, 0.48, 0.28], M::Fabric, "draught hem");
         d.only_before();
     }
-    d.clue(Draught, q + v(0.0, 0.2, 0.08), "the hem of a cloth on a wall moves in still air");
-    let mud = [0.34, 0.24, 0.15];
-    d.prints(v(-41.0, 0.0, -63.9), v(-50.2, 0.0, -65.2), mud);
-    d.prints(v(-50.2, 0.0, -65.2), v(-50.5, 0.0, -67.0), mud);
-    d.clue(Habit, v(-50.4, 0.03, -66.8), "muddy boots go up to the cloth and none come back");
+    d.clue(Draught, q + v(0.36, 0.2, 0.08), "the hem of a cloth on a wall moves in still air");
+    let mud = [0.20, 0.12, 0.07];
+    d.prints(v(-41.0, 0.0, -63.9), v(-50.6, 0.0, -65.2), mud);
+    d.prints(v(-50.6, 0.0, -65.2), v(-50.95, 0.0, -66.85), mud);
+    d.clue(Habit, v(-50.9, 0.03, -66.6), "muddy boots go up to the cloth and none come back");
     let r = d.s.room.min;
     for i in 0..4 {
         for (row, y) in [(0, 0.34f32), (1, 1.5)] {
@@ -359,14 +414,21 @@ fn m8(l: &LevelDef) -> Secret8 {
     d.on_panel(PropS::Box, [-0.08, 0.25, 0.008], [0.03, 0.8, 0.012], shine, M::Glass);
     let q = d.foot();
     d.words("COOLING 4", q + v(0.0, 2.4, 0.03), Vec3::Z, 0.13, INK, PAPER);
-    // It cools nothing: a bundle of telephone cable as thick as an arm goes in.
-    for (i, c) in [[0.90, 0.60, 0.12], [0.16, 0.34, 0.62], [0.80, 0.80, 0.76]].into_iter().enumerate() {
-        let o = i as f32 * 0.09;
-        d.wire(&[v(13.0, 18.05, -7.2 - o), v(16.35 - o, 18.05, -7.2 - o), v(16.35 - o, 18.05, -11.74), v(16.35 - o, 18.5, -11.74), v(16.35 - o, 18.5, -11.85)], 0.07, c);
+    // It cools nothing: one yellow telephone cable, thick as an arm, comes over the parapet, crosses the roof and ends in the fuse box.
+    d.mark_y = 0.50;
+    let (a, b) = (v(14.6, 18.07, -6.3), v(p.x, 18.07, -8.9));
+    let way = [v(14.6, 18.96, -5.02), v(14.6, 18.96, -5.32), v(14.6, 18.07, -5.32), a, b, v(p.x, 18.07, -11.72), v(p.x, p.y - 0.12, -11.72)];
+    // It lies on a black rubber mat, so it stands out from the roof by night and by day.
+    for (i, on) in [Vec3::Y, -Vec3::Z, Vec3::Y, Vec3::Y, Vec3::Y, Vec3::Z].into_iter().enumerate() {
+        d.k.span(PropS::Box, way[i] - on * 0.06, way[i + 1] - on * 0.06, 0.34, 0.02, INK, M::Rubber, "secret mat");
     }
-    d.clue(Wire, v(16.2, 18.12, -9.0), "telephone cables run into a cooling unit");
+    let from = d.k.l.props.len();
+    d.cable(&way, 0.12, [1.0, 0.80, 0.10]);
+    // Paint that keeps its own colour in the blue of the roof.
+    d.k.l.props[from..].iter_mut().for_each(|x| x.emissive = 1.0);
+    d.clue(Wire, a.lerp(b, 0.6) + Vec3::Y * 0.07, "a telephone cable runs across the roof into the fuse box of a cooling unit");
     d.light_line(COLD, "light under a machine that makes no sound");
-    d.arc([0.80, 0.80, 0.78], "the roof felt is scraped in a quarter circle");
+    d.arc([1.0, 1.0, 0.98], "the roof felt is scraped in a quarter circle");
     let r = d.s.room.min;
     for i in 0..3 {
         let c = r + v(0.22, 0.95, 0.75 + i as f32 * 0.64);
@@ -469,16 +531,26 @@ fn m11(l: &LevelDef) -> Secret8 {
     let n = Nook { r: [-19.1, -2.9, -16.5, -0.2], y: 0.0, h: 3.0, walls: &[N, W, E], door: (N, -18.7), roof: true, how: Lift, skin: Some((M::Concrete, [0.42, 0.46, 0.48])), panel: Some((M::Steel, [0.36, 0.42, 0.46])), latch: At(v(-20.84, 0.62, -2.5), Vec3::X), word: "TURN DIAL", work: Work::Crank, lamp: COLD };
     let mut d = Dress::new(l, n, f);
     let p = d.s.latch;
-    d.p(PropS::Cylinder, p, v(0.24, 0.07, 0.24), v(0.0, 0.0, Q), [0.86, 0.88, 0.88], M::Steel);
+    d.p(PropS::Cylinder, p, v(0.32, 0.07, 0.32), v(0.0, 0.0, Q), [0.86, 0.88, 0.88], M::Steel);
     d.p(PropS::Cylinder, p + v(0.04, 0.0, 0.0), v(0.1, 0.05, 0.1), v(0.0, 0.0, Q), INK, M::Steel);
-    d.b(p + v(0.045, 0.08, 0.0), v(0.02, 0.05, 0.02), RED, M::Steel);
-    // Two hydraulic hoses leave the safe and climb the wall beside it.
-    for (i, c) in [[0.90, 0.56, 0.10], [0.86, 0.86, 0.82]].into_iter().enumerate() {
-        let o = i as f32 * 0.11;
-        let z = -1.7 + o;
-        d.wire(&[v(-20.9, 0.12 + o, -2.0 + o), v(-20.2, 0.05, z), v(-19.55, 0.05, z), v(-19.36, 0.3 + o, z), v(-19.36, 2.5, z), v(-19.25, 2.5, z)], 0.06, c);
+    d.b(p + v(0.045, 0.11, 0.0), v(0.02, 0.07, 0.03), RED, M::Steel);
+    d.mark_y = -0.37;
+    // A small lamp on the safe, bent over the dial. High enough that its printed halo leaves dial and mark free.
+    let lamp = p + v(0.26, 0.86, 0.0);
+    d.wire(&[p + v(-0.25, 0.38, 0.0), p + v(-0.25, 0.96, 0.0), lamp + v(0.0, 0.07, 0.0)], 0.035, IRON);
+    d.p(PropS::Cone, lamp + Vec3::Y * 0.06, v(0.24, 0.12, 0.24), O, [0.86, 0.88, 0.88], M::Steel);
+    d.k.glow(PropS::Sphere, lamp, Vec3::splat(0.09), O, WARM, 3.0, "secret bulb");
+    d.only_before();
+    d.s.lamp_before = Some(Glow { pos: lamp + v(0.12, 0.0, 0.0), color: WARM, lumens: 2_500.0, range: 2.4 });
+    // Two hydraulic hoses leave the safe, cross the floor, climb the corner and end in the ram over the panel.
+    let ram = d.s.panel.solid.center.with_y(2.62) - Vec3::Z * 0.17;
+    for (o, c) in [(0.0, [1.0, 0.62, 0.10]), (0.13, [0.92, 0.92, 0.88])] {
+        let (z, x) = (-2.24 + o, -19.08 + o);
+        d.cable(&[v(-20.88, 0.16, z), v(-20.55, 0.05, z), v(-19.46 - o, 0.05, -3.17 - o), v(x, 0.05, -3.17), v(x, 2.70 - o, -3.17), v(ram.x, 2.70 - o, -3.17)], 0.09, c);
     }
-    d.clue(Wire, v(-19.9, 0.15, -1.65), "two hydraulic hoses come out of a safe");
+    d.wire(&[ram - Vec3::Y * 0.30, ram + Vec3::Y * 0.30], 0.18, [0.62, 0.68, 0.70]);
+    d.on_panel(PropS::Box, [0.0, 1.0, 0.05], [0.10, 0.36, 0.08], [0.86, 0.88, 0.88], M::Steel);
+    d.clue(Wire, v(-20.0, 0.12, -2.75), "two hydraulic hoses come out of a safe and go up to a wall");
     for x in [-0.45, 0.45] {
         for y in [-0.8, 0.0, 0.8] {
             d.on_panel(PropS::Sphere, [x, y, 0.01], [0.09, 0.09, 0.05], [0.70, 0.74, 0.76], M::Steel);

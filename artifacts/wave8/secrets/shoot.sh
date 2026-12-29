@@ -1,5 +1,5 @@
 #!/bin/bash
-# Pictures of the hidden places: bash artifacts/wave8/secrets/shoot.sh <look|take> <level>...   (at most 7 levels per hold)
+# Pictures of the hidden places: bash artifacts/wave8/secrets/shoot.sh <look|take|clue> <level>...   (at most 7 levels per hold, 15 with clue)
 # Frames go to scratch/w8/secrets/<look|take>_m<id>. Holds the window lock for the whole batch, never runs without it.
 cd "$(dirname "$0")/../../.." || exit 1
 W="$HOME/.hermes/cache/scratch/w8"; LOCK="$W/gpu.lock"; OUT="$W/secrets"; BIN="$OUT/bin/combat_operation"; mkdir -p "$OUT/bin"
@@ -15,9 +15,10 @@ done
 [ -n "$got" ] || { echo "lock busy, nothing was run"; exit 1; }
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 for id in "$@"; do
-  sc="secret8_m$id"; [ "$kind" = take ] && sc="secret8_take_m$id"
+  sc="secret8_m$id"; [ "$kind" = take ] && sc="secret8_take_m$id"; [ "$kind" = clue ] && sc="secret8_clue_m$id"
   dir="$OUT/${kind}_m$id"; rm -rf "$dir"
-  at=$(awk -v i="$id" '$1 == i { print $2 }' "$W/secret_spawns.txt")
+  key="$id"; [ "$kind" = clue ] && key="clue_$id"
+  at=$(awk -v i="$key" '$1 == i { print $2 }' "$W/secret_spawns.txt")
   if [ "$kind" = take ]; then export CO_MISSION_TEST_DEBRIEF="${DEBRIEF:-18}"; fi
   CO_AI_PASSIVE=1 CO_LIGHT_SPAWN="$at" "$BIN" --scenario "$sc" --shots "$dir" --width "${WIDTH:-960}" --height "${HEIGHT:-540}" >"$OUT/${kind}_m$id.log" 2>&1
   echo "M$id $(grep -ac SUMMARY "$OUT/${kind}_m$id.log") summary, $(ls "$dir"/*.png 2>/dev/null | wc -l | tr -d ' ') pictures $(grep -a panicked "$OUT/${kind}_m$id.log" | cut -c1-200)"

@@ -112,6 +112,11 @@ pub struct Ghost {
     pub hunters: u8,
 }
 
+/// U2: the ring wave 7's radar has just drawn. Writer: DISC7, after its size has eased. Reader: GAUGE, which hangs the light moon on it.
+/// None = nobody draws it yet: the wave 6 disc.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct RadarRing(pub Option<co_core::gauge::Ring>);
+
 /// A1: what the agent's hands do now. Writer: SWITCH (doors, switches). Reader: GAIT (`animation.rs`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum HandAct {
@@ -139,6 +144,7 @@ pub(super) fn register(app: &mut App) {
         .init_resource::<Enclosure>()
         .init_resource::<Ghost>()
         .init_resource::<HandWork>()
+        .init_resource::<RadarRing>()
         .add_event::<BeamCaught>()
         .add_event::<Switched>()
         .add_event::<DoorPush>();

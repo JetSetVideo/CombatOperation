@@ -9,6 +9,8 @@ NX=$(command -v cargo-nextest || echo "$HOME/.cargo/bin/cargo-nextest")
 build() { cargo build -p co_game 2>&1 | grep -E -A6 '^error|Finished' | tail -${1:-40}; return "${PIPESTATUS[0]}"; }
 # Runs the game with the window lock held; gives the lock back whatever happens.
 play() {
+  # The owner works on this Mac: no game windows unless he says so (`touch ~/.hermes/cache/scratch/w8/windows_ok`).
+  [ -e "$HOME/.hermes/cache/scratch/w8/windows_ok" ] || { echo "no game windows: the owner asked for none; use tests"; return 1; }
   local got=
   for _ in $(seq 180); do
     if mkdir "$LOCK" 2>/dev/null; then got=1; break; fi

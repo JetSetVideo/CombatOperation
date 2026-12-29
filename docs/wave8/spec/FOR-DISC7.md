@@ -15,7 +15,7 @@ let ring = co_core::gauge::Ring {
 };
 ```
 Take the size AFTER `follow`, so that the moon glides with the ring. Plugins do not import each other: PARENT has to add a resource for it in `state/wave8.rs`
-(suggestion `RadarRing(pub co_core::gauge::Ring)`, writer DISC7, reader GAUGE). Order: your system, then mine; today mine runs `.after(CoSet::Hud).before(CoSet::Harness)`.
+(DONE by PARENT: `RadarRing(pub Option<co_core::gauge::Ring>)`; write `Some(ring)` every frame, `gauges.rs` already reads it). Order: your system, then mine; today mine runs `.after(CoSet::Hud).before(CoSet::Harness)`.
 
 ## 2. Calls
 | Call | Gives |

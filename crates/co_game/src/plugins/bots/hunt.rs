@@ -96,6 +96,8 @@ pub struct HuntRt {
     test: Option<Vec<f32>>,
     /// The way each shooter's last round flew, and when.
     flights: Vec<(EntityId, Vec3, f32)>,
+    /// GOLIATH, once his brain runs: his fire is a friend's.
+    pub robot: Option<EntityId>,
     pub guesses: u32,
     // telemetry
     pub looks: u32,
@@ -117,7 +119,7 @@ type Errand2 = (u32, u32, Vec3);
 
 impl Default for HuntRt {
     fn default() -> Self {
-        HuntRt { n1: !w8_off("N1"), n2: !w8_off("N2"), law: default(), areas: default(), version: 0, men: vec![], walk: default(), back: default(), regroup: 0.0, tick: 0, flank_wait: 0.0, dark: vec![], doors: vec![], gone: vec![], push: vec![], test: None, flights: vec![], guesses: 0, looks: 0, cleared: 0, words: 0, flanks: 0, odds: [0; 5], errands_done: 0, doubts: 0, us: 0.0, us_max: 0.0, cpu: 0.0, cpu_max: 0.0 }
+        HuntRt { n1: !w8_off("N1"), n2: !w8_off("N2"), law: default(), areas: default(), version: 0, men: vec![], walk: default(), back: default(), regroup: 0.0, tick: 0, flank_wait: 0.0, dark: vec![], doors: vec![], gone: vec![], push: vec![], test: None, flights: vec![], robot: None, guesses: 0, looks: 0, cleared: 0, words: 0, flanks: 0, odds: [0; 5], errands_done: 0, doubts: 0, us: 0.0, us_max: 0.0, cpu: 0.0, cpu_max: 0.0 }
     }
 }
 
@@ -1304,6 +1306,30 @@ mod tests {
             assert!(p.distance(want) < 0.5, "{kind:?} at {d} m told him {p}");
         }
         assert_eq!(run(50.0, Rank::Regular, NoiseKind::Gunshot, false), Some(place), "control: wave 6 knew");
+    }
+
+    /// GOLIATH is no `Bot`: his shots, rounds that pass and near misses must not send the guards after his muzzle as after an enemy.
+    #[test]
+    fn goliaths_fire_is_a_friends() {
+        let run = |robot: Option<EntityId>| {
+            let mut y = Yard::new(&[(Vec3::ZERO, 0.0, Rank::Regular)], &[], true, true);
+            y.w.resource_mut::<AiWorld>().hunt.robot = robot;
+            y.wait(0.1);
+            let e = y.man(0);
+            let id = y.w.get::<Actor>(e).unwrap().id;
+            let (at, by) = (Vec3::new(0.0, 2.0, 14.0), EntityId(900));
+            for (pos, loudness, kind) in [(at, 1.0, NoiseKind::Gunshot), (Vec3::new(0.5, 1.6, 0.0), 0.5, NoiseKind::Crack)] {
+                y.w.send_event(SimEvent(GameEvent::Noise { pos, loudness, kind, source: by }));
+            }
+            y.w.send_event(SimEvent(GameEvent::NearMiss { victim: id, shooter: by, pos: Vec3::new(0.5, 1.6, 0.0), distance: 0.5 }));
+            y.tick(FAR, Vec3::ZERO);
+            let b = y.w.get::<Brain>(e).unwrap();
+            (b.crack_supp, b.w6.shot_at.is_some())
+        };
+        let (friend, enemy) = (run(Some(EntityId(900))), run(None));
+        println!("GOLIATH as a friend {friend:?}, as an enemy {enemy:?}");
+        assert_eq!(friend, (0.0, false));
+        assert!(enemy.0 > 0.0 && enemy.1, "control: an unknown gun is an enemy's");
     }
 
     fn lamp_room(y: &mut Yard) -> Vec3 {

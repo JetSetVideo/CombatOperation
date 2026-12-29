@@ -110,6 +110,167 @@ fn clues_are_honest() {
     }
 }
 
+/// Flat linear colour of a solid; without its own colour that of its material (`plugins/world.rs::material_color`).
+fn flat(m: M, c: Option<[f32; 3]>) -> [f32; 3] {
+    c.unwrap_or(match m {
+        M::Wood | M::Plywood => srgb(0.72, 0.48, 0.26),
+        M::Drywall | M::Plaster => srgb(0.92, 0.89, 0.80),
+        M::Brick => srgb(0.70, 0.30, 0.22),
+        M::Concrete | M::ReinforcedConcrete => srgb(0.66, 0.67, 0.66),
+        M::Steel | M::SheetMetal => srgb(0.38, 0.45, 0.52),
+        M::Sand => srgb(0.90, 0.80, 0.55),
+        M::Dirt => srgb(0.55, 0.47, 0.33),
+        _ => srgb(0.8, 0.8, 0.8),
+    })
+}
+
+/// Colour of what stands behind `p`, seen along `d`: soot or enamel, else the nearest solid, else the ground.
+fn behind(l: &LevelDef, s: &Secret8, p: Vec3, d: Vec3) -> Option<[f32; 3]> {
+    let on = |x: &PropDef| (x.tag == "secret soot" || x.tag == "secret plate") && {
+        let back = x.center - p;
+        let side = back - d * back.dot(d);
+        back.dot(d) > -0.03 && back.dot(d) < 0.25 && side.y.abs() < x.size.y * 0.5 && side.with_y(0.0).length() < x.size.x.max(x.size.z) * 0.5
+    };
+    if let Some(x) = s.props.iter().find(|x| on(x)) {
+        return Some(x.color);
+    }
+    let ray = Ray::new(p - d * 0.03, d);
+    // The boards of a floor and the mat under a cable are pieces, not solids.
+    let mats = l.props.iter().filter(|x| x.shape == S::Box && x.rot == Vec3::ZERO).map(|x| (x.center, x.size, x.color));
+    let mats = mats.chain(s.props.iter().filter(|x| x.tag == "secret mat").map(|x| {
+        let [a, b] = ends(x);
+        ((a + b) * 0.5, (b - a).abs().max(Vec3::new(if x.size.x > 0.2 && (b - a).x.abs() < 0.1 { 0.3 } else { 0.02 }, 0.02, 0.02)), x.color)
+    }));
+    let mats = mats.filter_map(|(c, size, col)| Aabb::from_center_half(c, size * 0.5).ray(&ray, 0.25).map(|h| (h.t_enter, col)));
+    let hit = l.solids.iter().filter(|x| x.material != M::Glass).filter_map(|x| bx(x).ray(&ray, 0.25).map(|h| (h.t_enter, flat(x.material, x.color)))).chain(mats).min_by(|a, b| a.0.total_cmp(&b.0));
+    hit.map(|h| h.1).or((d.y < -0.9 && p.y < 0.2).then_some(l.ground_color))
+}
+
+/// Two ends of a straight piece.
+fn ends(p: &PropDef) -> [Vec3; 2] {
+    let h = Quat::from_rotation_y(p.rot.x) * Quat::from_rotation_x(p.rot.y) * Quat::from_rotation_z(p.rot.z) * Vec3::Y * p.size.y * 0.5;
+    [p.center - h, p.center + h]
+}
+
+/// Paint that marks the way stands out from what it is on, and the chalk is read from 4 m: big, in sight, without a glow.
+#[test]
+fn marks_stand_out() {
+    let mut faults = vec![];
+    for (l, s) in all() {
+        let m = s.mission;
+        let shut = with(&l, &s, true);
+        let w = Walk::new(&shut);
+        let mut seen = std::collections::BTreeMap::<&str, f32>::new();
+        for p in s.props.iter().chain(&s.before) {
+            let tag = p.tag.split(" sign:").next().unwrap();
+            // Contrast at least: chalk and figures 4.5, traces on the floor 1.8, cables 2.
+            let (min, dirs) = match tag {
+                "secret chalk" => (4.5, vec![-s.latch_out]),
+                "secret figure" => (4.5, vec![-(Quat::from_rotation_y(p.rot.x) * Vec3::Z)]),
+                "secret print" | "secret scratch" | "secret groove" | "secret water" => (1.8, vec![Vec3::NEG_Y]),
+                "secret cable" => (2.0, vec![Vec3::NEG_Y, Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z]),
+                _ => continue,
+            };
+            for d in dirs {
+                // Ends of a cable go into things on purpose: only its middle is asked.
+                let Some(on) = behind(&shut, &s, p.center, d) else { continue };
+                let c = contrast(luminance(p.color), luminance(on));
+                let e = seen.entry(tag).or_insert(f32::MAX);
+                *e = e.min(c);
+                if c < min {
+                    faults.push(format!("M{m}: {tag} at {:.2} has contrast {c:.2} on {on:.2?}, wanted {min}", p.center));
+                }
+            }
+        }
+        println!("M{m} {seen:.1?}");
+        assert!(seen.contains_key("secret chalk"), "M{m}: the chalk hangs in the air");
+        let chalk: Vec<_> = s.props.iter().filter(|p| p.tag == "secret chalk").collect();
+        assert_eq!(chalk.len(), 3, "M{m}");
+        assert!(chalk.iter().all(|p| p.emissive == 0.0 && p.size.x >= 0.05), "M{m}: the chalk glows or is thin");
+        assert!(chalk[..2].iter().all(|p| p.size.y >= 0.28), "M{m}");
+        // At least three places 3.5 to 5 m away, out of reach of the tag (1.6 m), from which the whole mark is free.
+        let far = w.reached().filter(|q| (3.5..5.0).contains(&(*q - chalk[0].center).with_y(0.0).length()) && chalk.iter().all(|c| sees(&shut, *q + Vec3::Y * 1.62, c.center + s.latch_out * 0.02, 0.0))).count();
+        assert!(far >= 3, "M{m}: the chalk is seen from {far} places 4 m away");
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// Every cable that is a clue is ONE run from the thing that is worked (or its lamp) to what it moves. M5: from lever 7 to the hut.
+#[test]
+fn cables_join_both_ends() {
+    let near = |p: Vec3, [a, b]: [Vec3; 2]| {
+        let t = ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
+        p.distance(a.lerp(b, t))
+    };
+    // Pieces that hang together with the piece at `from`.
+    let run = |rods: &[[Vec3; 2]], from: Vec3| -> Vec<[Vec3; 2]> {
+        let mut got: Vec<_> = rods.iter().filter(|r| near(from, **r) < 0.6).copied().collect();
+        while let Some(n) = rods.iter().find(|r| !got.contains(r) && got.iter().any(|g| r.iter().any(|p| near(*p, *g) < 0.03) || g.iter().any(|p| near(*p, **r) < 0.03))) {
+            got.push(*n);
+        }
+        got
+    };
+    let mut done = vec![];
+    for (l, s) in all() {
+        let m = s.mission;
+        let rods: Vec<_> = s.props.iter().filter(|p| p.tag == "secret cable").map(ends).collect();
+        if rods.is_empty() {
+            continue;
+        }
+        let p = &s.panel.solid;
+        // Where it has to arrive: M8's comes from the street into the box, the others go from the hand to the panel.
+        let to = |q: Vec3| q.distance(q.clamp(p.center - p.size * 0.5, p.center + p.size * 0.5));
+        let joined = |rods: &[[Vec3; 2]]| {
+            let r = run(rods, s.latch);
+            let hand = r.iter().any(|x| near(s.latch, *x) < 0.6);
+            let end = if m == 8 { r.iter().flatten().any(|q| q.distance(v(14.6, 18.95, -5.3)) < 0.1) } else { r.iter().flatten().any(|q| to(*q) < 0.6) };
+            hand && end
+        };
+        assert!(joined(&rods), "M{m}: the cable does not join both ends");
+        // Control: one piece out of the middle is missed.
+        if m == 5 {
+            for i in 1..rods.len() - 1 {
+                let mut cut = rods.clone();
+                cut.remove(i);
+                assert!(!joined(&cut), "M5: nobody misses piece {i}");
+            }
+            // Out of doors and at the lever it is in sight.
+            let shut = with(&l, &s, true);
+            let w = Walk::new(&shut);
+            for [a, b] in &rods {
+                let mid = a.lerp(*b, 0.5);
+                let n = w.reached().filter(|q| q.distance(mid) < 9.0 && sees(&shut, *q + Vec3::Y * 1.62, mid, 0.08)).count();
+                assert!(n >= 6, "M5: piece at {mid} seen from {n} places");
+            }
+            // And a 7 stands at both ends.
+            let sevens: Vec<_> = s.props.iter().filter(|p| p.tag.ends_with("sign:7")).map(|p| p.center).collect();
+            assert!(sevens.iter().any(|q| q.distance(s.latch) < 1.0) && sevens.iter().any(|q| s.room.center().distance(*q) < 3.0));
+        }
+        done.push(m);
+    }
+    assert_eq!(done, [2, 5, 8, 11]);
+}
+
+/// M11: from one place 3.5 to 5 m away he sees dial, chalk, and both hoses at the safe and on the wall, and the lamp hangs clear of them.
+#[test]
+fn the_safe_and_the_panel_are_seen_together() {
+    let l = level(11).unwrap();
+    let s = secret(&l).unwrap();
+    let shut = with(&l, &s, true);
+    let mut marks: Vec<Vec3> = s.props.iter().filter(|p| p.tag == "secret chalk").map(|p| p.center + s.latch_out * 0.02).collect();
+    assert!(s.props.iter().filter(|p| p.tag == "secret chalk").all(|p| p.center.y - p.size.y * 0.5 > 0.0), "the chalk is in the floor");
+    let lamp = s.lamp_before.unwrap().pos;
+    assert!(marks.iter().chain([&s.latch]).all(|p| p.distance(lamp) > 0.6), "the halo of the lamp covers the dial or the chalk");
+    marks.push(s.latch + s.latch_out * 0.05);
+    let hoses: Vec<_> = s.props.iter().filter(|p| p.tag == "secret cable").map(|p| p.center).collect();
+    let n = Walk::new(&shut).reached().filter(|q| {
+        let eye = *q + Vec3::Y * 1.62;
+        let part = |at: &dyn Fn(Vec3) -> bool| hoses.iter().filter(|h| at(**h) && sees(&shut, eye, **h, 0.08)).count() >= 2;
+        (3.5..5.0).contains(&(*q - s.latch).with_y(0.0).length()) && marks.iter().all(|m| sees(&shut, eye, *m, 0.0)) && part(&|h| h.y < 0.3) && part(&|h| h.y > 1.0)
+    }).count();
+    assert!(n >= 2, "seen together from {n} places");
+}
+
 /// Does the way from `a` to `b` pass within 0.8 m of `s`?
 fn seg(a: Vec3, b: Vec3, s: &SolidDef) -> bool {
     let c = bx(s);

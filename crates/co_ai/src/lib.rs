@@ -95,7 +95,7 @@ pub fn acoustic_transmission<O: Occluder + ?Sized>(occ: &O, a: Vec3, b: Vec3) ->
     let mut origin = a;
     let mut left = len;
     let mut t = 1.0;
-    for _ in 0..MAX_CROSSINGS {
+    for _ in 0..4 * MAX_CROSSINGS {
         let Some((m, h)) = occ.first_hit(&Ray { origin, dir }, left) else { return t };
         let thick = h.thickness().min(left);
         let keep = (1.0 - m.props().acoustic_absorption).clamp(0.0, 1.0);
@@ -103,7 +103,8 @@ pub fn acoustic_transmission<O: Occluder + ?Sized>(occ: &O, a: Vec3, b: Vec3) ->
         if t < 1e-3 {
             return 0.0;
         }
-        let step = h.t_exit + 1e-3;
+        // From face to face: a wall that begins inside a pane counts too.
+        let step = h.t_enter + 1e-3;
         origin += dir * step;
         left -= step;
         if left <= 0.0 {
@@ -119,6 +120,18 @@ mod tests {
 
     fn wall(m: MaterialId, thick: f32) -> SolidList {
         SolidList(vec![(Aabb::from_center_half(Vec3::new(0.0, 1.5, 0.0), Vec3::new(5.0, 1.5, thick * 0.5)), m)])
+    }
+
+    /// A brick wall that begins inside the thickness of a pane was stepped over from the pane's side.
+    #[test]
+    fn a_wall_behind_a_pane_muffles_from_both_sides() {
+        let at = |z0: f32, z1: f32| Aabb::new(Vec3::new(-5.0, 0.0, z0), Vec3::new(5.0, 3.0, z1));
+        let occ = SolidList(vec![(at(-0.05, 0.05), MaterialId::Glass), (at(0.0, 0.4), MaterialId::Brick)]);
+        let (a, b) = (Vec3::new(0.0, 1.5, -5.0), Vec3::new(0.0, 1.5, 5.0));
+        let (forth, back) = (acoustic_transmission(&occ, a, b), acoustic_transmission(&occ, b, a));
+        let pane = acoustic_transmission(&SolidList(occ.0[..1].to_vec()), a, b);
+        println!("SOUND forth {forth:.3} back {back:.3}, pane alone {pane:.3}");
+        assert!(forth < 0.5 * pane && (forth - back).abs() < 1e-4);
     }
 
     #[test]

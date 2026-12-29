@@ -3,7 +3,38 @@
 use co_core::{Aabb, Ray, Vec3};
 use co_world::maps::{level, secrets8::secret};
 
+/// Where somebody who just walks by stands, and what he looks at: farther from the latch than its tag shows (1.6 m).
+const WALK: [(&str, [f32; 3], [f32; 3]); 15] = [
+    ("0", [-15.9, 0.0, -19.9], [-17.1, 1.9, -23.4]),
+    ("1", [24.6, 0.0, 51.4], [27.2, 1.6, 55.3]),
+    ("2", [26.4, 1.5, 6.4], [30.3, 3.5, 5.9]),
+    ("3", [38.0, 0.0, -71.2], [33.6, 1.0, -73.3]),
+    ("4", [-49.0, 4.9, -13.0], [-47.5, 5.7, -17.0]),
+    ("5", [44.6, 3.2, -5.0], [45.3, 4.5, -8.7]),
+    ("5b", [52.5, 0.0, -10.5], [49.2, 2.8, -6.2]),
+    ("5c", [44.0, 3.2, -7.8], [49.0, 4.9, -6.9]),
+    ("6", [-66.0, 0.0, -45.6], [-70.1, 1.9, -47.5]),
+    ("7", [-48.6, 0.0, -63.0], [-50.6, 1.9, -67.1]),
+    ("8", [16.2, 18.0, -7.4], [17.2, 19.6, -11.8]),
+    ("9", [2.0, 5.0, -43.1], [-1.0, 7.0, -46.6]),
+    ("10", [-43.4, 0.0, -16.2], [-39.5, 1.6, -18.6]),
+    ("11", [-17.4, 0.0, -4.9], [-18.7, 1.5, -3.1]),
+    ("11b", [-17.2, 0.0, -4.2], [-20.6, 1.7, -3.1]),
+];
+
 fn main() {
+    // `clue_<name> x,y,z,yaw` for the pictures of `shoot.sh clue`: the camera of the game, nothing scripted but the look.
+    for (name, at, look) in WALK {
+        let id: u32 = name.trim_end_matches(['b', 'c']).parse().unwrap();
+        let s = secret(&level(id).unwrap()).unwrap();
+        let (at, look) = (Vec3::from(at), Vec3::from(look));
+        assert!((at - s.latch).with_y(0.0).length() > 2.2, "{name}: the tag would show");
+        let aim = format!("point:{:.2},{:.2},{:.2}", look.x, look.y, look.z);
+        let j = serde_json::json!({"mission": id, "duration": 3.3, "shot_every": 0, "god": true, "shots_at": [2.7], "keys": [{"t": 0, "aim_at": aim, "label": "clue"}]});
+        std::fs::write(format!("crates/co_game/scenarios/secret8_clue_m{name}.json"), serde_json::to_string(&j).unwrap()).unwrap();
+        let d = look - at;
+        println!("clue_{name} {:.2},{:.2},{:.2},{:.0}", at.x, at.y, at.z, (-d.x).atan2(-d.z).to_degrees());
+    }
     for id in 0..=11u32 {
         let l = level(id).unwrap();
         let s = secret(&l).unwrap();
