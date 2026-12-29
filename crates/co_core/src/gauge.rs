@@ -8,7 +8,7 @@ use std::f32::consts::{PI, TAU};
 /// Every number of the instrument. Pixels are at UI scale 1 (window 900 px high).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GaugeLaw {
-    /// Radius of the moon, px, 15.3..=20. 26 px across in the smallest window is the floor.
+    /// Radius of the moon, px, 26..=28. 44 px across in the smallest window is the floor: at 27 px nobody saw it (PARENT, gate 8.3).
     pub moon_px: f32,
     /// Length of a tick that counts, px, 5..=8.
     pub tick_px: f32,
@@ -18,7 +18,7 @@ pub struct GaugeLaw {
     pub rag: f32,
     /// Air between ring and moon, px, 0.5..=4.
     pub air_px: f32,
-    /// Where the moon hangs on the ring, degrees, 205..=228 (lower left; 209 keeps clear of the headshot strip).
+    /// Where the moon hangs on the ring, degrees, 198..=210 (lower left; 200 keeps clear of the headshot strip).
     pub hang_deg: f32,
     /// Thickness of the seen-from dots, px, 1.77..=3.
     pub dot_px: f32,
@@ -30,13 +30,13 @@ pub struct GaugeLaw {
 
 impl Default for GaugeLaw {
     fn default() -> Self {
-        Self { moon_px: 16.0, tick_px: 6.0, tick_w_px: 2.6, rag: 0.28, air_px: 1.0, hang_deg: 209.0, dot_px: 2.0, still_mps: 0.3, k_ghost: 1.0 }
+        Self { moon_px: 27.0, tick_px: 5.0, tick_w_px: 2.6, rag: 0.28, air_px: 0.7, hang_deg: 200.0, dot_px: 2.0, still_mps: 0.3, k_ghost: 1.0 }
     }
 }
 
 impl GaugeLaw {
-    pub const LOW: GaugeLaw = GaugeLaw { moon_px: 15.3, tick_px: 5.0, tick_w_px: 2.36, rag: 0.2, air_px: 0.5, hang_deg: 205.0, dot_px: 1.77, still_mps: 0.1, k_ghost: 0.5 };
-    pub const HIGH: GaugeLaw = GaugeLaw { moon_px: 20.0, tick_px: 8.0, tick_w_px: 3.5, rag: 0.35, air_px: 4.0, hang_deg: 228.0, dot_px: 3.0, still_mps: 0.6, k_ghost: 1.5 };
+    pub const LOW: GaugeLaw = GaugeLaw { moon_px: 26.0, tick_px: 5.0, tick_w_px: 2.36, rag: 0.2, air_px: 0.5, hang_deg: 198.0, dot_px: 1.77, still_mps: 0.1, k_ghost: 0.5 };
+    pub const HIGH: GaugeLaw = GaugeLaw { moon_px: 28.0, tick_px: 8.0, tick_w_px: 3.5, rag: 0.35, air_px: 4.0, hang_deg: 210.0, dot_px: 3.0, still_mps: 0.6, k_ghost: 1.5 };
 }
 
 fn c01(x: f32) -> f32 {
@@ -405,7 +405,7 @@ mod tests {
                     let d = dock(&ring, ui_scale(h), &law);
                     let who = format!("{w}x{h} disc {:.0}", ring.r_disc);
                     // Minimum sizes of PROMPT section 3.
-                    assert!(2.0 * d.r >= 26.0, "{who}: moon {:.1} px across", 2.0 * d.r);
+                    assert!(2.0 * d.r >= 44.0, "{who}: moon {:.1} px across", 2.0 * d.r);
                     assert!(d.tick_w >= 2.0 && law.dot_px * ui_scale(h) >= 1.5, "{who}: tick {:.2}", d.tick_w);
                     // Torn rim and every tick stay outside the ring, but close to it.
                     let gap = d.c.distance(ring.c) - d.r_rag - ring.r_out;

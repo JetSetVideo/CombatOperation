@@ -35,9 +35,9 @@ Take the size AFTER `follow`, so that the moon glides with the ring. Plugins do 
 |---|---|---|
 | Alert arc | 262 to 98 deg (over the top) | - |
 | Health arc and number | 98 to 262 deg | - |
-| Moon | nothing outside the ring between 180 and 240 deg | hangs at **209 deg**, middle at `r_out + 1 ui + r_rag` from yours |
+| Moon | nothing outside the ring between 180 and 240 deg | hangs at **200 deg**, middle at `r_out + 0.7 ui + r_rag` from yours |
 
-`r = 16 ui` (27.2 px across at 1280x720, 51.2 at 2560x1440), `r_rag = 1.28 r + 1.6`, `reach = r_rag + 6 ui + 1.6`. The moon does not shrink with the disc.
+`r = 27 ui` (45.9 px across at 1280x720, 86.4 at 2560x1440), `r_rag = 1.28 r + 1.6`, `reach = r_rag + 5 ui + 1.6`. The moon does not shrink with the disc.
 209 and not 225: at 225 it reaches under the headshot strip (`strip_layout_for`, right edge at w - 266) in large windows.
 **Your own ring already crosses that line from 1080 rows upward**, moon or not: `hud.rs::strip_layout_for` needs your new width. `co_ai/view.rs::HUD_BOXES` too.
 

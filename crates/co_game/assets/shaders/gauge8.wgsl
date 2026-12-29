@@ -183,7 +183,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
         }
         c = over(c, ink, cov(l - g.moon.z));
         // lit side toward the upper right, the way the moon is drawn in every almanac
-        let rin = g.moon.z - 1.3 * u;
+        let rin = g.moon.z - 2.6 * u;
         let tilt = -0.42;
         let m = vec2<f32>(q.x * cos(tilt) - q.y * sin(tilt), q.x * sin(tilt) + q.y * cos(tilt)) / rin;
         let line = -g.moon.w * sqrt(max(1.0 - m.y * m.y, 0.0));
