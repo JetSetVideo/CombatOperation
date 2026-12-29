@@ -18,7 +18,7 @@ pub struct GaugeLaw {
     pub rag: f32,
     /// Air between ring and moon, px, 0.5..=4.
     pub air_px: f32,
-    /// Where the moon hangs on the ring, degrees, 198..=210 (lower left; 200 keeps clear of the headshot strip).
+    /// Where the moon hangs on the ring, degrees, 194..=210 (lower left; 196 keeps clear of the headshot strip).
     pub hang_deg: f32,
     /// Thickness of the seen-from dots, px, 1.77..=3.
     pub dot_px: f32,
@@ -30,12 +30,12 @@ pub struct GaugeLaw {
 
 impl Default for GaugeLaw {
     fn default() -> Self {
-        Self { moon_px: 27.0, tick_px: 5.0, tick_w_px: 2.6, rag: 0.28, air_px: 0.7, hang_deg: 200.0, dot_px: 2.0, still_mps: 0.3, k_ghost: 1.0 }
+        Self { moon_px: 27.0, tick_px: 5.0, tick_w_px: 2.6, rag: 0.28, air_px: 0.7, hang_deg: 196.0, dot_px: 2.0, still_mps: 0.3, k_ghost: 1.0 }
     }
 }
 
 impl GaugeLaw {
-    pub const LOW: GaugeLaw = GaugeLaw { moon_px: 26.0, tick_px: 5.0, tick_w_px: 2.36, rag: 0.2, air_px: 0.5, hang_deg: 198.0, dot_px: 1.77, still_mps: 0.1, k_ghost: 0.5 };
+    pub const LOW: GaugeLaw = GaugeLaw { moon_px: 26.0, tick_px: 5.0, tick_w_px: 2.36, rag: 0.2, air_px: 0.5, hang_deg: 194.0, dot_px: 1.77, still_mps: 0.1, k_ghost: 0.5 };
     pub const HIGH: GaugeLaw = GaugeLaw { moon_px: 28.0, tick_px: 8.0, tick_w_px: 3.5, rag: 0.35, air_px: 4.0, hang_deg: 210.0, dot_px: 3.0, still_mps: 0.6, k_ghost: 1.5 };
 }
 

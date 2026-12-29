@@ -15,4 +15,4 @@ Words: todo, running, done (with proof), blocked.
 - 29 Dec, gate 8.0. Suite, same 891 tests: `cargo test` 72 s, nextest 40 s, now 14 s (`tools/co t all`). Cause of the rest: `drawn_boxes` tried every ray on every triangle; 1 cm rows give
   the same printed numbers. Folder after a clean build 2.3 GB (the shared `target/` has grown to 57 GB with full debug info). Clean build of game and tests 206 s.
 - Contracts `CONTRACT.md`, stubs, `tools/co`. Ten builders start.
-- 29 Dec 16:15, PARENT looked at the merged build. Light moon was 27 px across and nobody would see it: now 46 px, limb twice as thick, hangs at 200 deg. Before / after of M1 M5 M7 M9 M10 seen.
+- 29 Dec 16:15, PARENT looked at the merged build. Light moon was 27 px across and nobody would see it: now 46 px, limb twice as thick, hangs at 196 deg. Before / after of M1 M5 M7 M9 M10 seen.
