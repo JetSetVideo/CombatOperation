@@ -1,0 +1,292 @@
+{
+ "duration": 80,
+ "mission": 5,
+ "god": true,
+ "shot_every": 0.5,
+ "keys": [
+  {
+   "t": 0,
+   "label": "M5: to the dog handler, on his path"
+  },
+  {
+   "t": 2.0,
+   "label": "walk",
+   "goto": [
+    -5.5,
+    0,
+    70
+   ],
+   "wait": true,
+   "wait_max": 15
+  },
+  {
+   "t": 2.1,
+   "label": "walk",
+   "goto": [
+    -4.2,
+    0,
+    58.5
+   ],
+   "wait": true,
+   "wait_max": 15
+  },
+  {
+   "t": 2.2,
+   "label": "walk",
+   "goto": [
+    10,
+    0,
+    55.5
+   ],
+   "wait": true,
+   "wait_max": 15
+  },
+  {
+   "t": 2.3,
+   "label": "walk",
+   "goto": [
+    16.5,
+    0,
+    56
+   ],
+   "wait": true,
+   "wait_max": 15
+  },
+  {
+   "t": 2.6,
+   "label": "neutral"
+  },
+  {
+   "t": 2.8,
+   "label": "loud rifle, into the sky",
+   "weapon_key": 4,
+   "aim_at": "point:16,30,30"
+  },
+  {
+   "t": 4.2,
+   "label": "one shot",
+   "weapon_key": 4,
+   "fire": true,
+   "aim": true,
+   "aim_at": "point:16,30,30"
+  },
+  {
+   "t": 4.4,
+   "label": "he stands there",
+   "aim_at": "nearest_bot_head",
+   "weapon_key": 4
+  },
+  {
+   "t": 4.8,
+   "label": "runs at him",
+   "goto": [
+    16.2,
+    0,
+    50.5
+   ],
+   "sprint": true,
+   "wait": true,
+   "wait_max": 6
+  },
+  {
+   "t": 5.0,
+   "label": "stands until it bites",
+   "aim_at": "nearest_bot_head"
+  },
+  {
+   "t": 22.0,
+   "label": "roll keys",
+   "sprint": true,
+   "crouch": true,
+   "move": [
+    -1,
+    0.0
+   ]
+  },
+  {
+   "t": 22.25,
+   "label": "let go",
+   "aim_at": "nearest_bot_head"
+  },
+  {
+   "t": 25.2,
+   "label": "roll keys",
+   "sprint": true,
+   "crouch": true,
+   "move": [
+    1,
+    0.0
+   ]
+  },
+  {
+   "t": 25.45,
+   "label": "let go",
+   "aim_at": "nearest_bot_head"
+  },
+  {
+   "t": 28.4,
+   "label": "roll keys",
+   "sprint": true,
+   "crouch": true,
+   "move": [
+    -1,
+    0.0
+   ]
+  },
+  {
+   "t": 28.65,
+   "label": "let go",
+   "aim_at": "nearest_bot_head"
+  },
+  {
+   "t": 31.6,
+   "label": "roll keys",
+   "sprint": true,
+   "crouch": true,
+   "move": [
+    1,
+    0.0
+   ]
+  },
+  {
+   "t": 31.85,
+   "label": "let go",
+   "aim_at": "nearest_bot_head"
+  },
+  {
+   "t": 34.8,
+   "label": "roll keys",
+   "sprint": true,
+   "crouch": true,
+   "move": [
+    -1,
+    0.0
+   ]
+  },
+  {
+   "t": 35.05,
+   "label": "let go",
+   "aim_at": "nearest_bot_head"
+  },
+  {
+   "t": 38.0,
+   "label": "roll keys",
+   "sprint": true,
+   "crouch": true,
+   "move": [
+    1,
+    0.0
+   ]
+  },
+  {
+   "t": 38.25,
+   "label": "let go",
+   "aim_at": "nearest_bot_head"
+  },
+  {
+   "t": 41.2,
+   "label": "roll keys",
+   "sprint": true,
+   "crouch": true,
+   "move": [
+    -1,
+    0.0
+   ]
+  },
+  {
+   "t": 41.45,
+   "label": "let go",
+   "aim_at": "nearest_bot_head"
+  },
+  {
+   "t": 44.4,
+   "label": "roll keys",
+   "sprint": true,
+   "crouch": true,
+   "move": [
+    1,
+    0.0
+   ]
+  },
+  {
+   "t": 44.65,
+   "label": "let go",
+   "aim_at": "nearest_bot_head"
+  },
+  {
+   "t": 47.6,
+   "label": "roll keys",
+   "sprint": true,
+   "crouch": true,
+   "move": [
+    -1,
+    0.0
+   ]
+  },
+  {
+   "t": 47.85,
+   "label": "let go",
+   "aim_at": "nearest_bot_head"
+  },
+  {
+   "t": 50.8,
+   "label": "roll keys",
+   "sprint": true,
+   "crouch": true,
+   "move": [
+    1,
+    0.0
+   ]
+  },
+  {
+   "t": 51.05,
+   "label": "let go",
+   "aim_at": "nearest_bot_head"
+  },
+  {
+   "t": 54.0,
+   "label": "roll keys",
+   "sprint": true,
+   "crouch": true,
+   "move": [
+    -1,
+    0.0
+   ]
+  },
+  {
+   "t": 54.25,
+   "label": "let go",
+   "aim_at": "nearest_bot_head"
+  },
+  {
+   "t": 57.2,
+   "label": "roll keys",
+   "sprint": true,
+   "crouch": true,
+   "move": [
+    1,
+    0.0
+   ]
+  },
+  {
+   "t": 57.45,
+   "label": "let go",
+   "aim_at": "nearest_bot_head"
+  },
+  {
+   "t": 60.4,
+   "label": "roll keys",
+   "sprint": true,
+   "crouch": true,
+   "move": [
+    -1,
+    0.0
+   ]
+  },
+  {
+   "t": 60.65,
+   "label": "let go",
+   "aim_at": "nearest_bot_head"
+  }
+ ]
+}

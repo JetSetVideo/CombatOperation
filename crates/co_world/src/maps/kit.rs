@@ -166,6 +166,27 @@ pub struct Kit {
     boat_only: Vec<std::ops::Range<usize>>,
     /// Hills that go when the far ring comes (I1).
     no_ring: Vec<std::ops::Range<usize>>,
+    /// Pieces of the far backdrop (`is_sky`).
+    sky: Vec<std::ops::Range<usize>>,
+}
+
+/// Free strip between a backdrop piece and the level, metres.
+const SKY_GAP: f32 = 3.0;
+
+/// How far `p` has to move along `out` until no part of it above the ground is inside `b` (seen from above, a circle round
+/// its footprint: a hill turned about any axis fits in it).
+fn push_out(p: &PropDef, b: &Aabb, out: Vec3) -> f32 {
+    let r = p.size.x.hypot(p.size.z) * 0.5;
+    let r = if matches!(p.shape, PropShape::Box) { r } else { p.size.x.max(p.size.z) * 0.5 };
+    let need = r + SKY_GAP;
+    let gap = |t: f32| {
+        let c = (p.center + out * t).with_y(0.0);
+        c.distance(c.clamp(b.min.with_y(0.0), b.max.with_y(0.0)))
+    };
+    if gap(0.0) > r {
+        return 0.0;
+    }
+    (0..400).map(|i| i as f32).find(|t| gap(*t) >= need).unwrap_or(400.0)
 }
 
 impl Kit {
@@ -216,6 +237,7 @@ impl Kit {
             no_boat: Vec::new(),
             boat_only: Vec::new(),
             no_ring: Vec::new(),
+            sky: Vec::new(),
         }
     }
 
@@ -237,6 +259,10 @@ impl Kit {
     pub(super) fn gone_with_ring(&mut self, first: usize) {
         self.no_ring.push(first..self.l.props.len());
     }
+    /// The props added since `first` are one piece of the far backdrop: `grow` keeps it out of the level.
+    pub(super) fn is_sky(&mut self, first: usize) {
+        self.sky.push(first..self.l.props.len());
+    }
     /// Rows I1 (far ring), I2 (boats) and I3 (plants): primitive ones out, grown ones in. Call before anything removes or reorders props.
     pub(super) fn grow(&mut self, ring: bool, boats: bool, plants: bool) {
         let mut old = std::mem::take(&mut self.old_plants);
@@ -245,6 +271,16 @@ impl Kit {
         if ring && (1..=11).contains(&self.l.mission_id) {
             extra.append(&mut self.no_ring);
             self.l.grown.push(GrownDef { what: Grown::Ring(self.l.mission_id), pos: Vec3::ZERO, rot: Vec3::ZERO, scale: 1.0 });
+        }
+        // The hills of the old sky layer stood up to 64 m INSIDE the levels. They have no collider, so guards looked through
+        // them and the player did not. Without the ring they stay, but outside (always on, no row).
+        let b = self.l.bounds;
+        for r in std::mem::take(&mut self.sky) {
+            let out = (self.l.props[r.start].center - (b.min + b.max) * 0.5).with_y(0.0).normalize_or_zero();
+            let push = self.l.props[r.clone()].iter().map(|p| push_out(p, &b, out)).fold(0.0, f32::max);
+            for p in &mut self.l.props[r] {
+                p.center += out * push;
+            }
         }
         let mut i = 0;
         self.l.props.retain(|_| {

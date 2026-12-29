@@ -121,7 +121,8 @@ fn trunk(y: f32, cuts: &[f32; 3]) -> On {
     along(&[0, 1, 2, 3], t)
 }
 
-/// Skin of `shapes()[i]`: closed, weighted, tagged.
+/// Skin of `shapes()[i]`: closed, weighted, tagged. Draw it two-sided: a limb folded hard turns a few faces of the armpit or the
+/// groin over.
 pub fn skin(i: usize, lod: Lod) -> PMesh {
     let s: &BodyShape = &shapes()[i];
     let j = s.joints();
@@ -142,9 +143,12 @@ pub fn skin(i: usize, lod: Lod) -> PMesh {
         match part {
             Part::Torso => {
                 let (x, side) = (p.x.abs(), p.x > 0.0);
-                if n <= 1 && x > 0.02 {
-                    // The seat gives way to the thigh.
-                    *w = along(&[0, leg(side) + HIP], if n == 0 { 0.15 } else { 0.05 });
+                if n <= 1 {
+                    // The seat gives way to the thigh, so a raised thigh starts with a slope and not with a shelf. The middle,
+                    // between two legs that go apart, stays with the pelvis.
+                    let l = leg(side);
+                    let out = (x / 0.08).min(1.0);
+                    *w = along(&[0, l + HIP, l + THIGH], if n == 0 { 0.45 } else { 0.20 } * out * out * (3.0 - 2.0 * out));
                 } else if (14..=15).contains(&n) {
                     *w = along(&[3, 4], if n == 14 { 0.35 } else { 1.0 });
                 }

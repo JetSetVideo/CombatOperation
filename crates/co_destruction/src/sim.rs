@@ -131,6 +131,16 @@ impl DestructionWorld {
         out
     }
 
+    /// The same for a blast somebody else set off and has already announced: walls, lamps and barrels answer it, but it is not
+    /// reported a second time. What it sets off in here is.
+    pub fn apply_foreign_explosion(&mut self, center: Vec3, energy: f32) -> Diff {
+        let mut out = self.apply_explosion(center, energy);
+        if let Some(i) = out.events.iter().position(|e| matches!(e, DEvent::Explosion { pos, .. } if *pos == center)) {
+            out.events.remove(i);
+        }
+        out
+    }
+
     pub(crate) fn explosion_inner(&mut self, c: Vec3, energy: f32, out: &mut Diff) {
         self.stats.explosions += 1;
         self.thermal_idle = false;

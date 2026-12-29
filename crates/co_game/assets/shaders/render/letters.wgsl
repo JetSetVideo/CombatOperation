@@ -140,14 +140,16 @@ fn print(i: VOut, fine: f32) -> vec4<f32> {
     let shade = clamp((0.055 * (0.5 + depth) - sole(p - l * 0.03)) / 0.02, 0.0, 1.0) * wall;
     let line = clamp(1.0 - abs(d) / (0.011 + 0.010 * depth) , 0.0, 1.0) * step(0.18, fine);
     let bars = step(0.60, fract((p.y + p.x * 0.35) * 11.0 + i.b.x)) * inside * step(0.03, d) * step(0.25, fine);
-    let ink = clamp(max(max(shade, line * 1.3), bars * depth), 0.0, 1.0);
-    let rim = clamp(1.0 - abs(d + 0.022) / 0.018, 0.0, 1.0) * step(0.0, dot(normalize(p + vec2(1e-4)), l));
+    // b.z = night: the page is dark and full of dots, so the hollow is one black shape and the lit edge is bright
+    let night = i.b.z;
+    let ink = clamp(max(max(shade, line * 1.3), max(bars * depth, inside * night * (0.70 + 0.25 * depth) * (1.0 - i.a.y))), 0.0, 1.0);
+    let rim = clamp(1.0 - abs(d + 0.022) / 0.018, 0.0, 1.0) * step(-0.35 * night, dot(normalize(p + vec2(1e-4)), l)) * (1.0 - i.a.y * night);
     let a = max(ink, max(rim, inside * 0.55)) * step(i.a.y, 0.15 + fine);
     if (a <= 0.01) { discard; }
     let scene = textureLoad(depth_tex, vec2<i32>(i.clip.xy), 0);
     let near = view.clip_from_view[3][2];
     if (near / max(i.clip.z, 1e-7) > near / max(scene, 1e-7) + i.b.y) { discard; }
-    let col = mix(mix(i.fill.rgb * 0.80, i.fill.rgb * 1.12, rim * (1.0 - inside)), i.ink.rgb, ink);
+    let col = mix(mix(i.fill.rgb * 0.80, i.fill.rgb * (1.12 + 1.1 * night), rim * (1.0 - inside)), i.ink.rgb, ink);
     return vec4(col, a);
 }
 

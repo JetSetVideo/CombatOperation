@@ -84,7 +84,7 @@ fn setup_tag(mut commands: Commands, assets: Res<AssetServer>) {
 }
 
 /// "F  TAKE" on the target (plain look; lane FX draws the speech-tag in gate 6.1).
-fn draw_tag(ctx: Res<ContextAction>, set: Res<SettingsView>, status: Res<MissionStatus>, fx: Res<CameraFx>, args: Res<crate::cli::Args>, cam: Query<(&Camera, &GlobalTransform), With<MainCamera>>, mut q: Query<(&mut Text, &mut Node, &mut Visibility), With<TagUi>>) {
+fn draw_tag(ctx: Res<ContextAction>, set: Res<SettingsView>, strike: Option<Res<super::settings::StrikeLabel>>, status: Res<MissionStatus>, fx: Res<CameraFx>, args: Res<crate::cli::Args>, cam: Query<(&Camera, &GlobalTransform), With<MainCamera>>, mut q: Query<(&mut Text, &mut Node, &mut Visibility), With<TagUi>>) {
     let Ok((mut text, mut node, mut vis)) = q.single_mut() else { return };
     let shown = ctx.tag.filter(|_| !args.no_hud && !status.briefing_open && !status.finished && fx.cinematic < 0.5);
     let at = shown.and_then(|t| cam.single().ok().and_then(|(c, g)| Some((t, c.world_to_viewport(g, t.pos).ok()?, c.logical_viewport_size()?))));
@@ -93,7 +93,7 @@ fn draw_tag(ctx: Res<ContextAction>, set: Res<SettingsView>, status: Res<Mission
         return;
     };
     // Both keys when both do something here: "F  GRAB   G  KNIFE".
-    let strike = if set.hand_label.chars().count() == 1 { "G" } else { "R3" };
+    let strike = strike.map_or("G".to_string(), |s| s.0.clone());
     let want = match (tag.hand, tag.strike) {
         (Hand::KnifeOnly, _) => format!("{strike}  KNIFE"),
         (_, Strike::Knife) => format!("{}  {}   {strike}  KNIFE", set.hand_label, tag.word),

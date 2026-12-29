@@ -130,9 +130,11 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let c = (px + 0.5) / fdims;
     let lw = max(s.a.w * s.g.z, 0.25) * scale;
     let d0 = dz(c, vec2<f32>(0.0));
+    // row I4: a line may wander 2.7 px from its edge
+    let far = 2.7 * s.j.x * scale;
 
     // colour: 8 taps against the centre, out to the widest interior line radius + the block
-    let q = 1.6 * lw + 2.5;
+    let q = 1.6 * lw + 2.5 + far;
     let h = floor(q * 0.5 + 0.5);
     let r = floor(q + 0.5);
     let c0 = cs(c, vec2<f32>(0.0));
@@ -142,7 +144,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     var line = st > 0.05;
 
     // depth: the nearest and the farthest surface on a wide ring
-    let w = floor(6.0 * lw + 2.5);
+    let w = floor(6.0 * lw + 2.5 + far);
     let g = floor(w * 0.7071 + 0.5);
     var fo = vec2<f32>(0.0);
     var bo = vec2<f32>(0.0);
@@ -186,9 +188,9 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         let swell = 0.75 + 0.5 * vnoise(vec2<f32>(dot(wpf, vec3<f32>(0.83, 0.31, 0.47)), dot(wpf, vec3<f32>(-0.41, 0.88, 0.23))) * 2.2);
         let rs = lw * 1.85 * taper(lin(fd)) * side * swell * leaf * 1.15;
         // outlines (threshold of the main pass 0.015): rings out to that radius; creases: much weaker bends, but a 0.4 x radius
-        let rb = rs + 3.5;
+        let rb = rs + 3.5 + far;
         let sil = max(max(bend(c, ceil(rb), d0), hair), bend4(c, floor(rb * 0.55 + 0.5), d0));
-        let ri = max(rs * 0.4 + 0.5, 1.0) + 2.5;
+        let ri = max(rs * 0.4 + 0.5, 1.0) + 2.5 + far;
         // creases need a turn of the normal of 0.35 between two opposite taps
         let cr = max(turn(px, ceil(ri), fdims), turn(px, 2.0, fdims));
         line = line || sil > max(d0, fd * 0.02) * 0.008 || cr > 0.09 || hair > d0 * 1e-3;

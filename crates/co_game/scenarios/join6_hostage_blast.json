@@ -1,0 +1,80 @@
+{
+ "duration": 13,
+ "mission": 0,
+ "night": false,
+ "god": true,
+ "shot_every": 0,
+ "shots_at": [
+  4.4,
+  5.0,
+  5.3,
+  5.5,
+  5.7,
+  5.9,
+  6.2,
+  6.6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12.5
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "label": "behind him",
+   "aim_at": "point:35,1.4,2",
+   "cam": {
+    "pos": [
+     38.6,
+     1.6,
+     9.4
+    ],
+    "look_at": [
+     35,
+     1.0,
+     8.6
+    ],
+    "fov": 50
+   }
+  },
+  {
+   "t": 3,
+   "label": "ONE PRESS of F",
+   "interact": true,
+   "aim_at": "point:35,1.4,2",
+   "cam": {
+    "pos": [
+     38.6,
+     1.6,
+     9.4
+    ],
+    "look_at": [
+     35,
+     1.0,
+     8.6
+    ],
+    "fov": 50
+   }
+  },
+  {
+   "t": 3.3,
+   "label": "held; the blast comes at 5 s",
+   "aim_at": "point:35,1.4,2",
+   "cam": {
+    "pos": [
+     38.6,
+     1.6,
+     9.4
+    ],
+    "look_at": [
+     35,
+     1.0,
+     8.6
+    ],
+    "fov": 50
+   }
+  }
+ ]
+}

@@ -14,8 +14,13 @@ pub const SNAP: f32 = 0.436;
 pub const GUN_DOWN: f32 = 0.785;
 pub const STEP_EVERY_S: f32 = 0.9;
 pub const STEP_M: f32 = 0.20;
+/// Top speed of the hand on its way to the forehead and back, m/s (x body scale).
+pub const HAND_M_S: f32 = 5.0;
 /// The recovery beat before the end.
 pub const LAST_S: f32 = 0.5;
+/// The circle lies this far ahead of where he stands at ease (m, x body scale): his knees give, so his weight comes forward.
+/// Round the point he stands on, 6 cm of sway and the trunk behind it would carry him 13 cm behind his feet.
+pub const HUNCH_M: f32 = 0.045;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StunIn {
@@ -70,14 +75,14 @@ pub fn sample(i: &StunIn, dt: f32) -> StunOut {
     let step = (n >= 1.0 && (i.t - dt) / STEP_EVERY_S < n && i.left > 0.7).then(|| Vec3::new(s, 0.0, -c) * STEP_M * i.gain);
     StunOut {
         w,
-        pelvis: Vec3::new(s, 0.0, -c) * SWAY_M * g,
+        pelvis: (Vec3::new(s, 0.0, -c) * SWAY_M + Vec3::NEG_Z * HUNCH_M) * g,
         sag: (0.035 + 0.02 * (2.0 * a).sin()) * g,
         lean: TRUNK * c * g,
         roll: TRUNK * s * g,
         head_pitch: HEAD * hc * g - snap * away.z,
         head_roll: HEAD * hs * g + snap * away.x,
         head_yaw: shake,
-        hand: smooth((LAST_S + 0.1 - i.left) / 0.3) * smooth(i.left / 0.12) * i.gain.min(1.0).ceil(),
+        hand: smooth((LAST_S + 0.25 - i.left) / 0.4) * smooth(i.left / 0.30) * i.gain.min(1.0).ceil(),
         step,
     }
 }

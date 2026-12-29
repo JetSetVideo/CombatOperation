@@ -20,30 +20,78 @@ struct Fixed {
 /// Shares that place the capsules in the table. The same for all six bodies; found by `tests/drawn_boxes.rs::tune`.
 /// Torso rows: height (0 = pelvis, 1 = neck), radius / half depth, half width kept. Limbs: radius / table radius.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Fit(pub [f32; 59]);
+pub struct Fit(pub [f32; 60]);
 
 impl Fit {
-    pub const BEST: Fit = Fit([
-        0.76, 0.841, 1.098, // chest
-        0.35, 0.992, 1.03, // abdomen
-        0.87, 0.957, 1.019, // upper back
-        0.56, 0.99, 1.013, // middle back
-        0.301, 0.875, 1.041, // lower back
-        0.058, 0.854, 1.024, // hips
-        -0.04, 0.989, 1.004, // buttocks
-        0.911, 1.009, 0.939, 1.019, // shoulder, upper arm, elbow, forearm
-        1.024, 0.94, 0.979, // thigh front, thigh back, knee
-        0.923, 0.982, 0.962, // shin front, shin back, ankle
-        0.917, 0.43, // foot, toes
-        0.268, // shoulder drop / radius
-        0.06, 0.856, // forearm from, to (share of the bone)
-        0.032, 0.642, 0.286, 0.876, // thigh front from, to, thigh back from, to
-        0.014, 0.814, -0.018, 0.49, // shin front from, to, shin back from, to
-        0.027, // ankle ball above the joint
-        0.426, 0.70, // ball of the foot, start of the toe cap (share of the toe length)
-        0.093, 0.02, 0.14, -0.01, 0.084, // head: low end up, forward, high end up, forward, radius (head frame, 1.8 m man)
-        0.086, 0.118, 0.038, 0.086, 0.054, 0.09, 0.27, // the seven trunk rows: pushed out of the cloth by this share of the depth
-    ]);
+    /// LEAN, STOCKY, BIG; a woman takes the shares of her build. Tuned on the one-piece skin, 34 poses each (`tests/motion_poses.txt`).
+    pub const BEST: [Fit; 3] = [
+        Fit([
+        0.799, 1.074, 0.997, // chest
+        0.455, 0.99, 1.015, // abdomen
+        0.82, 1.031, 0.975, // upper back
+        0.564, 1.094, 0.991, // middle back
+        0.258, 0.989, 1.014, // lower back
+        0.089, 0.918, 1.044, // hips
+        -0.068, 0.999, 0.994, // buttocks
+        0.855, 1.021, 0.953, 0.94, // shoulder, upper arm, elbow, forearm
+        1.008, 0.974, 0.919, // thigh front, thigh back, knee
+        0.921, 0.98, 0.95, // shin front, shin back, ankle
+        1.057, 0.664, // foot, toes
+        0.5, // shoulder drop / radius
+        -0.002, 0.92, // forearm from, to (share of the bone)
+        0.074, 0.589, 0.197, 0.854, // thigh front from, to, thigh back from, to
+        0.11, 0.807, -0.026, 0.517, // shin front from, to, shin back from, to
+        0.022, // ankle ball above the joint
+        0.649, 0.625, // ball of the foot, start of the toe cap (share of the toe length)
+        0.089, 0.01, 0.14, -0.006, 0.084, // head: low end up, forward, high end up, forward, radius (head frame, 1.8 m man)
+        0.196, 0.234, 0.039, 0.132, 0.088, 0.178, 0.302, // the seven trunk rows: pushed out of the cloth by this share of the depth
+            0.75, // boot and toes: height of the axis over the sole, in radii
+        ]),
+        Fit([
+        0.81, 1.082, 0.995, // chest
+        0.384, 0.945, 1.047, // abdomen
+        0.82, 0.994, 0.99, // upper back
+        0.607, 1.032, 1.006, // middle back
+        0.315, 0.928, 1.034, // lower back
+        0.069, 0.977, 0.999, // hips
+        -0.016, 0.942, 1.002, // buttocks
+        0.645, 1.007, 0.981, 0.941, // shoulder, upper arm, elbow, forearm
+        1.04, 1.0, 0.925, // thigh front, thigh back, knee
+        0.913, 0.996, 1.021, // shin front, shin back, ankle
+        0.95, 0.38, // foot, toes
+        0.544, // shoulder drop / radius
+        0.033, 0.861, // forearm from, to (share of the bone)
+        0.206, 0.481, 0.298, 0.92, // thigh front from, to, thigh back from, to
+        0.082, 0.738, 0.025, 0.445, // shin front from, to, shin back from, to
+        0.024, // ankle ball above the joint
+        0.764, 0.65, // ball of the foot, start of the toe cap (share of the toe length)
+        0.104, 0.008, 0.139, -0.009, 0.084, // head: low end up, forward, high end up, forward, radius (head frame, 1.8 m man)
+        0.161, 0.047, 0.024, 0.082, 0.027, -0.01, 0.186, // the seven trunk rows: pushed out of the cloth by this share of the depth
+            0.73, // boot and toes: height of the axis over the sole, in radii
+        ]),
+        Fit([
+        0.713, 0.996, 0.979, // chest
+        0.429, 0.873, 1.013, // abdomen
+        0.9, 0.849, 0.825, // upper back
+        0.66, 1.066, 1.009, // middle back
+        0.311, 0.942, 1.0, // lower back
+        0.058, 0.957, 1.003, // hips
+        -0.069, 1.034, 0.97, // buttocks
+        0.649, 1.0, 0.868, 0.979, // shoulder, upper arm, elbow, forearm
+        1.001, 0.95, 0.983, // thigh front, thigh back, knee
+        0.926, 1.0, 0.978, // shin front, shin back, ankle
+        0.929, 0.215, // foot, toes
+        0.474, // shoulder drop / radius
+        0.031, 0.82, // forearm from, to (share of the bone)
+        0.264, 0.577, 0.3, 0.811, // thigh front from, to, thigh back from, to
+        0.096, 0.734, 0.047, 0.48, // shin front from, to, shin back from, to
+        0.045, // ankle ball above the joint
+        0.804, 0.7, // ball of the foot, start of the toe cap (share of the toe length)
+        0.062, -0.001, 0.139, -0.008, 0.084, // head: low end up, forward, high end up, forward, radius (head frame, 1.8 m man)
+        0.095, 0.055, 0.023, 0.202, 0.055, 0.226, 0.205, // the seven trunk rows: pushed out of the cloth by this share of the depth
+            0.8, // boot and toes: height of the axis over the sole, in radii
+        ]),
+    ];
 }
 
 fn mean(r: &Row) -> f32 {
@@ -51,7 +99,7 @@ fn mean(r: &Row) -> f32 {
 }
 
 /// The skull and the jaw it was drawn with (`face::SKULL`), in the frame of the head.
-fn head(pose: &Pose, p: &Proportions, f: &[f32; 59]) -> Capsule {
+fn head(pose: &Pose, p: &Proportions, f: &[f32; 60]) -> Capsule {
     let (o, q, k) = (pose.get(Joint::Head), crate::face::head_rot(pose), p.height / 1.8 * p.head_scale);
     let at = |up: f32, fwd: f32| o + q * (Vec3::new(0.0, up, -fwd) * k);
     Capsule::new(at(f[47], f[48]), at(f[49], f[50]), f[51] * k)
@@ -133,7 +181,8 @@ fn lay(i: usize, fit: &Fit) -> Vec<Fixed> {
         // The boot: from the heel to the ball, then the toe cap, both resting on the sole.
         let (sole, toe) = (s.leg[12], s.leg[12].2 * 0.01);
         let (rf, rt) = (sole.1 * 0.01 * f[31], sole.1 * 0.01 * f[32]);
-        let at = |z: f32, r: f32| Vec3::new(an.x, r, z);
+        // A capsule is round, a sole is not: it sinks a little into the floor to reach the corners.
+        let at = |z: f32, r: f32| Vec3::new(an.x, r * f[59], z);
         put(part(B::FootL, B::FootR), ft, at(sole.3 * 0.01 - rf, rf), at(-toe * f[45], rf), rf);
         put(part(B::ToesL, B::ToesR), ft, at(-toe * f[46], rt), at(-(toe - rt), rt), rt);
     }
@@ -153,13 +202,13 @@ fn place(list: &[Fixed], pose: &Pose, k: f32, out: &mut [(BodyPart, Capsule)]) {
 pub(crate) fn fill(i: usize, k: f32, pose: &Pose, p: &Proportions, out: &mut [(BodyPart, Capsule)]) {
     let c = &shapes()[i].torso[15];
     out[BodyPart::Neck.index()].1.radius = (c.1 + c.2) * 0.005 * k;
-    out[BodyPart::Head.index()].1 = head(pose, p, &Fit::BEST.0);
+    out[BodyPart::Head.index()].1 = head(pose, p, &Fit::BEST[i % 3].0);
     place(best(i), pose, k, out);
 }
 
 fn best(i: usize) -> &'static [Fixed] {
     static L: OnceLock<Vec<Vec<Fixed>>> = OnceLock::new();
-    &L.get_or_init(|| (0..6).map(|i| lay(i, &Fit::BEST)).collect())[i]
+    &L.get_or_init(|| (0..6).map(|i| lay(i, &Fit::BEST[i % 3])).collect())[i]
 }
 
 /// Hit boxes with other shares than [`Fit::BEST`]: for tuning and for proving that the comparison can fail.

@@ -45,6 +45,30 @@ pub(super) fn sleeper(t: f32, pa: &Proportions, chest: Vec3) -> Frame {
     one(p, if at { ml.max(mr) } else { 0.0 }, (0.18..SLEEPER_S - 0.1).contains(&t))
 }
 
+/// A man without a gun shoves with both hands (BRAIN's `disarm::Blow`): `back` = palms drawn to his chest, `out` = arms out and the
+/// weight behind them, 0..1 each, over the legs of `base`.
+pub fn shove(base: &Pose, props: &Proportions, back: f32, out: f32) -> Pose {
+    let d = BodyDims::from(props);
+    let w = back.max(out).clamp(0.0, 1.0);
+    let mut s = Shape::on(base);
+    s.pelvis += Vec3::new(0.0, -0.05 * w, 0.03 * (w - out) - 0.10 * out);
+    s.lean = (-8f32).to_radians() * (w - out).max(0.0) + 24f32.to_radians() * out;
+    s.nod = (-6f32).to_radians() * w - 14f32.to_radians() * out;
+    let mut p = base.clone();
+    trunk(&mut p, &relaxed_pose(props), &s);
+    legs_on(&mut p, base, &d);
+    let f = co_body::BodyFrame::chest(&p);
+    for (right, side) in [(false, -1.0), (true, 1.0)] {
+        let sh = p.get(if right { Joint::ShoulderR } else { Joint::ShoulderL });
+        // Drawn: palms before the ribs, elbows behind. Out: arms nearly straight at chest height, fingers up.
+        let drawn = sh + f.fwd * 0.16 - Vec3::Y * 0.16 - f.right * side * 0.03;
+        let far = sh + (Vec3::NEG_Z * 0.97 - Vec3::Y * 0.12) * (d.upper_arm + d.forearm + d.hand * 0.4) * 0.94 - Vec3::X * side * 0.05;
+        let at = palm(base, right).lerp(drawn.lerp(far, out), w);
+        palm_to(&mut p, &d, right, at, Vec3::new(0.0, -0.4, -0.9).lerp(Vec3::new(0.0, 0.75, -0.65), w), f.right * side * 0.7 - f.up);
+    }
+    blend(base, &p, w * 3.0, props)
+}
+
 /// Blade line (palm end, tip) in the agent's frame.
 pub fn blade(p: &Pose) -> (Vec3, Vec3) {
     let b = palm(p, true);

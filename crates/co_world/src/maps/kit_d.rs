@@ -137,6 +137,7 @@ pub fn biome_layers(k: &mut Kit, biome: Biome, seed: u32, sky_n: u32, mid_n: u32
         let r = 1.35 + 0.35 * h01(seed * 3 + i);
         let first = k.l.props.len();
         sky_piece(k, biome, v(cx + s * hx * r, 0.0, cz + c * hz * r), seed * 101 + i);
+        k.is_sky(first);
         // towers, chimneys and houses near the level stay; hills and mist go with the far ring
         if !matches!(biome, Biome::Industrial | Biome::Metro) {
             k.gone_with_ring(first);

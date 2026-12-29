@@ -1,0 +1,17 @@
+{
+ "duration": 95.0,
+ "shot_every": 1000,
+ "shots_at": [
+  20.0,
+  60.0,
+  94.0
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "wind",
+   "god": true,
+   "slot": 1
+  }
+ ]
+}

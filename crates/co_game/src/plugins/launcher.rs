@@ -310,29 +310,9 @@ fn fly(
     st.us += t0.elapsed().as_secs_f64() * 1e6;
 }
 
-/// One bang, one blast. `destruction.rs` answers a foreign `Noise{Explosion}` with its own explosion at the very same point,
-/// which comes back on the bus one frame later with another energy. Its bricks may fall twice, a body may not.
-#[derive(Default)]
-pub struct Echo(Vec<(Vec3, f32)>);
-
-const ECHO_S: f32 = 0.25;
-
-impl Echo {
-    pub fn is_new(&mut self, pos: Vec3, now: f32) -> bool {
-        self.0.retain(|x| now - x.1 < ECHO_S);
-        let new = !self.0.iter().any(|x| x.0.distance(pos) < 0.02);
-        if new {
-            self.0.push((pos, now));
-        }
-        new
-    }
-}
-
 /// Every Explosion -> blast BodyHits (falloff, cover, knockback as kinetic energy along `dir`).
 fn blasts(
     mut st: ResMut<Launcher>,
-    time: Res<Time>,
-    mut echo: Local<Echo>,
     mut ev: EventReader<Explosion>,
     solids: Res<WorldSolids>,
     actors: Query<(&Actor, &GlobalTransform, &Health, Option<&HitboxSet>, Has<Player>)>,
@@ -344,10 +324,6 @@ fn blasts(
     let t0 = std::time::Instant::now();
     let throws = !w6_off("B3");
     for e in ev.read() {
-        if throws && !echo.is_new(e.pos, time.elapsed_secs()) {
-            tel.add("arms6_echoes", 1.0);
-            continue;
-        }
         let mut hits = 0;
         let mut max_dmg: f32 = 0.0;
         for (a, gt, hp, hb, is_player) in &actors {
@@ -449,15 +425,6 @@ fn draw_preview(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn an_echo_is_not_a_second_blast() {
-        let mut e = Echo::default();
-        let p = Vec3::new(35.0, 0.05, 8.2);
-        assert!(e.is_new(p, 3.0) && !e.is_new(p, 3.02), "the same point one frame later");
-        assert!(e.is_new(p + Vec3::X * 0.5, 3.02), "a barrel beside it is its own blast");
-        assert!(e.is_new(p, 3.5), "and so is the next grenade");
-    }
 
     #[test]
     fn systems_have_no_conflicts() {

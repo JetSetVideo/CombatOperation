@@ -70,8 +70,16 @@ impl Hands {
     }
 }
 
-/// What the hands are doing. `together` = the left palm really is at the firing hand.
-pub fn wanted(grip: Option<&WeaponGrip>, limp: bool, knife: bool, together: bool) -> (HandPose, HandPose) {
+/// Is the support palm on the gun? `d` = from the firing palm to it, `bore` = where the muzzle points, `s` = height / 1.8 m.
+pub fn on_fore(d: Vec3, bore: Vec3, s: f32) -> bool {
+    let b = bore.normalize_or(Vec3::NEG_Z);
+    let along = d.dot(b);
+    along > 0.06 * s && (d - b * along).length() < 0.13 * s
+}
+
+/// What the hands are doing. `busy` = they work (rope, plug, throat) and hold no gun; `together` = the left palm really is at the
+/// firing hand.
+pub fn wanted(grip: Option<&WeaponGrip>, limp: bool, knife: bool, busy: bool, together: bool) -> (HandPose, HandPose) {
     use HandPose::*;
     static FORCED: std::sync::OnceLock<Option<HandPose>> = std::sync::OnceLock::new();
     // `CO_BODY6_HANDS=Fist`: every hand in one pose (pictures).
@@ -83,6 +91,9 @@ pub fn wanted(grip: Option<&WeaponGrip>, limp: bool, knife: bool, together: bool
     }
     if knife {
         return (Open, Knife);
+    }
+    if busy {
+        return (Pinch, Pinch);
     }
     let Some(g) = grip.filter(|g| g.held) else { return (Open, Open) };
     let left = match (g.two_handed, g.length_m < 0.4) {
@@ -96,6 +107,13 @@ pub fn wanted(grip: Option<&WeaponGrip>, limp: bool, knife: bool, together: bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_support_hand_is_on_the_gun_or_free() {
+        assert!(on_fore(Vec3::new(0.02, 0.03, -0.30), Vec3::NEG_Z, 1.0));
+        assert!(!on_fore(Vec3::new(-0.05, 0.35, -0.10), Vec3::NEG_Z, 1.0), "at his lips");
+        assert!(!on_fore(Vec3::new(-0.3, -0.2, 0.1), Vec3::NEG_Z, 1.0), "by his hip");
+    }
 
     #[test]
     fn a_hand_turns_in_steps_and_changes_its_mind() {
@@ -115,12 +133,13 @@ mod tests {
     fn each_weapon_gets_its_hands() {
         let g = |name: &str, two: bool, len: f32| WeaponGrip { held: true, two_handed: two, length_m: len, name: name.into(), ..default() };
         use HandPose::*;
-        assert_eq!(wanted(Some(&g("9 mm pistol", true, 0.2)), false, false, true), (Cup, Pistol));
-        assert_eq!(wanted(Some(&g("9 mm pistol", true, 0.2)), false, false, false), (Open, Pistol));
-        assert_eq!(wanted(Some(&g("7.62 rifle", true, 0.9)), false, false, false), (Handguard, Pistol));
-        assert_eq!(wanted(Some(&g("12ga pump shotgun", true, 1.0)), false, false, false), (Pump, Pistol));
-        assert_eq!(wanted(Some(&g("7.62 rifle", true, 0.9)), false, true, false), (Open, Knife));
-        assert_eq!(wanted(Some(&g("7.62 rifle", true, 0.9)), true, false, false), (Open, Open));
-        assert_eq!(wanted(None, false, false, false), (Open, Open));
+        assert_eq!(wanted(Some(&g("9 mm pistol", true, 0.2)), false, false, false, true), (Cup, Pistol));
+        assert_eq!(wanted(Some(&g("9 mm pistol", true, 0.2)), false, false, false, false), (Open, Pistol));
+        assert_eq!(wanted(Some(&g("7.62 rifle", true, 0.9)), false, false, false, false), (Handguard, Pistol));
+        assert_eq!(wanted(Some(&g("12ga pump shotgun", true, 1.0)), false, false, false, false), (Pump, Pistol));
+        assert_eq!(wanted(Some(&g("7.62 rifle", true, 0.9)), false, true, false, false), (Open, Knife));
+        assert_eq!(wanted(Some(&g("7.62 rifle", true, 0.9)), true, false, false, false), (Open, Open));
+        assert_eq!(wanted(Some(&g("7.62 rifle", true, 0.9)), false, false, true, true), (Pinch, Pinch));
+        assert_eq!(wanted(None, false, false, false, false), (Open, Open));
     }
 }

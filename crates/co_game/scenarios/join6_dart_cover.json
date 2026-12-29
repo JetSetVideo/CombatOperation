@@ -1,0 +1,60 @@
+{
+ "duration": 62,
+ "mission": 5,
+ "shot_every": 2.0,
+ "keys": [
+  {
+   "t": 0,
+   "label": "M5, issued darts, no hook"
+  },
+  {
+   "t": 2.4,
+   "label": "to the handcart, sneaking",
+   "goto": [
+    -3.05,
+    0,
+    76.4
+   ],
+   "sneak": true,
+   "wait": true,
+   "wait_max": 16
+  },
+  {
+   "t": 2.6,
+   "label": "neutral"
+  },
+  {
+   "t": 2.8,
+   "label": "down behind it",
+   "crouch": true,
+   "weapon_key": 2
+  },
+  {
+   "t": 3.1,
+   "label": "wait for his back",
+   "weapon_key": 2,
+   "aim_at": "point:-6,1.2,58"
+  },
+  {
+   "t": 24.0,
+   "label": "sights on his back",
+   "weapon_key": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_chest"
+  },
+  {
+   "t": 25.5,
+   "label": "ONE PRESS of fire",
+   "weapon_key": 2,
+   "aim": true,
+   "aim_at": "nearest_bot_chest",
+   "fire": true
+  },
+  {
+   "t": 25.7,
+   "label": "he sleeps, nobody knows",
+   "weapon_key": 2,
+   "aim_at": "nearest_bot_chest"
+  }
+ ]
+}

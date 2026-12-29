@@ -142,7 +142,7 @@ fn worley3(p: vec3<f32>) -> f32 {
 }
 // line silhouette test: 2nd difference of raw reverse-Z depth (0 on any plane) at the integer radii r and r + 1.
 // INKPERF: the two radii are neighbour texels, so one gather per direction returns both.
-fn sil2(oi: vec2<i32>, r: i32, k: f32, d0: f32, fd: f32, fdims: vec2<f32>) -> f32 {
+fn sil2(oi: vec2<i32>, r: i32, d0: f32, fd: f32, fdims: vec2<f32>) -> vec2<f32> {
     let c = vec2<f32>(oi) + 0.5;
     let q = f32(r) + 0.5;
     // gather order: w = (x0,y0) z = (x1,y0) x = (x0,y1) y = (x1,y1) of the 2x2 block around the sample point
@@ -153,8 +153,7 @@ fn sil2(oi: vec2<i32>, r: i32, k: f32, d0: f32, fd: f32, fdims: vec2<f32>) -> f3
     let near = abs(vec2<f32>(gl.z + gr.w, gu.x + gd.w) - 2.0 * d0);
     let far = abs(vec2<f32>(gl.w + gr.z, gu.w + gd.x) - 2.0 * d0);
     let d2 = vec2<f32>(max(near.x, near.y), max(far.x, far.y)) / max(max(d0, fd * 0.02), 1e-7);
-    let e = smoothstep(vec2<f32>(0.015), vec2<f32>(0.05), d2);
-    return mix(select(e.x, 0.0, r < 1), e.y, k);
+    return smoothstep(vec2<f32>(0.015), vec2<f32>(0.05), d2);
 }
 // a colour step inside ONE cel band = a material / object edge (a band step is light, not form)
 fn mat_edge(a: vec4<f32>, b: vec4<f32>) -> f32 {
@@ -355,6 +354,28 @@ fn lines(px: vec2<f32>, wob: vec2<f32>, sky: bool, scale: f32, dims: vec2<i32>, 
         let arc = sqrt(clamp(1.0 - (wl / 0.62) * (wl / 0.62), 0.0, 1.0));
         scal = 0.35 + 1.45 * arc;
     }
+    // row I4, flat surfaces only (boxes: walls, crates, vehicles; a round body never qualifies): the line wanders 1.35 px rms over
+    // 110 to 160 px, fixed to the world, and 12 % of its length has a thin second line beside it.
+    let nf = nrm(fq, dims);
+    var op = oi;
+    var dp = d0;
+    var twice = 0.0;
+    if (s.j.x > 0.0 && max(abs(nf.x), max(abs(nf.y), abs(nf.z))) > 0.9992) {
+        let q = vec2<f32>(dot(wpf, vec3<f32>(0.71, 0.53, 0.64)), dot(wpf, vec3<f32>(-0.62, 0.77, 0.41)));
+        let lv = log2(26.0 / max(zf, 0.5));
+        let f0 = exp2(floor(lv));
+        let fr = smoothstep(0.2, 0.8, fract(lv));
+        // two crossed waves per axis: never more than 2.7 px, 1.35 px rms
+        let w0 = sin(vec4<f32>(q, q.yx) * f0 * vec4<f32>(2.9, 2.3, 3.7, 1.9) + vec4<f32>(0.0, 1.3, 4.1, 2.6));
+        let w1 = sin(vec4<f32>(q, q.yx) * f0 * vec4<f32>(5.8, 4.6, 7.4, 3.8) + vec4<f32>(0.0, 1.3, 4.1, 2.6));
+        let n = mix(w0, w1, fr);
+        op = oi + vec2<i32>(round((n.xy + n.zw) * 1.35 * s.j.x * scale));
+        dp = rd(op, dims);
+        // only inside the front surface, 3 to 40 m away
+        if (dp > mix(bd, fd, 0.8)) {
+            twice = smoothstep(0.58, 0.66, w0.x * w0.w) * step(3.0, zf) * (1.0 - smoothstep(30.0, 40.0, zf));
+        }
+    }
     // INK4 (H5): LIT-SIDE taper. The key light projected on the screen (fallback: the inker's top-left light when the
     // key is along the view axis) vs the FRONT surface normal projected on the screen: 1 = this edge faces the light.
     // Black contours thin toward the light (0.6x) and swell on the shadow side (1.6x); the night rim does the
@@ -367,7 +388,6 @@ fn lines(px: vec2<f32>, wob: vec2<f32>, sky: bool, scale: f32, dims: vec2<i32>, 
     // the inker always picks a SIDE: an overhead key (moon high) would light both flanks equally (= a halo), so the
     // screen light leans to its own horizontal side (left when centred)
     let l2n = normalize(vec2<f32>(l2a.x + select(-0.7, 0.7, l2a.x > 0.05), l2a.y * 0.4));
-    let nf = nrm(fq, dims);
     let n2 = vec2<f32>(dot(nf, cam_r), dot(nf, cam_u));
     // outward direction of the edge on the screen: from the FRONT sample to the BACK sample (y up), always defined on a
     // silhouette (the front normal sampled a few px inside can face the camera -> n2 ~ 0 -> both sides read 0.5 = a halo)
@@ -381,14 +401,20 @@ fn lines(px: vec2<f32>, wob: vec2<f32>, sky: bool, scale: f32, dims: vec2<i32>, 
     let side_k = select(mix(mix(1.6, 0.6, lit_side), mix(0.7, 1.25, lit_side), rimc), 1.25, s.c.x > 0.5);
     let rs_f = max(lw * 1.85 * taper(o.zf) * side_k * swell * scal, 0.6);
     let r0 = i32(floor(rs_f));
-    let sil = sil2(oi, r0, rs_f - f32(r0), d0, fd, fdims);
+    let e = sil2(op, r0, dp, fd, fdims);
+    let sil = mix(select(e.x, 0.0, r0 < 1), e.y, rs_f - f32(r0));
+    var second = 0.0;
+    if (twice > 0.0) {
+        let e2 = sil2(op, i32(rs_f + 3.0 * scale + 0.5), dp, fd, fdims);
+        second = max(e2.y - e2.x, 0.0) * twice * 0.8;
+    }
 
     // 3. interior lines at ~0.4 x the silhouette radius: creases (normals) + material edges (colour in one band)
     let ri = max(i32(round(rs_f * 0.4)), 1);
-    let nl = nrm(oi - vec2<i32>(ri, 0), dims);
-    let nr = nrm(oi + vec2<i32>(ri, 0), dims);
-    let nu = nrm(oi - vec2<i32>(0, ri), dims);
-    let nd = nrm(oi + vec2<i32>(0, ri), dims);
+    let nl = nrm(op - vec2<i32>(ri, 0), dims);
+    let nr = nrm(op + vec2<i32>(ri, 0), dims);
+    let nu = nrm(op - vec2<i32>(0, ri), dims);
+    let nd = nrm(op + vec2<i32>(0, ri), dims);
     let gn = max(length(nr - nl), length(nd - nu));
     // row I4: 6 % of the INTERIOR line is not there (gaps of 5 to 16 px), on flat surfaces beyond arm's length only. A silhouette
     // is never broken, and a round body (a guard) never qualifies.
@@ -401,17 +427,17 @@ fn lines(px: vec2<f32>, wob: vec2<f32>, sky: bool, scale: f32, dims: vec2<i32>, 
         kept = 1.0 - flat_k * min(s.j.x, 1.0) * (1.0 - smoothstep(0.13, 0.17, v));
     }
     let crease = smoothstep(0.35, 0.6, gn) * kept;
-    let ml = colr(oi - vec2<i32>(ri, 0), dims);
-    let mr = colr(oi + vec2<i32>(ri, 0), dims);
-    let mu = colr(oi - vec2<i32>(0, ri), dims);
-    let md = colr(oi + vec2<i32>(0, ri), dims);
+    let ml = colr(op - vec2<i32>(ri, 0), dims);
+    let mr = colr(op + vec2<i32>(ri, 0), dims);
+    let mu = colr(op - vec2<i32>(0, ri), dims);
+    let md = colr(op + vec2<i32>(0, ri), dims);
     let mat = max(mat_edge(ml, mr), mat_edge(mu, md)) * select(1.0, 0.0, sky) * kept;
 
     // brush pressure varies along the stroke; far lines lighten a little
     let pressure = mix(0.8, 1.0, wob.x + 0.5);
     let fade = mix(1.0, 0.55, smoothstep(60.0, 250.0, zf));
     // x1.5 then clamp: line cores reach FULL ink; interior lines a step lighter than the silhouette
-    let ink_a = clamp(max(sil, max(crease * 0.85, mat * 0.6)) * pressure * fade * 1.5, 0.0, 1.0);
+    let ink_a = clamp(max(max(sil, second), max(crease * 0.85, mat * 0.6)) * pressure * fade * 1.5, 0.0, 1.0);
     // thicker, harsher lines under suppression
     o.ink_a = min(1.0, ink_a * (1.0 + 0.6 * s.b.y));
     // night: a dark figure on a dark ground gets a light rim instead of an invisible black line
@@ -708,7 +734,8 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         // (deep band / very dark night values)
         let dark_v = (1.0 - smoothstep(0.16, 0.24, L)) * NIGHT_K;
         let w1 = select(0.0, (smoothstep(0.5, 0.72, dk) * 0.36 + dark_v * 0.30) * amt * (1.0 - dg), do_hatch);
-        let w2 = (smoothstep(0.74, 0.92, dk) * 0.30 + dark_v * 0.25) * amt * (1.0 - dg);
+        // a rich page (row I4, j.x above 1) crosses its shadows too
+        let w2 = (smoothstep(0.74, 0.92, dk) * 0.30 + dark_v * 0.25 + max(s.j.x - 1.0, 0.0) * 0.55 * smoothstep(0.5, 0.72, dk)) * amt * (1.0 - dg);
         var tone_ink = 0.0;
         if (cov + w1 > 0.0) {
             let t = tones(wp, w3, gdir, tone_px, foot, cov, w1, w2);

@@ -19,6 +19,13 @@ pub const LAMP_Z: f32 = 12.0;
 /// The floor worklight behind the Regular's lane.
 pub const WORKLIGHT: [f32; 3] = [35.0, 0.5, 22.0];
 
+/// Height of the digits, and how far beside the guard each hangs. The Recruit's is nearer: the worklight throws his tall
+/// shadow to x 21.9, and to his right he would stand before it in the lane picture.
+const DIGIT_Y: f32 = 1.2;
+fn digit_dx(r: Rank) -> f32 {
+    if r == Rank::Recruit { -1.2 } else { -1.7 }
+}
+
 /// `CO_W6_BENCH`, read once: "1" = the three rank lanes, "drums" = M0 as it is plus the drum ramp (E2).
 fn choice() -> &'static str {
     static ON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -87,9 +94,11 @@ pub fn add(k: &mut Kit) {
             Rank::Regular => "1",
             Rank::Elite => "2",
         };
-        // light on a dark board: dark paint drowned in the ink (FX, review 00:05); glowing, the 0 hangs beside its lamp's cone
-        k.pbx(v(x - 4.1, 1.65, WALL_Z), v(x - 2.7, 2.95, WALL_Z + 0.04), [0.10, 0.12, 0.16], Wood, "bench rank board");
-        k.letters(n, v(x - 3.4, 2.3, WALL_Z + 0.06), 0.0, 0.8, [1.0, 0.96, 0.82], 1.3, "bench rank");
+        // Light on a dark board, inside the cone of its own lamp (the old place, 3.4 m to the left and 2.3 m up, lay outside
+        // it: the 0 at the end of the wall got no light at all) and beside the tall shadow from the worklight.
+        let c = v(x + digit_dx(rank), DIGIT_Y, WALL_Z);
+        k.pbx(c - v(0.65, 0.6, 0.0), c + v(0.65, 0.6, 0.04), [0.10, 0.12, 0.16], Wood, "bench rank board");
+        k.letters(n, c + v(0.0, 0.0, 0.06), 0.0, 0.8, [1.0, 0.96, 0.82], 1.3, "bench rank");
     }
     let w = v(WORKLIGHT[0], WORKLIGHT[1], WORKLIGHT[2]);
     k.pbx(w - v(0.25, 0.5, 0.05), w + v(0.25, -0.2, 0.25), [0.75, 0.55, 0.10], Steel, "worklight stand");
@@ -119,7 +128,7 @@ mod tests {
             assert!(reach[n as usize] && (g.pos(n) - b.pos).length() < 0.6, "{:?}", b.pos);
             // his own lamp sees him and the wall in front of him
             let lamp = l.lights.iter().filter(|x| x.pos.y > 4.0 && x.pos.x > 20.0).min_by(|a, c| (a.pos.x - b.pos.x).abs().total_cmp(&(c.pos.x - b.pos.x).abs())).unwrap();
-            for p in [b.pos + v(0.0, 1.6, 0.0), v(b.pos.x + 1.0, 1.0, WALL_Z + 0.05)] {
+            for p in [b.pos + v(0.0, 1.6, 0.0), v(b.pos.x + 1.0, 1.0, WALL_Z + 0.05), v(b.pos.x + digit_dx(b.rank), DIGIT_Y, WALL_Z + 0.07)] {
                 assert!(g.visible(lamp.pos - v(0.0, 0.1, 0.0), p), "lamp {:?} does not reach {p:?}", lamp.pos);
                 let cos = (p - lamp.pos).normalize().dot(lamp.spot_dir.unwrap().normalize());
                 assert!(cos.acos().to_degrees() < lamp.cone_deg, "outside the cone: {p:?}");

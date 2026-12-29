@@ -130,13 +130,15 @@ pub fn snow_prints(
             }
             let side = Vec3::new(-q.toe.z, 0.0, q.toe.x);
             let light = sun.dot(q.toe).atan2(sun.dot(side));
+            // at night a print is 1.2 x larger again: the dots of the snow are as large as its heel
+            let grow = if level.is_night { 1.2 } else { 1.0 };
             let seed = hash01(q.owner, (q.t * 100.0) as u32);
             frame.marks.push(Mark {
                 fill: snow,
                 line: lin(p.ink),
                 a: [q.depth, filled, 0.0, K_PRINT],
-                b: [seed, 0.10, 0.0, light],
-                ..Mark::flat(q.pos.with_y(q.pos.y + 0.012), side * BOX.x * 0.5, q.toe * BOX.y * 0.5)
+                b: [seed, 0.10, level.is_night as u8 as f32, light],
+                ..Mark::flat(q.pos.with_y(q.pos.y + 0.012), side * BOX.x * 0.5 * grow, q.toe * BOX.y * 0.5 * grow)
             });
             drawn += 1;
         }

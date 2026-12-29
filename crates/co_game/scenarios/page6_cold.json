@@ -1,0 +1,4 @@
+{"duration": 11, "shot_every": 0, "shots_at": [], "god": true,
+ "keys": [{"t": 0, "aim_at": "point:4,1.6,-12", "label": "still"},
+          {"t": 2.5, "aim_at": "point:4,1.6,-12", "fire": true, "label": "first shot"},
+          {"t": 2.7, "aim_at": "point:4,1.6,-12", "label": "blast at app 6, smoke at 8"}]}

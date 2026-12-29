@@ -34,12 +34,14 @@ pub mod knife;
 pub mod ground;
 /// Wave 6: the syringe that stays in a man (row E6).
 mod dart;
+/// Wave 6: small things in the hands of idle men (row H1).
+pub mod hold;
 
 pub struct GearPlugin;
 
 impl Plugin for GearPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((rank::plugin, knife::plugin, ground::plugin, dart::plugin))
+        app.add_plugins((rank::plugin, knife::plugin, ground::plugin, dart::plugin, hold::plugin))
             .insert_resource(GearActive)
             .init_resource::<GearCost>()
             .add_systems(Startup, init_gear_assets)
@@ -664,7 +666,9 @@ fn place_gear(
         let from_motion = pose_c.is_some_and(|p| pose_is_valid(&p.pose) && !p.ragdoll);
         let (phase, prog) = lo.map(|l| (l.switch_phase, l.switch_progress)).unwrap_or((0, 0.0));
         // MOTION3-1: their hand axis IS the bore (low ready 26-35 deg down, sprint port-arms ~60 deg off the aim).
-        let dir = if from_motion && hand_dir != Vec3::ZERO { hand_dir } else { aim_dir };
+        let loose = pose_c.is_some_and(|p| p.ragdoll);
+        let loose_alive = loose && hp.is_some_and(|h| h.alive);
+        let dir = if (from_motion || loose_alive) && hand_dir != Vec3::ZERO { hand_dir } else { aim_dir };
         // The butt lands in the shoulder pocket by MOTION2's construction (their grip_targets).
         let held = cg::held_transform(spec, palm, dir, Vec3::Y, 0.0);
         // Transit control point outside the torso: over the right shoulder (slings), beside the hip (holster/belt).
@@ -689,7 +693,8 @@ fn place_gear(
         // 3. Death: the weapon leaves the hands, falls, bounces, rests on its side.
         // QA hook: `CO_GEAR_TEST_DROP=<s>` drops the player's weapon after s seconds (visual test only).
         let test_drop = is_player && test_drop_at.is_some_and(|t| time.elapsed_secs() >= t);
-        let dead = hp.is_some_and(|h| !h.alive) || pose_c.is_some_and(|p| p.ragdoll) || test_drop;
+        // Thrown alive (row B3) he keeps it: a rifle that flies off would jump back into his hands when he gets up (MOTION2).
+        let dead = hp.map_or(loose, |h| !h.alive) || test_drop;
         if dead {
             if gear.drop.is_none() {
                 let prev = items.get(gear.hand).map(|(t, _, _)| (t.translation, t.rotation)).unwrap_or(place);

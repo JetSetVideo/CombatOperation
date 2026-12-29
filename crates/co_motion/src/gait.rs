@@ -247,3 +247,32 @@ pub fn classify(speed: f32, prm: &MotionParams, grounded: bool, sneak: bool, cro
         GaitMode::Walk
     }
 }
+
+/// MOTION7 (ANIM-3): what a landing does to the body: peak knee angle (deg), seconds down, seconds of recovery, trunk lean
+/// (deg), for an impact of `v` m/s. A full load adds 10 % knee and 15 % time.
+pub fn landing(v: f32, load: f32) -> [f32; 4] {
+    const TABLE: [(f32, [f32; 4]); 5] = [(0.0, [25.0, 0.08, 0.12, 0.0]), (2.0, [45.0, 0.10, 0.20, 0.0]), (3.4, [75.0, 0.14, 0.30, 15.0]), (4.6, [95.0, 0.18, 0.40, 25.0]), (6.0, [115.0, 0.22, 0.65, 40.0])];
+    let i = TABLE.windows(2).position(|w| v < w[1].0).unwrap_or(TABLE.len() - 2);
+    let (a, b) = (&TABLE[i], &TABLE[i + 1]);
+    let u = ((v - a.0) / (b.0 - a.0)).clamp(0.0, 1.0);
+    let mut out: [f32; 4] = std::array::from_fn(|k| a.1[k] + (b.1[k] - a.1[k]) * u);
+    let load = load.clamp(0.0, 1.0);
+    out[0] = (out[0] * (1.0 + 0.10 * load)).min(125.0);
+    out[1] *= 1.0 + 0.15 * load;
+    out[2] *= 1.0 + 0.15 * load;
+    out
+}
+
+/// MOTION7 (ANIM-3): one leg in the air: thigh forward, knee, ankle (toe up = +), deg. `lead` = the leg that goes up first;
+/// `vy` tells rising from falling, so walking off an edge goes straight to the reach for the ground.
+pub fn in_the_air(lead: bool, t: f32, vy: f32) -> (f32, f32, f32) {
+    let mix = |a: (f32, f32, f32), b: (f32, f32, f32), u: f32| (a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u, a.2 + (b.2 - a.2) * u);
+    let s = |x: f32| {
+        let x = x.clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    };
+    let off = if lead { (60.0, 80.0, -5.0) } else { (-12.0, 6.0, -44.0) };
+    let rise = if lead { (62.0, 90.0, -10.0) } else { (4.0, 45.0, -25.0) };
+    let fall = if lead { (20.0, 26.0, -20.0) } else { (10.0, 24.0, -20.0) };
+    mix(mix(off, rise, s((t - 0.08) / 0.2)), fall, s((1.8 - vy) / 3.4))
+}

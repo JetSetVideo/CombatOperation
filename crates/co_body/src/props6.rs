@@ -10,6 +10,7 @@ use co_core::Rank;
 pub mod dart;
 pub mod hat;
 pub mod knife;
+pub mod small;
 
 /// The cloth surface of an upper arm, shoulder joint (t = 0) to elbow joint (t = 1).
 #[derive(Clone, Copy, Debug, PartialEq)]

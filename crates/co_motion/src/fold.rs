@@ -14,6 +14,8 @@ pub struct Fold {
     pub twist: f32,
     pub neck: f32,
     pub neck_yaw: f32,
+    /// Head toward the right shoulder = +.
+    pub neck_side: f32,
     pub hip: [f32; 2],
     /// Thigh away from the midline.
     pub spread: [f32; 2],
@@ -54,6 +56,7 @@ impl Default for Fold {
             twist: 0.0,
             neck: 0.0,
             neck_yaw: 0.0,
+            neck_side: 0.0,
             hip: [0.0; 2],
             spread: [2.0; 2],
             knee: [5.0; 2],
@@ -77,6 +80,7 @@ impl Fold {
             twist: f(self.twist, b.twist),
             neck: f(self.neck, b.neck),
             neck_yaw: f(self.neck_yaw, b.neck_yaw),
+            neck_side: f(self.neck_side, b.neck_side),
             hip: p(self.hip, b.hip),
             spread: p(self.spread, b.spread),
             knee: p(self.knee, b.knee),
@@ -102,8 +106,9 @@ impl Fold {
         let qc = trunk(1.0, 1.0);
         let (r, u, f) = (qc * Vec3::X, qc * Vec3::Y, qc * Vec3::NEG_Z);
         let neck = cur;
-        let qh = qc * Quat::from_rotation_y(self.neck_yaw.to_radians()) * rx(self.neck);
-        let qn = qc * rx(self.neck * 0.5);
+        let tilt = |k: f32| Quat::from_rotation_z((-self.neck_side * k).to_radians());
+        let qh = qc * tilt(1.0) * Quat::from_rotation_y(self.neck_yaw.to_radians()) * rx(self.neck);
+        let qn = qc * tilt(0.6) * rx(self.neck * 0.5);
         let head = neck + qn * Vec3::Y * sk.spine[4];
         j[Head.index()] = head;
         j[HeadTop.index()] = head + qh * Vec3::Y * sk.spine[5];

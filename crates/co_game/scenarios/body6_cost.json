@@ -1,0 +1,15 @@
+{
+ "duration": 8.0,
+ "shot_every": 1000,
+ "shots_at": [
+  7.0
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "cost",
+   "god": true,
+   "slot": 1
+  }
+ ]
+}

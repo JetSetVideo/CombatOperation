@@ -252,6 +252,9 @@ impl Environment {
             W::Fog => (1.0, 2.0, 0.4, 0.7, 0.020),
             W::Storm => (12.0, 22.0, 1.0, 1.0, 0.150),
         };
+        // WORLD H2: mean and 2 s gust peak of each place, m/s; the weather decides only where the table is silent. With the row off the
+        // wind stays what it was: smoke, plants and page words read it too.
+        let (mean, peak) = if w6_off("H2") { (mean, peak) } else { wind_of_place(def.mission_id).unwrap_or((mean, peak)) };
         let a = def.mission_id as f32 * 2.399;
         let snowy = weather == W::Snow;
         Self {
@@ -265,6 +268,24 @@ impl Environment {
             surface: if snowy { Surface::PackedSnow } else { Surface::of(def.ground, "") },
         }
     }
+}
+
+/// WORLD's H2 table (council/WORLD.md): (mean, gust peak), m/s. A hat lifts at 11 (peaked cap) or 17 (beret).
+pub fn wind_of_place(mission: u32) -> Option<(f32, f32)> {
+    Some(match mission {
+        1 => (4.0, 8.0),
+        2 => (3.0, 6.0),
+        3 => (6.0, 10.0),
+        4 => (2.0, 4.0),
+        5 => (1.0, 2.0),
+        6 => (9.0, 19.0),
+        7 => (3.0, 9.0),
+        8 => (7.0, 14.0),
+        9 => (4.0, 8.0),
+        10 => (8.0, 15.0),
+        11 => (10.0, 20.0),
+        _ => return None,
+    })
 }
 
 // ------------------------------------------------------------------ drawn sound
@@ -361,6 +382,19 @@ mod tests {
         assert!(!c.apply(CondKind::Asleep, 1.0, None) && c.apply(CondKind::Asleep, 3.0, None));
         c.tick(3.1);
         assert_eq!(c.kind, CondKind::Fine);
+    }
+
+    /// H2: without the table M6 blew at 7 m/s and no hat could ever fly there.
+    #[test]
+    fn every_mission_has_its_wind() {
+        for m in 1..=11 {
+            let (mean, peak) = wind_of_place(m).unwrap();
+            assert!(mean > 0.0 && peak >= mean && peak <= 22.0, "M{m}");
+            let def = co_world::maps::level(m).unwrap();
+            let e = Environment::of_level(&def, co_world::Weather::Overcast, false);
+            assert_eq!((e.wind.mean, e.wind.peak), if w6_off("H2") { (3.0, 7.0) } else { (mean, peak) });
+        }
+        assert!(wind_of_place(6).unwrap().1 > 17.0 && wind_of_place(0).is_none());
     }
 
     #[test]

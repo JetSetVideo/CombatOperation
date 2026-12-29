@@ -123,6 +123,9 @@ fn spawn_views(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mat
         smoke.puffs.push(Puff::default());
         commands.spawn((Mesh3d(quad.clone()), MeshMaterial3d(mats.add(PuffMaterial::default())), Transform::default(), Visibility::Hidden, NotShadowCaster, NotShadowReceiver, PuffView(i), Name::new("GunSmoke")));
     }
+    if crate::plugins::fx::warm::warm_on() {
+        commands.spawn((Mesh3d(quad), MeshMaterial3d(mats.add(PuffMaterial::default())), crate::plugins::fx::warm::speck()));
+    }
 }
 
 /// Shots of the last second -> (leave a puff now?, its stretch). Up to 6 a second each shot leaves one, then every fourth

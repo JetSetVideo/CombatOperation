@@ -106,7 +106,10 @@ pub fn muzzle_lights(
     mut caster: Query<(&mut SpotLight, &mut Transform), With<FlashCaster>>,
     mut tel: ResMut<Telemetry>,
     mut knobs: Local<Option<(Option<f32>, Option<&'static FlashSpec>, bool)>>,
+    mut frames: Local<u32>,
 ) {
+    let warm = *frames;
+    *frames = warm.saturating_add(1);
     let t0 = std::time::Instant::now();
     let dt = time.delta_secs();
     let (c1, c3) = (!w6_off("C1"), !w6_off("C3"));
@@ -196,6 +199,11 @@ pub fn muzzle_lights(
                 // CO_LIGHT_CASTER=flat: the same light without its shadow (A/B proof only)
                 sl.shadows_enabled = !flat;
                 *tf = Transform::from_translation(s.at + s.dir * 0.08).looking_to(s.dir, if s.dir.y.abs() > 0.99 { Vec3::X } else { Vec3::Y });
+            }
+            // the shadow view of the first flash is prepared while the level boots, far under the map
+            None if c3 && look.night && warm < crate::plugins::fx::warm::WARM_FRAMES && crate::plugins::fx::warm::warm_on() => {
+                (sl.intensity, sl.range, sl.shadows_enabled) = (1.0, 2.0, true);
+                *tf = Transform::from_xyz(0.0, -500.0, 0.0);
             }
             None if sl.intensity > 0.0 => {
                 (sl.intensity, sl.range, sl.shadows_enabled) = (0.0, 0.01, false);

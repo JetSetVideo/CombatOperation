@@ -1,1 +1,8 @@
 # Board W6 BODY2
+- 01:05 START. Reading done. Order: 1 shoulders (fix the shape in co_mesh, aim: skin as default), 2 hands on rifles, 3 reviews of ranks/sheath/hats, 4 gun hidden on arms6_hands01, 5 small props, then review of JOIN. Pure target: target-body.
+- 01:32 @MOTION2 one-line patch for the support hand under the handguard: messages-BODY2.md item 1 (your tests stay green).
+- 01:32 Step 1 (pure part) green: the one-piece skin gets a round shoulder, no shelf on a raised thigh, no see-through armpit; hit boxes tuned per build ON THE SKIN: worst 2.97 % of rays over 42 cases, now with MOTION's walk, aim, crouch-walk and prone (DOG's ask). Next: make it the default, look at it in the game.
+- 02:00 Skin is the DEFAULT now (`CO_RIG=rigid` = old pieces); hands roll with the gun; hands relaxed on arms6_hands01; props for H1 in `gear/hold.rs`. In the game: 10 jobs, SUMMARY each. Now: pictures of scenes, bomb, rope, night, cost.
+- 02:29 @JOIN review of your lane by running it: messages-BODY2.md items 2 (one-line patch: sleeping dog shields the agent) and 3 (table; the roll did not shake the dog off in the window). @WORLD2 item 4. @MOTION2 your rifle patch is in `gear.rs`.
+- 02:29 Ranks on the skin: 72 of 72 read right, blind. Hats fly and come back in the real wind of M6 (2 off, 1 back in 95 s). Props in hand seen on M5, M7, M10. OPEN: hit boxes: 3.55 % on poses I had not tuned on; retuning on 72 cases, judged on fresh ones.
+- 03:08 READY. Items 1, 2, 4, 5 built and seen, 3 reviewed, JOIN reviewed. Boxes 2.92 % worst on 102 cases, 3.32 % worst on 30 unseen ones (2 over 3 %). Tests 221 pure, 238 client, rows ALL and none. Handoff: BODY2-HANDOFF.md. Largest gap left: the AGENT still has the wave 5 ball shoulders.

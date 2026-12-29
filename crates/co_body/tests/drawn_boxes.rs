@@ -1,9 +1,12 @@
-//! Row A2: the hit boxes follow the drawn body. 2,000 rays each from the front, the side and the back at the very pieces the
-//! rig draws, against the capsules the bullets use. Hands are left out (they keep their wave 5 mesh until row A1).
+//! Row A2: the hit boxes follow the drawn body. 2,000 rays each from the front, the side and the back at the very surface the
+//! game draws (the one-piece skin, and the rigid pieces of `CO_RIG=rigid`), against the capsules the bullets use. Hands are
+//! left out (they have their own boxes).
 use co_body::bodies::{bones, drawn_pieces, index_of, shapes, soldier, Bone, Morph};
 use co_body::face::{head_rot, SKULL};
 use co_body::soldier_boxes::{hitboxes_with, Fit};
-use co_body::{hitboxes, relaxed_pose, rest_pose, Joint, Pose, Proportions, Sex};
+use co_body::co_mesh::figure::{Lod, BELT, JACKET, NECK, TROUSERS};
+use co_body::skin::{bind_bones, bones as skin_bones, skin, FOREARM, UPPER_ARM};
+use co_body::{hitboxes, relaxed_pose, rest_pose, Joint, Pose, PoseTwist, Proportions, Sex};
 use co_core::{BodyPart, BodyRegion, Capsule, Ray};
 use glam::{Quat, Vec3};
 
@@ -22,14 +25,49 @@ fn region(b: Bone) -> BodyRegion {
     }
 }
 
-/// Every triangle of the drawn man, placed exactly as `plugins/rig.rs` does.
-fn drawn(p: &Proportions, pose: &Pose) -> Vec<Tri> {
+/// Which of the two drawings.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Rig {
+    Skin,
+    Rigid,
+}
+
+/// Every triangle of the drawn man, placed exactly as `plugins/skin.rs` or `plugins/rig.rs` does.
+fn drawn(p: &Proportions, pose: &Pose, rig: Rig) -> Vec<Tri> {
     let (i, k) = index_of(p).expect("a soldier");
-    let at = bones(pose);
     let mut out = vec![];
-    for (bone, _, m) in drawn_pieces(i) {
-        let (o, q) = at[bone as usize];
-        out.extend(m.triangles().iter().map(|t| (t.map(|v| o + q * (m.pos[v as usize] * k)), region(bone))));
+    if rig == Rig::Skin {
+        let m = skin(i, Lod::Near);
+        // The bones carry the size (`scale: k`), so the skin is posed at table size round each bone.
+        let (from, to) = (bind_bones(i), skin_bones(pose, &PoseTwist::default()));
+        let at: Vec<Vec3> = (0..m.pos.len()).map(|v| m.skin[v].iter().map(|(b, w)| {
+            let (f, t) = (from[*b as usize], to[*b as usize]);
+            (t.0 + t.1 * (f.1.inverse() * (m.pos[v] - f.0)) * k) * *w
+        }).sum()).collect();
+        for f in &m.faces {
+            let where_ = match f.tag {
+                NECK => BodyRegion::Head,
+                // The collar stands round the neck box.
+                JACKET if f.ids().iter().all(|v| m.pos[*v as usize].y >= shapes()[i].torso[13].0 * 0.01 - 1e-4) => BodyRegion::Head,
+                UPPER_ARM | FOREARM => BodyRegion::Arm,
+                JACKET | BELT => BodyRegion::Torso,
+                // One skin has no cut between trunk and leg: the line of the groin, from the crotch up to the hip joint.
+                TROUSERS if {
+                    let (c, n) = (f.ids().iter().map(|v| m.pos[*v as usize]).sum::<Vec3>(), f.ids().len() as f32);
+                    let (low, hip) = (shapes()[i].torso[0].0 * 0.01, shapes()[i].joints().hip.y);
+                    c.y / n > low + (hip - low) * (c.x.abs() / n / (shapes()[i].torso[0].1 * 0.01)).min(1.0)
+                } => BodyRegion::Torso,
+                _ => BodyRegion::Leg,
+            };
+            let ids = f.ids();
+            out.extend((1..ids.len() - 1).map(|n| ([ids[0], ids[n], ids[n + 1]].map(|v| at[v as usize]), where_)));
+        }
+    } else {
+        let at = bones(pose);
+        for (bone, _, m) in drawn_pieces(i) {
+            let (o, q) = at[bone as usize];
+            out.extend(m.triangles().iter().map(|t| (t.map(|v| o + q * (m.pos[v as usize] * k)), region(bone))));
+        }
     }
     let (o, q, k) = (pose.get(Joint::Head), head_rot(pose), p.height / 1.8 * p.head_scale);
     for (c, r) in SKULL {
@@ -83,8 +121,8 @@ struct Case {
     seen: Vec<Option<BodyRegion>>,
 }
 
-fn case(name: String, p: Proportions, pose: Pose) -> Case {
-    let tris = drawn(&p, &pose);
+fn case(name: String, p: Proportions, pose: Pose, rig: Rig) -> Case {
+    let tris = drawn(&p, &pose, rig);
     let rays = rays(&tris);
     let near = |r: &Ray| tris.iter().filter_map(|t| hit(&t.0, r).map(|d| (d, t.1))).min_by(|a, b| a.0.total_cmp(&b.0)).map(|h| h.1);
     let seen = rays.iter().map(near).collect();
@@ -166,35 +204,74 @@ fn crouch(p: &Proportions) -> Pose {
     pose
 }
 
-fn cases() -> Vec<Case> {
+fn cases(rig: Rig) -> Vec<Case> {
     let mut v = vec![];
     for m in MORPHS {
         for sex in [Sex::Male, Sex::Female] {
             let p = soldier(m, sex, if sex == Sex::Male { 1.0 } else { 0.97 });
             for (n, pose) in [("hanging", relaxed_pose(&p)), ("rifle", rest_pose(&p)), ("crouch", crouch(&p))] {
-                v.push(case(format!("{m:?} {sex:?} {n}"), p, pose));
+                v.push(case(format!("{m:?} {sex:?} {n}"), p, pose, rig));
             }
         }
     }
+    v.extend(in_motion(rig));
     v
+}
+
+/// What men really do: walk, aim, crouch-walk and lie, as MOTION poses them (joints written down on 29 Dec 2026; this crate
+/// cannot call `co_motion`).
+fn in_motion(rig: Rig) -> Vec<Case> {
+    include_str!("motion_poses.txt").lines().map(|l| {
+        let mut w = l.split(' ');
+        let (i, name) = (w.next().unwrap().parse::<usize>().unwrap(), w.next().unwrap());
+        let x: Vec<f32> = w.map(|x| x.parse().unwrap()).collect();
+        assert_eq!(x.len(), 3 * Joint::COUNT);
+        let mut pose = Pose::default();
+        for (j, x) in Joint::ALL.into_iter().zip(x.chunks(3)) {
+            pose.set(j, Vec3::new(x[0], x[1], x[2]));
+        }
+        case(format!("{:?} {} {name}", MORPHS[i % 3], if i < 3 { "Male" } else { "Female" }), co_body::bodies::props_of(i), pose, rig)
+    }).collect()
+}
+
+/// Turned to the side: "front" and "back" mean nothing against the camera.
+fn turned(c: &Case) -> bool {
+    !(c.name.ends_with("hanging") || c.name.ends_with("rifle"))
+}
+
+fn follow(rig: Rig, most: f32, region: f32, face_min: f32) {
+    let (mut worst, mut prone) = ((0.0f32, 1.0f32, 1.0f32), 1.0f32);
+    for c in cases(rig) {
+        let (all, either, right) = compare(&c, &hitboxes(&c.pose, &c.p));
+        // Aiming and moving turn the chest away from the camera, so front and back mean nothing there.
+        let face = if turned(&c) { 1.0 } else { front_is_front(&c, &hitboxes(&c.pose, &c.p)) };
+        println!("{rig:?} {:<24} disagree {:.2} % of all rays, {:.2} % of rays on the body; right region {:.1} %, right side of the trunk {:.1} %", c.name, all * 100.0, either * 100.0, right * 100.0, face * 100.0);
+        // A man on his belly shows the axis views his feet and his crown: thigh and seat lie behind each other there.
+        if c.name.ends_with("prone") {
+            prone = prone.min(right);
+        } else {
+            worst.1 = worst.1.min(right);
+        }
+        (worst.0, worst.2) = (worst.0.max(all), worst.2.min(face));
+    }
+    println!("{rig:?} worst: {:.2} % disagree, {:.1} % right region (prone {:.1} %), {:.1} % right side", worst.0 * 100.0, worst.1 * 100.0, prone * 100.0, worst.2 * 100.0);
+    assert!(prone >= 0.89);
+    assert!(worst.0 <= most, "SCULPT-6 allows 3 %");
+    assert!(worst.1 >= region);
+    // Front or back only names the hit: `BodyPart` gives chest and upper back, belly and lower back the same damage. The wave
+    // 5 girth names 91 to 95 % rightly but misses the drawn body three times as often.
+    assert!(worst.2 >= face_min);
 }
 
 #[test]
 fn boxes_follow_the_drawn_body() {
-    let mut worst = (0.0f32, 1.0f32, 1.0f32);
-    for c in cases() {
-        let (all, either, right) = compare(&c, &hitboxes(&c.pose, &c.p));
-        // The crouch turns the chest away from the camera, so front and back mean nothing there.
-        let face = if c.name.ends_with("crouch") { 1.0 } else { front_is_front(&c, &hitboxes(&c.pose, &c.p)) };
-        println!("{:<24} disagree {:.2} % of all rays, {:.2} % of rays on the body; right region {:.1} %, right side of the trunk {:.1} %", c.name, all * 100.0, either * 100.0, right * 100.0, face * 100.0);
-        worst = (worst.0.max(all), worst.1.min(right), worst.2.min(face));
-    }
-    println!("worst: {:.2} % disagree, {:.1} % right region, {:.1} % right side", worst.0 * 100.0, worst.1 * 100.0, worst.2 * 100.0);
-    assert!(worst.0 <= 0.03, "SCULPT-6 allows 3 %");
-    assert!(worst.1 >= 0.94);
-    // Front or back only names the hit: `BodyPart` gives chest and upper back, belly and lower back the same damage. The wave
-    // 5 girth names 91 to 95 % rightly but misses the drawn body three times as often.
-    assert!(worst.2 >= 0.84);
+    follow(Rig::Skin, 0.03, 0.94, 0.84);
+}
+
+/// The boxes are laid for the skin; the rigid fallback is allowed a little more.
+#[test]
+fn boxes_follow_the_rigid_fallback() {
+    follow(Rig::Rigid, 0.035, 0.935, 0.84);
 }
 
 /// The comparison must be able to fail: the boxes of another body and boxes 15 % too thin are both caught.
@@ -202,12 +279,12 @@ fn boxes_follow_the_drawn_body() {
 fn wrong_boxes_are_caught() {
     for m in MORPHS {
         let p = soldier(m, Sex::Male, 1.0);
-        let c = case(format!("{m:?}"), p, relaxed_pose(&p));
+        let c = case(format!("{m:?}"), p, relaxed_pose(&p), Rig::Skin);
         let good = compare(&c, &hitboxes(&c.pose, &p)).0;
         // Same joints with the girth of the wave 5 formula: printed for the record.
         let old = Proportions { head_scale: p.head_scale + 0.001, ..p };
         assert!(index_of(&old).is_none());
-        let mut thin = Fit::BEST;
+        let mut thin = Fit::BEST[m as usize];
         [1, 4, 7, 10, 13, 16, 19, 22, 24, 25, 26, 28, 29].iter().for_each(|i| thin.0[*i] *= 0.85);
         let other = soldier(MORPHS[(m as usize + 1) % 3], Sex::Male, 1.0);
         let got = [hitboxes(&c.pose, &old), hitboxes_with(&c.pose, &p, &thin), hitboxes(&c.pose, &other)].map(|b| compare(&c, &b).0);
@@ -217,49 +294,64 @@ fn wrong_boxes_are_caught() {
     }
 }
 
-/// Finds `Fit::BEST`: `cargo test -p co_body --test drawn_boxes tune -- --ignored --nocapture`.
+/// Finds `Fit::BEST`: `cargo test --release -p co_body --test drawn_boxes tune -- --ignored --nocapture`.
 #[test]
 #[ignore]
 fn tune() {
-    let cases = cases();
+    std::thread::scope(|t| {
+        let runs: Vec<_> = MORPHS.map(|m| t.spawn(move || tune_one(m))).into_iter().collect();
+        for r in runs {
+            println!("{}", r.join().unwrap());
+        }
+    });
+}
+
+fn tune_one(m: Morph) -> String {
+    let cases: Vec<Case> = cases(Rig::Skin).into_iter().filter(|c| c.name.starts_with(&format!("{m:?} "))).collect();
     let cost = |f: &Fit| {
-        let e: Vec<(f32, f32, Option<f32>, f32)> = std::thread::scope(|t| {
-            let run: Vec<_> = cases.iter().map(|c| t.spawn(move || {
-                let hb = hitboxes_with(&c.pose, &c.p, f);
-                let (off, _, right) = compare(c, &hb);
-                (off, right, (!c.name.ends_with("crouch")).then(|| front_is_front(c, &hb)), butt_seat(c, &hb))
-            })).collect();
-            run.into_iter().map(|r| r.join().unwrap()).collect()
-        });
+        let e: Vec<(f32, f32, Option<f32>, f32)> = cases.iter().map(|c| {
+            let hb = hitboxes_with(&c.pose, &c.p, f);
+            let (off, _, right) = compare(c, &hb);
+            (off, right, (!turned(c)).then(|| front_is_front(c, &hb)), butt_seat(c, &hb))
+        }).collect();
         let n = e.len() as f32;
-        let (mean, worst) = (e.iter().map(|x| x.0 + 0.3 * (1.0 - x.1)).sum::<f32>() / n, e.iter().map(|x| x.0).fold(0.0, f32::max));
+        let mean = e.iter().map(|x| x.0 + 0.3 * (1.0 - x.1)).sum::<f32>() / n;
         let side: Vec<f32> = e.iter().filter_map(|x| x.2).map(|x| 1.0 - x).collect();
-        let bad = side.iter().fold(0.0, |a: f32, b| a.max(*b));
-        // The 3 % is a wall; inside it the right part counts most.
-        mean + 10.0 * (worst - 0.0285).max(0.0) + 0.3 * side.iter().sum::<f32>() / side.len() as f32 + 0.3 * bad + 1.5 * e.iter().map(|x| (x.3 - 0.005).max(0.0)).sum::<f32>() / n
+        // The 3 % is a wall for every pose; inside it the right part counts most.
+        let over = e.iter().map(|x| (x.0 - 0.0285).max(0.0)).sum::<f32>();
+        let lost = e.iter().zip(&cases).map(|(x, c)| (if c.name.ends_with("prone") { 0.92 } else { 0.945 } - x.1).max(0.0)).sum::<f32>();
+        mean + 20.0 * over + 1.5 * lost + 0.2 * side.iter().map(|x| (x - 0.10).max(0.0) + 8.0 * (x - 0.155).max(0.0)).sum::<f32>() + 0.8 * e.iter().map(|x| (x.3 - 0.004).max(0.0)).sum::<f32>()
     };
-    let mut best = (cost(&Fit::BEST), Fit::BEST);
-    println!("start {:.4}", best.0);
-    for step in [0.04f32, 0.02, 0.01, 0.02, 0.006] {
+    let mut best = (cost(&Fit::BEST[m as usize]), Fit::BEST[m as usize]);
+    let mut out = format!("{m:?} start {:.4}", best.0);
+    for step in if std::env::var_os("FINE").is_some() { [0.02f32, 0.01, 0.006, 0.003] } else { [0.05, 0.02, 0.01, 0.004] } {
         for _ in 0..3 {
+            let before = best.0;
             for i in 0..best.1 .0.len() {
                 for s in [step, -step] {
                     let mut f = best.1;
                     f.0[i] += if i >= 47 && i < 52 || i == 44 { s * 0.25 } else { s };
+                    // The front thigh box must not swallow the back one (`parts_sit_where_a_body_has_them`).
+                    if f.0[25] > f.0[26] + 0.05 {
+                        continue;
+                    }
                     let c = cost(&f);
                     if c < best.0 {
                         best = (c, f);
                     }
                 }
             }
+            if best.0 >= before {
+                break;
+            }
         }
-        println!("step {step}: {:.4}", best.0);
+        out += &format!(" | {step}: {:.4}", best.0);
     }
     for c in &cases {
         let hb = hitboxes_with(&c.pose, &c.p, &best.1);
-        println!("{} {:.4?} {:.3} seat {:.1} cm", c.name, compare(c, &hb), front_is_front(c, &hb), butt_seat(c, &hb) * 100.0);
+        out += &format!("\n{} {:.4?} {:.3} seat {:.1} cm", c.name, compare(c, &hb), front_is_front(c, &hb), butt_seat(c, &hb) * 100.0);
     }
-    println!("{:.3?}", best.1 .0);
+    out + &format!("\nFIT {m:?} {:.3?}", best.1 .0)
 }
 
 /// What a bullet finds, body by body: the heart lies inside the chest box, on the left, and the named parts sit where they should.
@@ -289,7 +381,7 @@ fn parts_sit_where_a_body_has_them() {
             assert_eq!(shoot(0.0, at(-0.1), false), B::Buttocks);
             assert_eq!(shoot(0.0, at(-0.2), true), B::Groin);
             let thigh = pose.get(Joint::HipL).lerp(knee, 0.5);
-            assert_eq!((shoot(thigh.x, thigh.y, true), shoot(thigh.x, thigh.y, false)), (B::UpperLegFrontL, B::UpperLegBackL));
+            assert_eq!((shoot(thigh.x, thigh.y, true), shoot(thigh.x, thigh.y, false)), (B::UpperLegFrontL, B::UpperLegBackL), "{m:?} {sex:?}");
             assert_eq!(shoot(0.0, p.height - 0.08, true), B::Head);
         }
     }
@@ -317,20 +409,40 @@ fn six_soldiers_and_nobody_else() {
     assert!(index_of(&Proportions::default()).is_none());
 }
 
+/// Which box names the wrong region.
+#[test]
+#[ignore]
+fn wrong_regions() {
+    let mut n = std::collections::BTreeMap::<String, u32>::new();
+    for c in cases(Rig::Skin) {
+        let hb = hitboxes(&c.pose, &c.p);
+        for (r, seen) in c.rays.iter().zip(&c.seen) {
+            if let (Some(b), Some(s)) = (first(&hb, r), seen) {
+                let g = if b.region() == BodyRegion::Pelvis { BodyRegion::Torso } else { b.region() };
+                if g != *s {
+                    *n.entry(format!("{b:?} on {s:?}")).or_default() += 1;
+                }
+            }
+        }
+    }
+    let mut n: Vec<_> = n.into_iter().collect();
+    n.sort_by_key(|x| -(x.1 as i32));
+    println!("{:?}", &n[..20]);
+}
+
 /// Where the two disagree, as height bands: `cargo test -p co_body --test drawn_boxes where_ -- --ignored --nocapture`.
 #[test]
 #[ignore]
 fn where_they_differ() {
-    for m in MORPHS {
-        let p = soldier(m, Sex::Male, 1.0);
-        let c = case(format!("{m:?}"), p, relaxed_pose(&p));
+    for c in cases(Rig::Skin).into_iter().filter(|c| c.name.contains(" Male") && (c.name.contains("hang") || c.name.contains("prone") || c.name.contains("walk"))) {
+        let (p, m) = (c.p, &c.name);
         let hb = hitboxes(&c.pose, &p);
         for (v, view) in ["front", "side", "back"].iter().enumerate() {
             let mut band = std::collections::BTreeMap::<(i32, String), (u32, u32)>::new();
             for n in v * RAYS..(v + 1) * RAYS {
                 let (r, seen, b) = (&c.rays[n], c.seen[n], first(&hb, &c.rays[n]));
                 if seen.is_some() != b.is_some() {
-                    let who = seen.map(|x| format!("{x:?} not boxed")).unwrap_or_else(|| format!("{:?} too fat", b.unwrap()));
+                    let who = seen.map(|x| format!("{:?} not boxed", x)).unwrap_or_else(|| format!("{:?} too fat", b.unwrap()));
                     let e = band.entry(((r.origin.y / p.height * 20.0) as i32, who)).or_default();
                     e.0 += 1;
                 }

@@ -1,6 +1,6 @@
-//! Wave 6, lane BODY: the one-piece skin of a soldier (SCULPT-3 and -4), behind `CO_RIG=skin`, default off.
+//! Wave 6, lane BODY: the one-piece skin of a soldier (SCULPT-3 and -4). Default; `CO_RIG=rigid` = one rigid piece per bone.
 //!
-//! `rig.rs` still dresses the man and computes his pose; with the switch on it leaves the body pieces out and hangs a
+//! `rig.rs` still dresses the man and computes his pose; with the skin on it leaves the body pieces out and hangs a
 //! [`SkinOf`] on him. This file draws that body as one skin on 37 bones. It is cut by colour into at most eight buffers, so
 //! the cel, thermal and night rim materials work as they do on the rigid pieces.
 use super::rig::soldier::to_mesh;
@@ -25,7 +25,7 @@ impl Plugin for SkinPlugin {
 
 pub fn skin_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("CO_RIG").is_ok_and(|v| v == "skin") && !w6_off("A2"))
+    *ON.get_or_init(|| std::env::var("CO_RIG").map_or(true, |v| v != "rigid") && !w6_off("A2"))
 }
 
 /// Which skin a man wears. Writer: `rig.rs`, once.

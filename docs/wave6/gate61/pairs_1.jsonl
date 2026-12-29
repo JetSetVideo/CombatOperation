@@ -1,0 +1,20 @@
+{"m": 4, "cfg": "on", "rep": 0, "end": "completed", "t": 248, "grade": "A", "alarm": false, "dmg": 0, "env": {}, "ms50": 19.9, "load": 24.5}
+{"m": 4, "cfg": "off", "rep": 0, "end": "completed", "t": 248, "grade": "A", "alarm": false, "dmg": 0, "env": {"CO_W6_OFF": "ALL"}, "ms50": 13.8, "load": 21.3}
+{"m": 6, "cfg": "on", "rep": 0, "end": "completed", "t": 333, "grade": "B", "alarm": true, "dmg": 0, "env": {}, "ms50": 12.2, "load": 26.1}
+{"m": 6, "cfg": "off", "rep": 0, "end": "completed", "t": 332, "grade": "B", "alarm": true, "dmg": 0, "env": {"CO_W6_OFF": "ALL"}, "ms50": 19.7, "load": 14.8}
+{"m": 7, "cfg": "on", "rep": 0, "end": "completed", "t": 446, "grade": "B", "alarm": true, "dmg": 0, "env": {}, "ms50": 19.7, "load": 14.0}
+{"m": 7, "cfg": "off", "rep": 0, "end": "completed", "t": 447, "grade": "B", "alarm": true, "dmg": 0, "env": {"CO_W6_OFF": "ALL"}, "ms50": 11.0, "load": 13.6}
+{"m": 1, "cfg": "on", "rep": 0, "end": "completed", "t": 235, "grade": "A", "alarm": false, "dmg": 0, "env": {}, "ms50": 16.8, "load": 23.9}
+{"m": 1, "cfg": "off", "rep": 0, "end": "completed", "t": 235, "grade": "B", "alarm": true, "dmg": 0, "env": {"CO_W6_OFF": "ALL"}, "ms50": 24.2, "load": 28.6}
+{"m": 2, "cfg": "on", "rep": 0, "end": "dead", "t": 299, "grade": "F", "alarm": true, "dmg": 127, "env": {}, "ms50": 9.2, "load": 20.2}
+{"m": 2, "cfg": "off", "rep": 0, "end": "completed", "t": 282, "grade": "B", "alarm": true, "dmg": 0, "env": {"CO_W6_OFF": "ALL"}, "ms50": 19.4, "load": 23.3}
+{"m": 4, "cfg": "off", "rep": 1, "end": "completed", "t": 248, "grade": "A", "alarm": false, "dmg": 0, "env": {"CO_W6_OFF": "ALL"}, "ms50": 8.7, "load": 9.4}
+{"m": 4, "cfg": "on", "rep": 1, "end": "completed", "t": 248, "grade": "A", "alarm": false, "dmg": 0, "env": {}, "ms50": 9.8, "load": 15.3}
+{"m": 6, "cfg": "off", "rep": 1, "end": "completed", "t": 331, "grade": "B", "alarm": true, "dmg": 0, "env": {"CO_W6_OFF": "ALL"}, "ms50": 8.6, "load": 8.3}
+{"m": 6, "cfg": "on", "rep": 1, "end": "completed", "t": 395, "grade": "C", "alarm": true, "dmg": 26, "env": {}, "ms50": 23.9, "load": 33.9}
+{"m": 7, "cfg": "off", "rep": 1, "end": "completed", "t": 448, "grade": "B", "alarm": true, "dmg": 0, "env": {"CO_W6_OFF": "ALL"}, "ms50": 20.7, "load": 8.8}
+{"m": 7, "cfg": "on", "rep": 1, "end": "completed", "t": 447, "grade": "B", "alarm": true, "dmg": 0, "env": {}, "ms50": 9.2, "load": 5.0}
+{"m": 1, "cfg": "off", "rep": 1, "end": "completed", "t": 235, "grade": "B", "alarm": true, "dmg": 0, "env": {"CO_W6_OFF": "ALL"}, "ms50": 11.9, "load": 11.4}
+{"m": 1, "cfg": "on", "rep": 1, "end": "completed", "t": 235, "grade": "A", "alarm": false, "dmg": 0, "env": {}, "ms50": 11.6, "load": 13.1}
+{"m": 2, "cfg": "off", "rep": 1, "end": "completed", "t": 308, "grade": "C", "alarm": true, "dmg": 42, "env": {"CO_W6_OFF": "ALL"}, "ms50": 13.1, "load": 11.5}
+{"m": 2, "cfg": "on", "rep": 1, "end": "completed", "t": 282, "grade": "B", "alarm": true, "dmg": 0, "env": {}, "ms50": 12.1, "load": 8.9}

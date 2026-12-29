@@ -428,3 +428,27 @@ fn wood_crate_breaks_in_a_few_rifle_hits_and_blast_spares_far_lamp() {
     assert!(w.power.get(1).unwrap().alive && w.power.get(3).unwrap().alive && w.power.get(5).unwrap().alive);
     assert!(!w.power.is_powered(4) && w.power.is_powered(5), "lamp A dark, lamp B lit");
 }
+
+/// A grenade beside a barrel: the walls answer it, the barrel's own blast is reported, the grenade's is not said twice.
+#[test]
+fn a_foreign_blast_is_not_echoed() {
+    let build = || {
+        let solids = vec![(bx([-0.3, 0.7, 15.7], [0.3, 1.6, 16.3]), MaterialId::SheetMetal, false), (bx([-2.0, 0.0, 14.0], [-1.8, 2.0, 18.0]), MaterialId::Drywall, true)];
+        let mut w = DestructionWorld::new(&solids);
+        w.add_explosive(0, ExplosiveKind::Barrel);
+        w
+    };
+    let at = Vec3::new(1.0, 0.3, 16.0);
+    let booms = |d: &co_destruction::Diff| d.events.iter().filter_map(|e| if let DEvent::Explosion { pos, .. } = e { Some(*pos) } else { None }).collect::<Vec<_>>();
+    let (mut a, mut b) = (build(), build());
+    let (old, new) = (a.apply_explosion(at, 9.0e5), b.apply_foreign_explosion(at, 9.0e5));
+    assert_eq!((booms(&old).len(), booms(&new).len()), (1, 0));
+    assert_eq!(a.stats.cells_destroyed, b.stats.cells_destroyed);
+    assert!(b.stats.cells_destroyed > 0, "the wall still answers");
+    // The barrel goes up a beat later, once, and is told once.
+    let mut chain = vec![];
+    for _ in 0..240 {
+        chain.extend(booms(&b.step(1.0 / 60.0)));
+    }
+    assert!(chain.len() == 1 && chain[0].distance(at) > 0.5, "{chain:?}");
+}

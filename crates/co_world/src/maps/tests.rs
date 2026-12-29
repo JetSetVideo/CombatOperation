@@ -783,3 +783,25 @@ fn m10_roof_route_has_floor_all_the_way() {
         }
     }
 }
+
+/// Wave 6: guards look through props, the player does not. No hill, mist bank or tower of the backdrop may stand between a man on the
+/// scripted route and a guard, and none may reach into the bounds, with the far ring (I1) or without it. Before: 874 of 1,133
+/// open lines cut on M11, 185 on M4, 145 on M2, 131 on M7.
+#[test]
+fn the_backdrop_hides_nobody() {
+    for id in all_level_ids() {
+        for ring in [false, true] {
+            let l = level_with(id, true, true, true, true, ring).unwrap();
+            for p in l.props.iter().filter(|p| p.tag.contains("layer:sky")) {
+                let r = if p.shape == PropShape::Box { p.size.x.hypot(p.size.z) } else { p.size.x.max(p.size.z) } * 0.5;
+                let c = p.center.with_y(0.0);
+                let d = c.distance(c.clamp(l.bounds.min.with_y(0.0), l.bounds.max.with_y(0.0)));
+                assert!(d >= r, "M{id}: {} at {c} reaches {:.0} m into the level", p.tag, r - d);
+                assert!(c.length() + r < 420.0, "M{id}: {} at {c} stands in the far ring", p.tag);
+            }
+            let (n, cut) = crate::analysis::sight_lines_cut(&l, &[vec![l.player_spawn], run_route(id)].concat());
+            let back: Vec<_> = cut.iter().filter(|c| c.0.contains("layer:")).collect();
+            assert!(back.is_empty(), "M{id}: of {n} open lines these are cut: {back:?}");
+        }
+    }
+}

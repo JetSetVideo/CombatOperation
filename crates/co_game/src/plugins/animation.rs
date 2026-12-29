@@ -16,6 +16,8 @@
 //! `motion6.open01`, `motion6.rack01`, `motion6.mag_in_hand` (prop state of the weapon in the hands).
 use crate::state::*;
 use bevy::prelude::*;
+
+mod falls;
 use co_core::events::NoiseKind;
 use co_core::{Aabb, GameEvent, MaterialId};
 use co_motion::{FootfallKind, Gait as MGait, GripInput, LoadMults, MotionExtra, MotionInput, MotionState, Ragdoll, Stance as MStance};
@@ -24,7 +26,7 @@ pub struct AnimationPlugin;
 
 impl Plugin for AnimationPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (attach_motion, animate).chain().in_set(CoSet::Animation));
+        app.add_event::<DogGrip>().add_systems(Update, (attach_motion, falls::falls, falls::dog_grips, animate).chain().in_set(CoSet::Animation));
     }
 }
 
@@ -48,6 +50,36 @@ pub struct MotionC {
     /// MOTION7: the aim yaw the body draws (rate-limited) and last frame's `AimState.yaw`.
     pub drawn_aim: Option<f32>,
     pub last_aim: Option<f32>,
+    /// MOTION7 (B3, E6): a living man off his feet (`falls.rs`), and a throw that waits for a corpse.
+    pub fall: Option<co_motion::thrown::Fall>,
+    pub launch: Option<(Vec3, Vec3)>,
+}
+
+impl MotionC {
+    /// PUBLIC (JOIN, PAGE): Fly, Lie or Rise while a living man is off his feet; a sleeper is Lie.
+    pub fn fall_phase(&self) -> Option<co_motion::thrown::Phase> {
+        self.fall.as_ref().map(|f| f.phase)
+    }
+}
+
+/// PUBLIC (row E7), written by `dogs.rs` every frame while it is so: what the dog does to its handler or to the bitten agent, and
+/// where it pulls (collar ring or, for a bite, the dog's chest; world). It fades by itself when nobody writes it.
+#[derive(Event, Clone, Copy, Debug)]
+pub struct DogGrip {
+    pub man: co_core::EntityId,
+    pub hold: co_motion::dogfolk::Hold,
+    pub at: Vec3,
+}
+
+/// The last [`DogGrip`] on this man.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct DogHold {
+    pub hold: co_motion::dogfolk::Hold,
+    pub at: Vec3,
+    /// 0..1, kept by `animate`.
+    pub w: f32,
+    /// Seconds since the last write.
+    pub age: f32,
 }
 
 /// Level surface info the footstep sounds need (cached per mission id).
@@ -115,9 +147,12 @@ fn attach_motion(
         let mut state = MotionState::new(props);
         // MOTION3: de-synchronised idles (golden-ratio hash of the actor id).
         state.idle_seed = (actor.map_or(0, |a| a.id.0) as f32 * 0.618_034).fract();
-        ec.insert(MotionC { state, ragdoll: None, last_hit: None, windup: 0.0, footfall_buf: Vec::with_capacity(8), rag_ground_t: 0.0, rag_age: 0.0, hit_clock: None, drawn_aim: None, last_aim: None });
+        ec.insert(MotionC { state, ragdoll: None, last_hit: None, windup: 0.0, footfall_buf: Vec::with_capacity(8), rag_ground_t: 0.0, rag_age: 0.0, hit_clock: None, drawn_aim: None, last_aim: None, fall: None, launch: None });
         if !has_pose {
             ec.insert(PoseC::default());
+        }
+        if !w6_off("B1") {
+            ec.insert(PoseTwistC::default());
         }
     }
 }
@@ -188,6 +223,9 @@ fn fake_grip() -> Option<GripInput> {
     })
 }
 
+/// Floors this near the root answer for his feet, m.
+const REACH_M: f32 = 1.8;
+
 #[allow(clippy::type_complexity)]
 fn animate(
     time: Res<Time>,
@@ -218,9 +256,10 @@ fn animate(
         Option<&super::player::Controller>,
         Option<&RankC>,
         Has<Bot>,
+        (Option<&mut PoseTwistC>, Option<&mut DogHold>),
     )>,
     mut m6_clock: Local<f32>,
-    (mut test_raise, mut joints): (Local<Option<Option<[f32; 3]>>>, Local<Option<bool>>),
+    (mut test_raise, mut joints, mut floors): (Local<Option<Option<[f32; 3]>>>, Local<Option<bool>>, Local<Vec<Aabb>>),
 ) {
     let t0 = std::time::Instant::now();
     *frame_no += 1;
@@ -299,9 +338,13 @@ fn animate(
     let (mut idle_cm_max, mut n_idle_shift) = (0.0f32, 0u32);
     let (mut bot_flinch_max, mut n_bot_react) = (0.0f32, 0u32);
     let (mut m7_bot_girdle, mut m7_bot_rate, mut m7_raising, mut m7_holding) = (0.0f32, 0.0f32, 0u32, 0u32);
-    for (tf, mut k, mut mc, mut pc, aim, lo, hp, actor, props, grip, is_player, ctl, rank, is_bot) in &mut q {
+    for (tf, mut k, mut mc, mut pc, aim, lo, hp, actor, props, grip, is_player, ctl, rank, is_bot, (mut twist, dog)) in &mut q {
         n += 1;
         let mc = &mut *mc;
+        // Row B1: the rolls of the limbs beside the pose. Off his feet he has none.
+        if let Some(t) = twist.as_mut() {
+            t.set_if_neq(PoseTwistC::default());
+        }
         if let Some(p) = props {
             if p.0 != mc.state.props {
                 let keep = mc.state.clone();
@@ -337,14 +380,24 @@ fn animate(
             }
         }
         let root = tf.translation;
-        let ground = |x: f32, z: f32| solids.ground_height(x, z, root.y - 0.05);
+        // Same rule as `WorldSolids::ground_height`, over the floors his feet can reach: the legs ask 30 times a frame.
+        floors.clear();
+        floors.extend(solids.solids.iter().filter(|s| s.alive && s.aabb.max.y <= root.y + 0.5 && s.aabb.min.x < root.x + REACH_M && s.aabb.max.x > root.x - REACH_M && s.aabb.min.z < root.z + REACH_M && s.aabb.max.z > root.z - REACH_M).map(|s| s.aabb));
+        let ground = |x: f32, z: f32| {
+            if (x - root.x).abs() > REACH_M || (z - root.z).abs() > REACH_M {
+                return solids.ground_height(x, z, root.y - 0.05);
+            }
+            floors.iter().filter(|b| x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z).fold(solids.terrain.base(x, z), |g, b| g.max(b.max.y))
+        };
         let alive = hp.map_or(true, |h| h.alive);
         if !alive {
             // Ragdoll hand-off: world-space particles seeded from the last live pose.
             if mc.ragdoll.is_none() {
                 let world = co_motion::to_world(&pc.pose, root, k.body_yaw);
-                let world = if co_body::pose_is_valid(&pc.pose) { world } else { co_motion::to_world(&mc.state.skel.rest_pose(), root, k.body_yaw) };
+                let world = if pc.ragdoll { pc.pose.joints } else if co_body::pose_is_valid(&pc.pose) { world } else { co_motion::to_world(&mc.state.skel.rest_pose(), root, k.body_yaw) };
                 let mut r = Ragdoll::from_world(&world, k.velocity);
+                r.set_girth(&mc.state.props);
+                mc.fall = None;
                 // Nearby solids become colliders (cached once; O(solids) at death only).
                 for s in solids.solids.iter().filter(|s| s.alive) {
                     let c = s.aabb.center();
@@ -367,6 +420,14 @@ fn animate(
             }
             mc.rag_age += dt;
             let r = mc.ragdoll.as_mut().unwrap();
+            // B3: a blast throws the dead as well.
+            if let Some((v, spin)) = mc.launch.take() {
+                r.launch(v, spin);
+                tele.add("motion7.corpses_thrown", 1.0);
+            }
+            if r.flying && n_frame % 6 == 0 {
+                r.colliders = falls::near_walls(&solids, r.pos[co_body::Joint::Pelvis.index()], 2.0);
+            }
             let rest_y = root.y;
             r.step(dt, &|x, z| solids.ground_height(x, z, rest_y + 0.3));
             let pel = r.pos[co_body::Joint::Pelvis.index()];
@@ -412,6 +473,19 @@ fn animate(
         }
         if mc.ragdoll.is_some() {
             mc.ragdoll = None; // revived
+        }
+        mc.launch = None;
+        // MOTION7: off his feet: the body is drawn by its own clock. Getting up, the ordinary pose runs along underneath.
+        if let Some(f) = mc.fall.as_ref().filter(|f| f.phase != co_motion::thrown::Phase::Rise) {
+            if f.loose() {
+                pc.pose = co_body::Pose { joints: f.rag.joints(), root_offset: Vec3::ZERO };
+            } else {
+                pc.pose = f.pose(&mc.state.skel, None, &|x, z| solids.ground_height(x, z, root.y + 0.3));
+            }
+            pc.ragdoll = f.loose();
+            k.foot_contact = 0.0;
+            k.balance = 0.0;
+            continue;
         }
         // Jump wind-up mirrors the player controller (same constant, same frame).
         let mut charge = 0.0;
@@ -530,6 +604,27 @@ fn animate(
                 let q = Quat::from_rotation_y(k.body_yaw);
                 m6_cues.extend(mc.state.action_cues.iter().map(|(c, p)| (*c, sub.position + q * *p)));
             }
+        }
+        if let Some(f) = mc.fall.as_ref() {
+            pose = f.pose(&mc.state.skel, Some(&pose), &|x, z| solids.ground_height(x, z, root.y + 0.3));
+        }
+        if let Some(f) = ctl.and_then(|c| c.flight) {
+            let fly = co_motion::thrown::player_flight(&mc.state.skel, f.t, f.left);
+            pose = co_motion::thrown::blend(&mc.state.skel, &pose, &fly, (f.t / 0.10).clamp(0.0, 1.0));
+        }
+        if let Some(mut d) = dog {
+            // In within 0.15 s, out within 0.3 when the dog has let go.
+            d.age += dt;
+            d.w = (d.w + if d.age < 0.12 { dt / 0.15 } else { -dt / 0.3 }).clamp(0.0, 1.0);
+            let free = mc.fall.is_none() && ctl.is_none_or(|c| c.flight.is_none() && c.roll.is_none()) && k.stance != Stance::Prone;
+            if free && d.w > 0.0 {
+                let at = Quat::from_rotation_y(-k.body_yaw) * (d.at - root);
+                co_motion::dogfolk::apply(&mc.state.skel, &mut pose, d.hold, at, d.w);
+                tele.set("motion7.dog_hold_w", d.w as f64);
+            }
+        }
+        if let Some(t) = twist.as_mut().filter(|_| mc.fall.is_none() && ctl.is_none_or(|c| c.flight.is_none() && c.roll.is_none())) {
+            t.0 = mc.state.twist;
         }
         pc.pose = pose;
         pc.ragdoll = false;
@@ -804,4 +899,9 @@ fn animate(
     let el = t0.elapsed().as_secs_f64();
     tele.set("motion.anim_ms", el * 1000.0);
     tele.set("motion2_anim_us", el * 1.0e6);
+    // Mean of the whole run: one frame says little on a shared machine.
+    let (n, sum) = (tele.counters.get("motion7.anim_n").copied().unwrap_or(0.0) + 1.0, tele.counters.get("motion7.anim_sum_us").copied().unwrap_or(0.0) + el * 1.0e6);
+    tele.set("motion7.anim_n", n);
+    tele.set("motion7.anim_sum_us", sum);
+    tele.set("motion7.anim_mean_us", sum / n);
 }

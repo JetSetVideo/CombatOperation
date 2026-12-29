@@ -31,6 +31,42 @@ fn limit(i: &mut PlayerIntent, holding: bool) {
     }
 }
 
+type Men<'w, 's, 'a> = Query<'w, 's, (Man<'a>, Option<&'a Puppet>), (With<Bot>, Without<Player>)>;
+
+/// A blast took him out of the agent's hands. The string goes, unless MOTION has already put its own in its place: `brain` skips
+/// every `Puppet`, and one that nobody takes off leaves him frozen for ever.
+fn blown_away(men: &Men, m: Entity, commands: &mut Commands, tel: &mut Telemetry) -> bool {
+    let Ok((man, string)) = men.get(m) else { return false };
+    let away = man.5.is_some_and(|c| c.kind == CondKind::Thrown);
+    if away {
+        if string.is_some_and(|p| p.by == PuppetBy::Hostage) {
+            commands.entity(m).remove::<Puppet>();
+        }
+        tel.add("arms6_blown_away", 1.0);
+    }
+    away
+}
+
+/// Free floor between his feet and what lies there; < 0 = he stands in it.
+pub fn gap(hb: &HitboxSet, feet: Vec3) -> f32 {
+    let at = feet.with_y(0.0);
+    let low = hb.parts.iter().filter(|p| p.1.a.y.min(p.1.b.y) - p.1.radius < feet.y + 0.35);
+    low.map(|(_, c)| {
+        let (a, ab) = (c.a.with_y(0.0), (c.b - c.a).with_y(0.0));
+        let u = if ab.length_squared() < 1e-6 { 0.0 } else { ((at - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0) };
+        (a + ab * u).distance(at) - c.radius
+    })
+    .fold(f32::INFINITY, f32::min)
+}
+
+/// Half a pace to where most floor is free of him (of eight ways, the straight one back a little preferred), never into a wall or
+/// over an edge.
+fn way_out(solids: &WorldSolids, hb: &HitboxSet, feet: Vec3, back: Vec3) -> Option<Vec3> {
+    let free = |p: Vec3| !blocked(solids, p) && (solids.ground_height(p.x, p.z, feet.y + 0.3) - feet.y).abs() < 0.2;
+    let score = |d: &Vec3| gap(hb, feet + *d * 0.45) + 0.04 * d.dot(back);
+    (0..8).map(|i| Quat::from_rotation_y(i as f32 * std::f32::consts::FRAC_PI_4) * back).filter(|d| free(feet + *d * 0.45)).max_by(|a, b| score(a).total_cmp(&score(b)))
+}
+
 pub fn run(
     mut commands: Commands,
     time: Res<Time>,
@@ -39,19 +75,21 @@ pub fn run(
     mut act: ResMut<Acting>,
     mut intent: ResMut<PlayerIntent>,
     mut things: Query<(&mut InteractiveC, &GlobalTransform)>,
-    player: Query<(&Actor, &Transform, &Kinematics, &Health, &super::super::combat::Weapons), With<Player>>,
-    men: Query<(Man, Option<&Puppet>), (With<Bot>, Without<Player>)>,
+    player: Query<(&Actor, &Transform, &Kinematics, &Health, &super::super::combat::Weapons, Option<&ConditionC>, &AimState), With<Player>>,
+    solids: Res<WorldSolids>,
+    men: Men,
     mut o: Out,
 ) {
     let dt = time.delta_secs();
-    let Ok((me, tf, k, my_hp, guns)) = player.single() else { return };
+    let Ok((me, tf, k, my_hp, guns, mine, aim)) = player.single() else { return };
     let act = &mut *act;
     let hurt = std::mem::take(&mut act.hurt);
     let one_hand = |s: usize| guns.loadout.slots.get(s).is_some_and(|d| !d.is_long_gun() && d.throwable.is_none());
     if w6_off("E1") || dt <= 0.0 {
         return;
     }
-    if !my_hp.alive {
+    // Dead, or off his feet himself: whoever he had hold of is free.
+    if !my_hp.alive || mine.is_some_and(|c| c.kind >= CondKind::Down) {
         if let Some(m) = act.hold.take().map(|h| h.man).or(act.run.take().and_then(|r| r.man)) {
             commands.entity(m).remove::<Puppet>();
             if let Ok(((_, a, ..), _)) = men.get(m) {
@@ -104,6 +142,10 @@ pub fn run(
                 act.run = None;
                 return;
             }
+            if blown_away(&men, m, &mut commands, &mut o.tel) {
+                act.run = None;
+                return;
+            }
             let strike = if r.act == Act::KillSleeper { pair::SLEEPER_STRIKE } else { pair::KILL_STRIKE };
             if r.act != Act::Grab && before < strike && r.t >= strike {
                 o.bus.write(SimEvent(GameEvent::Noise { pos: tf.translation + Vec3::Y, loudness: KNIFE_LOUD, kind: NoiseKind::Impact, source: me.id }));
@@ -116,6 +158,7 @@ pub fn run(
                 } else {
                     // Never a `BodyHit`: that would wake the block (CRITIC-13). The body goes limp where the arm let it down.
                     act.dead = Some(m);
+                    act.clear_of = Some((m, 0.0));
                     commands.entity(m).remove::<Puppet>();
                     o.bus.write(SimEvent(GameEvent::Killed { victim: id, killer: me.id, part: BodyPart::MiddleBack }));
                     // Finger on the lips. Only the page hears it.
@@ -137,8 +180,11 @@ pub fn run(
             o.tel.add("arms6_shield_died", 1.0);
             return;
         }
+        if blown_away(&men, h.man, &mut commands, &mut o.tel) {
+            return;
+        }
         if men.get(h.man).is_ok_and(|m| m.0 .5.is_some_and(|c| c.kind > CondKind::Held)) {
-            // Asleep or thrown: the arm lets him go, the next driver has him.
+            // Asleep: the arm lets him go, `darts::sleep` has him and frees him when he wakes.
             return;
         }
         h.left -= dt;
@@ -169,6 +215,21 @@ pub fn run(
         intent.weapon_cycle = 0;
         act.hold = Some(h);
         return;
+    }
+    // ---- out of the man at his feet, as long as the player has no way of his own
+    if let Some((m, t)) = act.clear_of.take().filter(|c| c.1 < CLEAR_S && intent.move_axis.length() < 0.3) {
+        if let Some(hb) = men.get(m).ok().and_then(|x| x.0 .7) {
+            let gap = gap(hb, tf.translation);
+            o.tel.set("arms6_feet_gap_cm", (gap * 100.0) as f64);
+            if gap < CLEAR_M {
+                if let Some(to) = way_out(&solids, hb, tf.translation, -yaw_fwd(k.body_yaw)) {
+                    let f = yaw_fwd(aim.yaw);
+                    intent.move_axis = Vec2::new(to.dot(Vec3::new(-f.z, 0.0, f.x)), to.dot(f));
+                    (intent.sneak_held, intent.sprint_held) = (true, false);
+                }
+            }
+            act.clear_of = Some((m, t + dt));
+        }
     }
     // ---- a new press
     let Some(tag) = ctx.tag else { return };

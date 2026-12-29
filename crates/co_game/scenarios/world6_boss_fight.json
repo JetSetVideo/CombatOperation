@@ -1,0 +1,169 @@
+{
+"mission": 11,
+"duration": 125,
+"god": true,
+"shot_every": 2.5,
+"keys": [
+{
+"t": 0.0,
+"slot": 1,
+"label": "rifle"
+},
+{
+"t": 1.0,
+"engage": 45,
+"label": "from the stair foot"
+},
+{
+"t": 10.0,
+"goto": [
+-14,
+0,
+-26
+],
+"wait": true,
+"wait_max": 14,
+"label": "to the pillar",
+"sprint": true
+},
+{
+"t": 10.15,
+"goto": [
+-21.5,
+0,
+-29.5
+],
+"wait": true,
+"wait_max": 14,
+"label": "behind screen 2",
+"sprint": true
+},
+{
+"t": 10.3,
+"label": "he comes for me"
+},
+{
+"t": 15.3,
+"goto": [
+-21.0,
+0,
+-35.6
+],
+"wait": true,
+"wait_max": 14,
+"label": "gap 2-3",
+"sprint": true
+},
+{
+"t": 15.45,
+"engage": 45,
+"label": "fire through the gap"
+},
+{
+"t": 24.45,
+"goto": [
+-22,
+0,
+-47
+],
+"wait": true,
+"wait_max": 14,
+"label": "down the walk",
+"sprint": true
+},
+{
+"t": 24.6,
+"goto": [
+-10.6,
+0,
+-55.5
+],
+"wait": true,
+"wait_max": 14,
+"label": "behind screen 6",
+"sprint": true
+},
+{
+"t": 24.75,
+"label": "hidden by the gate"
+},
+{
+"t": 29.75,
+"goto": [
+-10.6,
+0,
+-54.0
+],
+"wait": true,
+"wait_max": 14,
+"label": "gap 5-6",
+"sprint": true
+},
+{
+"t": 29.9,
+"engage": 45,
+"label": "fire from the gate side"
+},
+{
+"t": 38.9,
+"goto": [
+5,
+0,
+-55.5
+],
+"wait": true,
+"wait_max": 14,
+"label": "east",
+"sprint": true
+},
+{
+"t": 39.05,
+"goto": [
+16,
+0,
+-50.5
+],
+"wait": true,
+"wait_max": 14,
+"label": "east side",
+"sprint": true
+},
+{
+"t": 39.2,
+"goto": [
+21.5,
+0,
+-41.0
+],
+"wait": true,
+"wait_max": 14,
+"label": "behind the east screens",
+"sprint": true
+},
+{
+"t": 39.35,
+"label": "hidden east"
+},
+{
+"t": 44.35,
+"goto": [
+21,
+0,
+-29.5
+],
+"wait": true,
+"wait_max": 14,
+"label": "gap 8-9",
+"sprint": true
+},
+{
+"t": 44.5,
+"engage": 45,
+"label": "fire from the east"
+},
+{
+"t": 56.5,
+"label": "end"
+}
+]
+}

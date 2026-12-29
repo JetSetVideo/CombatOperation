@@ -1,0 +1,158 @@
+== proof_w0_1 frames 300 pipelines 74 (at frame 31: 65) p50 32 p95 98 max 506 boot max 6246 sum 12267 late pipelines 9
+  45 t0.25 237 ms, next 29  
+      box_shadow_pipeline cull None 7 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: d2991e
+  78 t1.48 80 ms, next 134  
+      screenshot-to-screen cull Some(Back) 0 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+  206 t6.05 21 ms, next 22 FIRST shot
+  207 t6.07 22 ms, next 52  
+      pbr_prepass_pipeline cull None 3 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 9afea 
+      pbr_opaque_mesh_pipeline cull None 3 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 0
+  219 t6.53 45 ms, next 47 FIRST impact
+  222 t6.88 329 ms, next 73  
+      LineGizmo Pipeline 2D cull None 2 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 15dc 
+      LineGizmo 3d Pipeline cull None 2 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 15dc
+  223 t6.96 73 ms, next 51 FIRST hit
+  226 t7.22 162 ms, next 60  
+      ui_texture_slice_pipeline cull None 7 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 
+  232 t7.61 48 ms, next 105 FIRST destroyed
+  249 t8.35 36 ms, next 30 FIRST explosion
+  275 t9.64 506 ms, next 104  
+      pbr_alpha_blend_mesh_pipeline cull Some(Back) 3 attributes, AssetId<bevy_render::render_resource::shader::Shad 
+      pbr_prepass_pipeline cull Some(Back) 2 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+== proof_w0_2 frames 125 pipelines 72 (at frame 31: 65) p50 115 p95 281 max 619 boot max 7111 sum 15681 late pipelines 7
+  45 t0.25 295 ms, next 52  
+      box_shadow_pipeline cull None 7 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: d2991e
+  53 t0.96 140 ms, next 138  
+      screenshot-to-screen cull Some(Back) 0 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+  93 t6.15 72 ms, next 60 FIRST shot
+  94 t6.22 60 ms, next 127  
+      pbr_prepass_pipeline cull None 3 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 9afea 
+      pbr_opaque_mesh_pipeline cull None 3 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 0
+  101 t6.88 115 ms, next 29 FIRST impact
+  103 t7.21 619 ms, next 281  
+      LineGizmo Pipeline 2D cull None 2 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 15dc 
+      LineGizmo 3d Pipeline cull None 2 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 15dc
+  106 t7.79 131 ms, next 53 FIRST hit,hit,hit,hit,destroyed,explosion
+  108 t8.04 362 ms, next 64  
+      ui_texture_slice_pipeline cull None 7 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 
+== proof_w1_1 frames 275 pipelines 77 (at frame 31: 75) p50 40 p95 102 max 227 boot max 6897 sum 13618 late pipelines 2
+  89 t1.61 104 ms, next 61  
+      screenshot-to-screen cull Some(Back) 0 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+  194 t6.05 30 ms, next 25 FIRST shot
+  201 t6.67 40 ms, next 47 FIRST impact
+  205 t6.87 101 ms, next 62 FIRST hit
+  214 t7.48 115 ms, next 51 FIRST destroyed
+  232 t8.54 62 ms, next 93 FIRST explosion
+  251 t9.46 90 ms, next 73  
+      pbr_prepass_pipeline cull Some(Back) 2 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+  274 t10.82 227 ms, next 0 
+== proof_w1_2 frames 309 pipelines 76 (at frame 31: 75) p50 36 p95 81 max 151 boot max 7064 sum 13893 late pipelines 1
+  74 t1.32 102 ms, next 151  
+      screenshot-to-screen cull Some(Back) 0 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+  186 t6.11 43 ms, next 27 FIRST shot
+  199 t6.58 39 ms, next 19 FIRST impact
+  204 t6.82 59 ms, next 59 FIRST hit
+  217 t7.35 40 ms, next 50 FIRST destroyed
+  238 t8.21 41 ms, next 76 FIRST explosion
+== fin_w0_1 frames 304 pipelines 74 (at frame 31: 65) p50 32 p95 87 max 495 boot max 5986 sum 12168 late pipelines 9
+  45 t0.20 202 ms, next 26  
+      box_shadow_pipeline cull None 7 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: d2991e
+  88 t1.59 81 ms, next 46  
+      screenshot-to-screen cull Some(Back) 0 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+  206 t6.05 42 ms, next 39 FIRST shot
+  207 t6.10 39 ms, next 42  
+      pbr_opaque_mesh_pipeline cull None 3 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 0 
+      pbr_prepass_pipeline cull None 3 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 9afea
+  217 t6.48 41 ms, next 47 FIRST impact
+  220 t6.86 367 ms, next 90  
+      LineGizmo Pipeline 2D cull None 2 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 15dc 
+      LineGizmo 3d Pipeline cull None 2 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 15dc
+  221 t6.96 90 ms, next 79 FIRST hit
+  223 t7.16 123 ms, next 61  
+      ui_texture_slice_pipeline cull None 7 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 
+  228 t7.47 48 ms, next 62 FIRST destroyed
+  249 t8.43 75 ms, next 60 FIRST explosion
+  271 t9.41 495 ms, next 66  
+      pbr_alpha_blend_mesh_pipeline cull Some(Back) 3 attributes, AssetId<bevy_render::render_resource::shader::Shad 
+      pbr_prepass_pipeline cull Some(Back) 2 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+== fin_w0_2 frames 382 pipelines 74 (at frame 31: 65) p50 22 p95 79 max 440 boot max 5900 sum 11883 late pipelines 9
+  45 t0.19 196 ms, next 35  
+      box_shadow_pipeline cull None 7 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: d2991e
+  78 t1.37 78 ms, next 30  
+      screenshot-to-screen cull Some(Back) 0 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+  193 t5.70 135 ms, next 37 
+  201 t6.05 14 ms, next 85 FIRST shot
+  202 t6.07 85 ms, next 55  
+      pbr_prepass_pipeline cull None 3 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 9afea 
+      pbr_opaque_mesh_pipeline cull None 3 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 0
+  210 t6.64 57 ms, next 61 FIRST impact
+  213 t7.00 323 ms, next 18  
+      LineGizmo Pipeline 2D cull None 2 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 15dc 
+      LineGizmo 3d Pipeline cull None 2 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 15dc
+  216 t7.05 22 ms, next 31 FIRST hit
+  220 t7.25 132 ms, next 21  
+      ui_texture_slice_pipeline cull None 7 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 
+  234 t7.67 21 ms, next 22 FIRST destroyed
+  264 t8.17 21 ms, next 18 FIRST explosion
+  322 t9.53 440 ms, next 19  
+      pbr_alpha_blend_mesh_pipeline cull Some(Back) 3 attributes, AssetId<bevy_render::render_resource::shader::Shad 
+      pbr_prepass_pipeline cull Some(Back) 2 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+== fin_w0_3 frames 317 pipelines 74 (at frame 31: 65) p50 33 p95 71 max 478 boot max 6037 sum 12532 late pipelines 9
+  45 t0.19 193 ms, next 50  
+      box_shadow_pipeline cull None 7 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: d2991e
+  75 t1.49 91 ms, next 65  
+      screenshot-to-screen cull Some(Back) 0 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+  205 t6.06 60 ms, next 59 FIRST shot
+  206 t6.14 59 ms, next 52  
+      pbr_prepass_pipeline cull None 3 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 9afea 
+      pbr_opaque_mesh_pipeline cull None 3 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 0
+  217 t6.51 21 ms, next 58 FIRST impact
+  219 t6.81 332 ms, next 90  
+      LineGizmo Pipeline 2D cull None 2 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 15dc 
+      LineGizmo 3d Pipeline cull None 2 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 15dc
+  221 t6.95 48 ms, next 20 FIRST hit
+  225 t7.19 152 ms, next 51  
+      ui_texture_slice_pipeline cull None 7 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid: 
+  231 t7.57 55 ms, next 63 FIRST destroyed
+  250 t8.29 32 ms, next 28 FIRST explosion
+  285 t9.55 478 ms, next 35  
+      pbr_alpha_blend_mesh_pipeline cull Some(Back) 3 attributes, AssetId<bevy_render::render_resource::shader::Shad 
+      pbr_prepass_pipeline cull Some(Back) 2 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+== fin_w1_1 frames 336 pipelines 77 (at frame 31: 76) p50 32 p95 82 max 112 boot max 7179 sum 13681 late pipelines 1
+  87 t1.68 107 ms, next 90  
+      screenshot-to-screen cull Some(Back) 0 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+  203 t6.08 69 ms, next 52 FIRST shot
+  211 t6.49 26 ms, next 68 FIRST impact
+  231 t7.26 54 ms, next 24 FIRST destroyed
+  263 t8.59 71 ms, next 82 FIRST hit,hit,explosion
+== fin_w1_2 frames 547 pipelines 77 (at frame 31: 76) p50 16 p95 60 max 130 boot max 6585 sum 12699 late pipelines 1
+  82 t1.08 130 ms, next 30 
+  94 t1.71 94 ms, next 45  
+      screenshot-to-screen cull Some(Back) 0 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+  403 t6.08 47 ms, next 33 FIRST shot
+  412 t6.57 81 ms, next 50 FIRST impact
+  415 t6.72 62 ms, next 48 FIRST hit
+  432 t7.34 64 ms, next 42 FIRST destroyed
+  469 t8.63 67 ms, next 52 FIRST explosion
+== fin_w1_3 frames 965 pipelines 77 (at frame 31: 76) p50 10 p95 20 max 66 boot max 6324 sum 11774 late pipelines 1
+  237 t1.88 60 ms, next 17  
+      screenshot-to-screen cull Some(Back) 0 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+  591 t6.02 13 ms, next 11 FIRST shot
+  632 t6.49 11 ms, next 10 FIRST impact
+  640 t6.61 11 ms, next 12 FIRST hit
+  716 t7.63 11 ms, next 11 FIRST destroyed
+  814 t8.84 24 ms, next 24 FIRST explosion
+== cold_all_351 frames 1367 pipelines 86 (at frame 31: 85) p50 8 p95 9 max 58 boot max 7358 sum 13493 late pipelines 1
+  276 t1.93 55 ms, next 8  
+      screenshot-to-screen cull Some(Back) 0 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+  767 t6.01 9 ms, next 9 FIRST shot
+  821 t6.47 9 ms, next 9 FIRST impact
+  943 t7.60 10 ms, next 11 FIRST destroyed
+  1084 t8.88 10 ms, next 10 FIRST hit,hit,hit,explosion
+== cold_all_352 frames 1201 pipelines 86 (at frame 31: 85) p50 9 p95 15 max 57 boot max 7333 sum 13460 late pipelines 1
+  263 t1.93 57 ms, next 9  
+      screenshot-to-screen cull Some(Back) 0 attributes, AssetId<bevy_render::render_resource::shader::Shader>{uuid:
+  716 t6.02 9 ms, next 9 FIRST shot
+  767 t6.48 10 ms, next 9 FIRST impact
+  876 t7.66 10 ms, next 12 FIRST destroyed
+  973 t8.88 15 ms, next 15 FIRST hit,hit,explosion

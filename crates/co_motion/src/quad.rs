@@ -109,12 +109,17 @@ pub struct QuadState {
     look: (f32, f32),
     dims: DogDims,
     clock: f32,
+    /// Climb of the ground from under the hips to under the withers, radians, up = +. The whole dog lies along it, so that on a slope
+    /// its legs work as they do on the flat.
+    pitch: f32,
+    /// How far the withers give way upwards at the foot of a bank or a step.
+    hump: f32,
 }
 
 impl QuadState {
     pub fn new() -> Self {
         let (ph, duty) = table(DogGait::Walk);
-        Self { gait: DogGait::Stand, phase: 0.0, paws: [Paw::default(); 4], changes: 0, plan: Plan::STAND, ph, duty, from: (ph, duty), since: 9.0, was: DogGait::Stand, mix: 1.0, started: false, last: (Vec3::ZERO, 0.0), lean: 0.0, turn: 0.0, low: [0.0; 2], air: false, look: (0.0, 0.0), dims: dims(), clock: 0.0 }
+        Self { gait: DogGait::Stand, phase: 0.0, paws: [Paw::default(); 4], changes: 0, plan: Plan::STAND, ph, duty, from: (ph, duty), since: 9.0, was: DogGait::Stand, mix: 1.0, started: false, last: (Vec3::ZERO, 0.0), lean: 0.0, turn: 0.0, low: [0.0; 2], air: false, look: (0.0, 0.0), dims: dims(), clock: 0.0, pitch: 0.0, hump: 0.0 }
     }
     fn duty_of(&self, l: Leg) -> f32 {
         self.duty[l.fore() as usize]
@@ -156,9 +161,16 @@ fn neutral(l: Leg, speed: f32, p: &Plan) -> Vec3 {
 
 /// Advance by `dt` seconds and return the pose, dog-local.
 pub fn step(s: &mut QuadState, i: &QuadInput, dt: f32) -> DogPose {
-    let turn = Quat::from_rotation_y(i.yaw);
     let on_floor = |p: Vec3| Vec3::new(p.x, (i.ground)(p.x, p.z), p.z);
-    let speed = i.vel.with_y(0.0).length();
+    // The dog's frame: yaw, then the climb. In a leap and on an arm there is no ground to lie along.
+    let heading = Quat::from_rotation_y(i.yaw);
+    let hips = i.pos + heading * (Vec3::Z * BASE);
+    let climb = if matches!(i.act, Act::Leap | Act::Latched) { 0.0 } else { ((i.ground)(i.pos.x, i.pos.z) - (i.ground)(hips.x, hips.z)).atan2(BASE).clamp(-PITCH_MAX, PITCH_MAX) };
+    s.pitch = if s.started { s.pitch + (climb - s.pitch) * near(0.03, dt) } else { climb };
+    let turn = heading * Quat::from_rotation_x(s.pitch);
+    let flat_speed = i.vel.with_y(0.0).length();
+    // Along the ground: a slope is longer than its shadow.
+    let speed = flat_speed / s.pitch.cos();
     if !s.started || s.last.0.distance(i.pos) > 1.5 {
         s.started = true;
         s.last = (i.pos, i.yaw);
@@ -288,9 +300,9 @@ pub fn step(s: &mut QuadState, i: &QuadInput, dt: f32) -> DogPose {
         }
         let landed = p.u >= 1.0;
         let left_s = if landed || f <= 0.0 || c < p.c0 { 0.0 } else { (1.0 - c) / f };
-        let reach = if f > 0.0 { 0.5 * duty * speed / f } else { 0.0 };
-        let yaw_there = Quat::from_rotation_y(i.yaw + s.turn * left_s * 0.5);
-        let goal = on_floor(i.pos + i.vel.with_y(0.0) * left_s + yaw_there * neutral(l, speed, &plan) + yaw_there * turn.inverse() * dir * reach);
+        let reach = if f > 0.0 { 0.5 * duty * flat_speed / f } else { 0.0 };
+        let bend = Quat::from_rotation_y(s.turn * left_s * 0.5);
+        let goal = on_floor(i.pos + i.vel.with_y(0.0) * left_s + bend * (turn * neutral(l, speed, &plan) + dir * reach));
         let u = p.u.min(1.0);
         let k = smooth(u);
         let arc = (PI * u.powf(0.8)).sin();
@@ -305,7 +317,15 @@ pub fn step(s: &mut QuadState, i: &QuadInput, dt: f32) -> DogPose {
             (p.from, p.planted, p.solo, p.late) = (p.pos, true, false, false);
         }
     }
-    body(s, i, speed, dt)
+    let mut p = body(s, i, speed, turn, dt);
+    if i.act != Act::Latched || i.bite.is_none() {
+        let tilt = Quat::from_rotation_x(s.pitch);
+        p.j.iter_mut().for_each(|j| *j = tilt * *j);
+        for q in [&mut p.chest, &mut p.pelvis, &mut p.head].into_iter().chain(p.toes.iter_mut()) {
+            *q = tilt * *q;
+        }
+    }
+    p
 }
 
 /// A sore leg is drawn up under the body.
@@ -313,9 +333,15 @@ fn sore_paw(l: Leg) -> Vec3 {
     if l.fore() { at(0.10, 0.24, 0.12, l.side()) } else { at(-0.62, 0.26, 0.12, l.side()) }
 }
 
-fn body(s: &mut QuadState, i: &QuadInput, speed: f32, dt: f32) -> DogPose {
+/// The pose in the frame `turn` (yaw and climb).
+fn body(s: &mut QuadState, i: &QuadInput, speed: f32, turn: Quat, dt: f32) -> DogPose {
     let plan = s.plan;
-    let back = Quat::from_rotation_y(-i.yaw);
+    let back = turn.inverse();
+    // Ground over the plane the dog lies along (0 on an even slope), at a point of its own frame.
+    let floor = |q: Vec3| {
+        let w = i.pos + turn * q;
+        (back * (Vec3::new(w.x, (i.ground)(w.x, w.z), w.z) - i.pos)).y
+    };
     let local: [Vec3; 4] = std::array::from_fn(|k| back * (s.paws[k].pos - i.pos));
     let c = |at: f32, n: f32| (TAU * n * (s.phase - at)).cos();
     // Bob of withers and hips, flexion of the back, sway, neck, nod: per gait, eased by the plan's own spring.
@@ -333,13 +359,17 @@ fn body(s: &mut QuadState, i: &QuadInput, speed: f32, dt: f32) -> DogPose {
     let sink = sink * W;
     s.lean += ((speed * s.turn / 9.81).atan().clamp(-0.436, 0.436) - s.lean) * near(0.12, dt);
     let free = plan.steady;
-    let mut wy = W - sink + bob_w * free - plan.withers_down;
+    // Ground that rises over his plane just ahead lifts the chest before the paws need the room.
+    let hump = [(0.25, -1.0), (0.25, 1.0), (0.50, -1.0), (0.50, 1.0)].map(|(x, side)| floor(at(x, 0.0, 0.125, side))).into_iter().fold(0.0, f32::max).min(0.24 * W) * free;
+    s.hump += (hump - s.hump) * near(0.04, dt);
+    let mut wy = W - sink + bob_w * free - plan.withers_down + s.hump;
     let mut hy = 0.80 * W - sink + bob_h * free - plan.hips_down;
     let flex = flex * free + plan.flex;
     let sway = sway * free + (-s.turn * 0.05).clamp(-0.26, 0.26);
 
     if let (Act::Latched, Some(b)) = (i.act, i.bite) {
-        return hang(s, back * (b - i.pos), &local);
+        let level = Quat::from_rotation_y(-i.yaw);
+        return hang(s, level * (b - i.pos), &std::array::from_fn(|k| level * (s.paws[k].pos - i.pos)));
     }
     // Girdles come down when a planted paw would be out of reach (its leg may not stretch), at once, and rise again on a spring.
     // Past `SINK_MAX` the paw lets go instead.
@@ -363,9 +393,9 @@ fn body(s: &mut QuadState, i: &QuadInput, speed: f32, dt: f32) -> DogPose {
     }
     (wy, hy) = (wy - s.low[1], hy - s.low[0]);
     trunk(&mut p, wy, hy, flex, sway, &plan, s.lean);
-    head(s, &mut p, i, speed, nod * free, dt);
+    head(s, &mut p, i, speed, nod * free, dt, back, &floor);
     for l in Leg::ALL {
-        limb(&mut p, &s.dims, l, local[l as usize], &s.paws[l as usize], &plan);
+        limb(&mut p, &s.dims, l, local[l as usize], &s.paws[l as usize], &plan, &floor);
     }
     p
 }
@@ -417,14 +447,15 @@ fn place(p: &mut DogPose, withers: Vec3, chest: Quat, flex: f32, sway: f32) {
 }
 
 /// Neck, head, ears, jaw, tail.
-fn head(s: &mut QuadState, p: &mut DogPose, i: &QuadInput, speed: f32, nod: f32, dt: f32) {
+#[allow(clippy::too_many_arguments)]
+fn head(s: &mut QuadState, p: &mut DogPose, i: &QuadInput, speed: f32, nod: f32, dt: f32, back: Quat, floor: &dyn Fn(Vec3) -> f32) {
     let plan = s.plan;
     // Neck angle over the horizon: 50 deg alert, 34 walking, 28 trotting, 12 at the gallop.
     let by_speed = 0.88 - 0.28 * (speed / 1.2).min(1.0) - 0.11 * ((speed - 1.2) / 2.0).clamp(0.0, 1.0) - 0.28 * ((speed - 3.2) / 2.0).clamp(0.0, 1.0);
     let base = p.get(J::NeckBase);
     let mut aim = (0.0f32, 0.0f32);
     if let Some(q) = i.look {
-        let d = Quat::from_rotation_y(-i.yaw) * (q - i.pos) - p.get(J::Skull);
+        let d = back * (q - i.pos) - p.get(J::Skull);
         aim = ((-d.x).atan2(-d.z).clamp(-1.25, 1.25), d.y.atan2(d.x.hypot(d.z)).clamp(-0.6, 0.6));
     }
     let k = near(0.10, dt);
@@ -445,7 +476,7 @@ fn head(s: &mut QuadState, p: &mut DogPose, i: &QuadInput, speed: f32, nod: f32,
     let laid = |from: Vec3, a: f32, w: f32, len: f32| {
         // Never past straight down: it would point ahead.
         let d = seg(a.max(-1.45), w);
-        let low = 0.05 * W;
+        let low = 0.05 * W + floor(from + d * len);
         if from.y + d.y * len >= low {
             return from + d * len;
         }
@@ -507,6 +538,12 @@ const HOCK_LEAD: f32 = 0.21;
 
 /// A girdle gives way this far for a planted paw.
 const SINK_MAX: f32 = 0.14 * W;
+/// Steepest slope it lies along (LevelDef.height_patches: 32 deg at most; a stair counts as that too).
+const PITCH_MAX: f32 = 0.5585;
+/// Hips behind the withers, on the ground.
+const BASE: f32 = 0.90 * W;
+/// Hock of a swinging leg over the ground under it.
+const HOCK_CLEAR: f32 = 0.04;
 
 /// How far a girdle must come down for this paw.
 fn over_reach(p: &DogPose, d: &DogDims, l: Leg, paw: Vec3) -> f32 {
@@ -533,7 +570,7 @@ fn hind_len(d: &DogDims, stifle: f32) -> f32 {
     (glam::Vec2::X * d.hind[0] + shin + past).length()
 }
 
-fn limb(p: &mut DogPose, d: &DogDims, l: Leg, paw: Vec3, state: &Paw, plan: &Plan) {
+fn limb(p: &mut DogPose, d: &DogDims, l: Leg, paw: Vec3, state: &Paw, plan: &Plan, floor: &dyn Fn(Vec3) -> f32) {
     let j = l.joints();
     let folded = if state.planted { 0.0 } else { (PI * state.u.clamp(0.0, 1.0).powf(0.75)).sin().max(0.0) };
     let mut paw = paw;
@@ -547,6 +584,14 @@ fn limb(p: &mut DogPose, d: &DogDims, l: Leg, paw: Vec3, state: &Paw, plan: &Pla
         if !state.planted || state.late {
             // A folding leg keeps its joints open: never nearer to the shoulder than this.
             paw = shoulder + v.normalize_or(Vec3::NEG_Y) * v.length().clamp(0.56 * W, reach);
+            // Pulled in at the foot of a bank it would cut the corner: up along the leg until it is out of the ground.
+            for _ in 0..8 {
+                let (low, far) = (floor(paw) - paw.y, (paw - shoulder).length());
+                if low <= 1e-3 || far <= 0.56 * W {
+                    break;
+                }
+                paw += (shoulder - paw).normalize_or(Vec3::Y) * low.min(far - 0.56 * W);
+            }
         }
         let pole = p.chest * Vec3::new(0.0, 0.0, 1.0);
         let elbow = knee(shoulder, paw, d.fore[1], eff, pole);
@@ -578,6 +623,18 @@ fn limb(p: &mut DogPose, d: &DogDims, l: Leg, paw: Vec3, state: &Paw, plan: &Pla
             }
             paw = from.lerp(under, hi);
             (kn, hock) = hind(d, hip, paw, fwd);
+        }
+        if !state.planted {
+            // The heel swings over the ground it crosses, not only the paw: draw the leg up as far as that takes.
+            for _ in 0..8 {
+                let low = (floor(hock) + HOCK_CLEAR - hock.y).max(floor(paw) - paw.y);
+                let far = (paw - hip).length();
+                if low <= 1e-3 || far <= 0.37 * W {
+                    break;
+                }
+                paw += (hip - paw).normalize_or(Vec3::Y) * low.min(0.06).min(far - 0.37 * W);
+                (kn, hock) = hind(d, hip, paw, fwd);
+            }
         }
         p.set(j[1], kn);
         p.set(j[2], hock);
@@ -656,11 +713,11 @@ fn hang(s: &QuadState, b: Vec3, local: &[Vec3; 4]) -> DogPose {
         let k = l as usize;
         if l.fore() {
             let paw = q.get(J::Withers) + q.chest * at(0.42, -0.42, 0.13, l.side()) ;
-            limb(&mut q, &s.dims, l, paw, &Paw { planted: false, u: 0.3, ..Paw::default() }, plan);
+            limb(&mut q, &s.dims, l, paw, &Paw { planted: false, u: 0.3, ..Paw::default() }, plan, &|_| -9.0);
         } else {
             let floor = local[k].y.max(0.0).min(0.02);
             let paw = Vec3::new(0.14 * W * l.side(), floor, q.hips().z + 0.16 * W + 0.10 * W * l.side());
-            limb(&mut q, &s.dims, l, paw, &Paw { planted: true, late: true, ..Paw::default() }, plan);
+            limb(&mut q, &s.dims, l, paw, &Paw { planted: true, late: true, ..Paw::default() }, plan, &|_| -9.0);
         }
     }
     q

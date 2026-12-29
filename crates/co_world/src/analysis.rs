@@ -366,6 +366,57 @@ pub struct Analysis {
 
 pub const LOS_CELL: f32 = 2.0;
 
+/// Is `q` inside this drawn prop? Same shapes and turn (yaw, pitch, roll) as the client draws; a torus counts as empty.
+pub(crate) fn inside_prop(p: &crate::PropDef, q: Vec3) -> bool {
+    use crate::PropShape::*;
+    let turn = glam::Quat::from_euler(glam::EulerRot::YXZ, p.rot.x, p.rot.y, p.rot.z);
+    let u = turn.inverse() * (q - p.center) / p.size.max(Vec3::splat(1e-3));
+    let r = u.x.hypot(u.z);
+    match p.shape {
+        Box => u.abs().max_element() < 0.5,
+        Cylinder | Capsule => u.y.abs() < 0.5 && r < 0.5,
+        Cone => u.y.abs() < 0.5 && r < 0.5 * (0.5 - u.y),
+        Sphere => u.length() < 0.5,
+        Wedge => u.abs().max_element() < 0.5 && u.y < -u.x,
+        Torus => false,
+    }
+}
+
+/// Open sight lines (no solid between) from a man on `route`, one eye per metre, to every bot's post and patrol points
+/// within 70 m, and which drawn props cut them: (lines, [(tag, lines cut)], worst first). A line counts once, for its first prop.
+pub fn sight_lines_cut(l: &LevelDef, route: &[Vec3]) -> (usize, Vec<(String, usize)>) {
+    let g = WalkGrid::build(l);
+    // glass and thin things do not hide a man
+    let big: Vec<&crate::PropDef> = l.props.iter().filter(|p| p.size.max_element() > 1.5 && p.material != co_core::MaterialId::Glass && p.material != co_core::MaterialId::Water).collect();
+    let (mut n, mut cut) = (0, std::collections::BTreeMap::<String, usize>::new());
+    for w in route.windows(2) {
+        let steps = w[0].distance(w[1]).ceil().max(1.0) as usize;
+        for i in 0..steps {
+            let eye = w[0].lerp(w[1], i as f32 / steps as f32) + Vec3::Y * EYE;
+            for at in l.bots.iter().flat_map(|b| std::iter::once(b.pos).chain(b.patrol.iter().copied())) {
+                let head = at + Vec3::Y * EYE;
+                let d = eye.distance(head);
+                if !(1.0..70.0).contains(&d) || !g.visible(eye, head) {
+                    continue;
+                }
+                n += 1;
+                let dir = (head - eye) / d;
+                let near = big.iter().filter(|p| {
+                    let t = (p.center - eye).dot(dir).clamp(0.0, d);
+                    (eye + dir * t).distance(p.center) < p.size.length() * 0.5
+                });
+                let hit = near.filter_map(|p| (1..(d / 0.25) as usize).find(|k| inside_prop(p, eye + dir * (*k as f32 * 0.25))).map(|k| (k, &p.tag))).min();
+                if let Some((_, tag)) = hit {
+                    *cut.entry(tag.clone()).or_default() += 1;
+                }
+            }
+        }
+    }
+    let mut cut: Vec<_> = cut.into_iter().collect();
+    cut.sort_by(|a, b| b.1.cmp(&a.1));
+    (n, cut)
+}
+
 pub fn analyse(l: &LevelDef, los_samples: usize) -> Analysis {
     let grid = WalkGrid::build(l);
     let start = grid.nearest(l.player_spawn);

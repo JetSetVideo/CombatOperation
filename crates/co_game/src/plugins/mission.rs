@@ -353,15 +353,20 @@ struct Trace {
     init: bool,
     file: Option<std::fs::File>,
     next: f32,
+    /// Hits on the player since the last line: `[actor id, his x, y, z, damage]`.
+    hits: Vec<String>,
 }
 
 /// `CO_CAMPAIGN_TRACE=<file>`: one JSON line every 0.25 s real time (run clock, player position, hp,
-/// mission phase / objectives / alarm, AI max awareness) to diagnose scripted mission runs.
+/// mission phase / objectives / alarm, AI max awareness, who hit the player from where, who is in Combat, where every guard stands) to diagnose
+/// scripted mission runs. Actor ids: 100+ = the level's bots, 300+ = entrance squads (4 per entrance), 900 = GOLIATH.
 fn trace_run(
     rt: Res<MissionRt>,
     real: Res<Time<Real>>,
     player: Query<(&GlobalTransform, &Health, Option<&Kinematics>), With<Player>>,
     bots: Query<&Awareness, With<Bot>>,
+    actors: Query<(&Actor, &GlobalTransform, Option<&Awareness>, Has<Player>)>,
+    mut events: EventReader<SimEvent>,
     mut tr: Local<Trace>,
 ) {
     use std::io::Write;
@@ -370,17 +375,37 @@ fn trace_run(
         tr.file = std::env::var("CO_CAMPAIGN_TRACE").ok().and_then(|p| std::fs::File::create(p).ok());
     }
     let now = real.elapsed_secs();
-    if tr.file.is_none() || now < tr.next {
+    if tr.file.is_none() {
+        events.clear();
+        return;
+    }
+    for e in events.read() {
+        let GameEvent::BodyHit { victim, shooter, damage, .. } = &e.0 else { continue };
+        if actors.iter().any(|a| a.3 && a.0.id == *victim) {
+            let at = actors.iter().find(|a| a.0.id == *shooter).map_or(Vec3::ZERO, |a| a.1.translation());
+            tr.hits.push(format!("[{},{:.1},{:.1},{:.1},{damage:.0}]", shooter.0, at.x, at.y, at.z));
+        }
+    }
+    if now < tr.next {
         return;
     }
     tr.next = now + 0.25;
+    let hits = std::mem::take(&mut tr.hits).join(",");
+    // [id, x, y, z, yaw in degrees, awareness]: where every guard was, to compare two runs of one route
+    let at = actors
+        .iter()
+        .filter_map(|(a, t, w, _)| w.map(|w| (a.id.0, t.translation(), t.rotation().to_euler(EulerRot::YXZ).0.to_degrees(), w.level)))
+        .map(|(id, p, yaw, w)| format!("[{id},{:.1},{:.1},{:.1},{yaw:.0},{w:.2}]", p.x, p.y, p.z))
+        .collect::<Vec<_>>()
+        .join(",");
+    let fight: Vec<u32> = actors.iter().filter(|a| a.2.is_some_and(|w| w.state == AlertState::Combat)).map(|a| a.0.id.0).collect();
     let Ok((tf, hp, kin)) = player.single() else { return };
     let p = tf.translation();
     let aw = bots.iter().map(|a| a.level).fold(0.0f32, f32::max);
     let combat = bots.iter().filter(|a| a.state == AlertState::Combat).count();
     let done: Vec<u32> = rt.objs.iter().filter(|o| o.done).map(|o| o.id).collect();
     let line = format!(
-        "{{\"real\":{now:.2},\"run\":{:.2},\"phase\":{},\"pos\":[{:.2},{:.2},{:.2}],\"hp\":{:.1},\"gait\":\"{}\",\"done\":{done:?},\"alarm\":{},\"aw\":{aw:.2},\"combat\":{combat},\"kills\":{},\"shots\":{}}}",
+        "{{\"real\":{now:.2},\"run\":{:.2},\"phase\":{},\"pos\":[{:.2},{:.2},{:.2}],\"hp\":{:.1},\"gait\":\"{}\",\"done\":{done:?},\"alarm\":{},\"aw\":{aw:.2},\"combat\":{combat},\"kills\":{},\"shots\":{},\"hits\":[{hits}],\"fight\":{fight:?},\"bots\":[{at}]}}",
         rt.run_t,
         rt.phase as u8,
         p.x,

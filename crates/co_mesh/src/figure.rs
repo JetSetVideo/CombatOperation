@@ -125,10 +125,11 @@ pub(crate) fn arm_ring(s: &BodyShape, j: &Joints, i: usize, out: f32) -> Ring {
     let (t, r) = (ARM_T[i], s.arm[i] * 0.01);
     let d = Vec3::new(out.sin(), -out.cos(), 0.0);
     let far = if t <= 1.0 { t * j.upper_arm } else { j.upper_arm + (t - 1.0) * j.forearm };
-    // Two rings turn the armhole (facing sideways) into the arm: the deltoid. The first sits a little inside the joint.
+    // Two rings turn the armhole (facing sideways) into the arm: the deltoid. Hanging, its outline is a flat quarter of an egg that
+    // goes on from the slope of the neck: the top lies 0.2 radii above the joint, not a whole one.
     let (turn, inward, tall) = match i {
-        0 => (0.66, Vec3::new(0.0, -0.47, 0.0) * r, 0.92),
-        1 => (0.36, Vec3::ZERO, 0.93),
+        0 => (0.66, Vec3::new(0.07, -0.57, 0.0) * r, 0.92),
+        1 => (0.16, Vec3::new(0.09, -0.11, 0.0) * r, 0.90),
         _ => (0.0, Vec3::ZERO, 1.0),
     };
     let turn = out + (std::f32::consts::FRAC_PI_2 - out) * turn;
@@ -378,12 +379,13 @@ pub fn pieces(s: &BodyShape, round: f32) -> Vec<(Piece, PMesh)> {
     neck.faces.iter_mut().for_each(|f| (f.tag, f.rgb) = (NECK, COLOURS[4].1));
     out.push((Piece::Neck, neck));
     let arm = |i: usize| Ring { q: Quat::from_rotation_z(0.0), ..arm_ring(s, &j, i, 0.0) };
+    let cap = Ring::new(j.shoulder, s.arm[1] * 0.0093, s.arm[1] * 0.01, s.arm[1] * 0.01).turned(Quat::from_rotation_z(0.36 * std::f32::consts::FRAC_PI_2));
     let leg = |i: usize| leg_ring(s, &j, i);
     let hip = Ring { c: Vec3::new(leg(0).c.x, j.hip.y, 0.0), ..leg(0) };
     // Ends at a joint are half balls of the ring's own radius: two of them fill the outside of a bent knee or elbow.
     let ball = |r: &Ring, k: f32| (2.0 * r.half.x + r.half.y + r.back) / 4.0 * k;
     let sets: [(Piece, Vec<Ring>, f32, f32); 5] = [
-        (Piece::UpperArm, vec![Ring { c: j.shoulder, ..arm(1) }, arm(2), arm(3), arm(4), arm(5)], 0.5, 0.95),
+        (Piece::UpperArm, vec![cap, arm(2), arm(3), arm(4), arm(5)], 0.5, 0.95),
         (Piece::Forearm, (5..11).map(arm).collect(), 0.95, 0.0),
         (Piece::Thigh, vec![hip, leg(0), leg(1), leg(2), leg(3)], 0.5, 0.95),
         (Piece::Shin, (3..10).map(leg).collect(), 0.95, 0.4),

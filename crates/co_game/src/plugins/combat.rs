@@ -381,7 +381,9 @@ fn fire(
     mut darts: ResMut<super::ballistics::darts::Darts>,
     mut cues: EventWriter<SoundCue>,
     mut tel: ResMut<Telemetry>,
-    others: Query<(&HitboxSet, &Health, Option<&Puppet>, Option<&super::gear::ground::WeaponBox>), Without<Player>>,
+    others: Query<(&HitboxSet, &Health, Option<&Puppet>, Option<&super::gear::ground::WeaponBox>, Option<&WeaponGrip>), Without<Player>>,
+    time: Res<Time>,
+    mut careful: Local<cc::disarm::Careful>,
 ) {
     let _span = Span::start();
     let Ok((actor, tf, mut w, mut aim, hp, k, body)) = q.single_mut() else { return };
@@ -399,26 +401,50 @@ fn fire(
     // converged there and passed beside him (third-person parallax): 0 hits on 13-35 pistol shots
     // on M3/M6/M9 in jury V2+V3, most rounds landing in dirt.
     let guns = !w6_off("E3");
-    for (hb, ohp, puppet, gun) in &others {
+    // What is under it first: a gun, or the hand on it?
+    let mut on_gun = false;
+    // The gun the reticle passes closest to: (how far it misses, how far away, its middle).
+    let mut by_gun: Option<(f32, f32, Vec3)> = None;
+    for (hb, ohp, puppet, gun, grip) in &others {
         // The man held as a shield is not what the reticle is on.
         if !ohp.alive || puppet.is_some_and(|p| p.by == PuppetBy::Hostage) {
             continue;
         }
         // E3: aiming at a gun means the gun, not the scenery behind it (same parallax as for bodies).
-        if let Some(t) = gun.filter(|g| guns && g.on).and_then(|g| g.shape.hit(ray.origin, ray.dir, t_hit)) {
-            if t > 0.5 {
-                t_hit = t;
+        if let Some(g) = gun.filter(|g| guns && g.on && grip.is_some_and(|x| x.held)) {
+            let along = (g.shape.centre - ray.origin).dot(ray.dir);
+            let miss = ray.at(along).distance(g.shape.centre);
+            if along > 0.5 && by_gun.is_none_or(|b| miss < b.0) {
+                by_gun = Some((miss, along, g.shape.centre));
             }
         }
-        for (_, cap) in &hb.parts {
+        if let Some(t) = gun.filter(|g| guns && g.on).and_then(|g| g.shape.hit(ray.origin, ray.dir, t_hit)) {
+            if t > 0.5 {
+                (t_hit, on_gun) = (t, true);
+            }
+        }
+        for (part, cap) in &hb.parts {
             if let Some(h) = cap.ray(&ray, t_hit) {
                 if h.t_enter > 0.5 && h.t_enter < t_hit {
                     t_hit = h.t_enter;
+                    on_gun = grip.is_some_and(|g| guns && g.held && (matches!(part, BodyPart::HandR | BodyPart::FingersR) || g.two_handed && matches!(part, BodyPart::HandL | BodyPart::FingersL)));
                 }
             }
         }
     }
     aim.target_point = ray.at(t_hit);
+    // E3: who takes his time over a gun hits it (`disarm::Careful`); the reticle closes when he may.
+    let steady = careful.step(on_gun, aim.ads, k.velocity.with_y(0.0).length(), time.delta_secs()) && guns;
+    if let Some((_, _, middle)) = by_gun.filter(|b| steady && !on_gun && b.0 < cc::disarm::CAREFUL_NEAR_M && b.1 < t_hit + 0.25) {
+        aim.target_point = middle;
+    }
+    if steady {
+        aim.spread_deg = aim.spread_deg.min(cc::disarm::CAREFUL_DEG);
+        aim.sway_deg *= cc::disarm::CAREFUL_SWAY;
+    }
+    if guns {
+        tset(&mut tel, "arms6_careful01", steady as u8 as f64);
+    }
     if !hp.alive || w.pending.is_some() || w.reload_left > 0.0 || w.cooldown > 0.0 {
         return;
     }
@@ -428,6 +454,11 @@ fn fire(
     if !trigger || w.mags[a] == 0 {
         return;
     }
+    if guns {
+        // Was it a careful one? Only this can tell a rule from luck in a capture.
+        tset(&mut tel, "arms6_shot_careful01", steady as u8 as f64);
+    }
+    careful.fired();
     w.mags[a] -= 1;
     w.cooldown = def.cycle_s();
     let right = Vec3::new(cy, 0.0, -sy);
@@ -792,5 +823,82 @@ mod tests {
         let mut w = World::new();
         macro_rules! ok { ($($s:expr),*) => { $( IntoSystem::into_system($s).initialize(&mut w); )* } }
         ok!(equip_player, weapons, fire, throws, apply_damage);
+    }
+
+    /// The real `fire`: a standing agent with a pistol, sights on the hand of a guard `d` m away for `wait` seconds, one press.
+    /// Returns how many of `n` rounds go to the gun or the hand.
+    fn takes_the_gun(d: f32, wait: f32, n: u64, walks: bool) -> usize {
+        use super::super::gear::ground::WeaponBox;
+        use co_core::Capsule;
+        let mut hits = 0;
+        for seed in 0..n {
+            let mut w = World::new();
+            w.init_resource::<Time>();
+            w.init_resource::<PlayerIntent>();
+            w.init_resource::<WorldSolids>();
+            w.init_resource::<CameraOverride>();
+            w.insert_resource(CombatRng(Rng::new(seed)));
+            w.init_resource::<PlayerFxDrive>();
+            w.init_resource::<Throws>();
+            w.init_resource::<super::super::ballistics::darts::Darts>();
+            w.init_resource::<Telemetry>();
+            w.init_resource::<Events<SimEvent>>();
+            w.init_resource::<Events<SoundCue>>();
+            let (hand, eye) = (Vec3::new(0.3, 1.15, -d), Vec3::new(0.35, 1.65, 1.8));
+            let look = (hand - eye).normalize();
+            let aim = AimState { yaw: (-look.x).atan2(-look.z), pitch: look.y.asin(), ads: 1.0, ..default() };
+            let loadout = Loadout::new(vec![cc::by_id("p9").unwrap()]);
+            let guns = Weapons { loadout, mags: vec![8], pending: None, switch_total: 0.0, switch_left: 0.0, switch_elapsed: 0.0, switch_from: 0, cooldown: 0.0, reload_left: 0.0, recoil: default(), breath: default(), phase: 0.0 };
+            let me = w.spawn((Player, Actor { id: EntityId(1), team: 0 }, Transform::default(), guns, aim, Health::default(), Kinematics { grounded: true, ..default() }, CombatBody::default())).id();
+            w.spawn((MainCamera, GlobalTransform::from_translation(eye)));
+            let cap = Capsule::new(hand - Vec3::Y * 0.02, hand + Vec3::Y * 0.02, 0.04);
+            let parts = vec![(BodyPart::HandR, cap), (BodyPart::Chest, Capsule::new(Vec3::new(0.0, 1.2, -d - 0.25), Vec3::new(0.0, 1.45, -d - 0.25), 0.16))];
+            let gun = co_body::gear::GunBox { centre: hand - Vec3::Z * -0.09, rot: Quat::IDENTITY, half: Vec3::new(0.045, 0.09, 0.13) };
+            let (mut gun, mut cap) = (gun, cap);
+            let man = w.spawn((Bot, HitboxSet { parts, ..default() }, Health::default(), WeaponBox { on: true, shape: gun }, WeaponGrip { held: true, ..default() })).id();
+            let mut frame = Schedule::default();
+            frame.add_systems(fire);
+            let frames = (wait * 60.0) as u32;
+            for k in 0..=frames {
+                w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(1.0 / 60.0));
+                // What `weapons` writes every frame: the aimed pistol of a standing man.
+                let mut a = w.get_mut::<AimState>(me).unwrap();
+                (a.spread_deg, a.sway_deg) = (1.2, Vec2::new(0.12, -0.08));
+                if walks && k + 3 > frames {
+                    // He sets off, 1.5 m/s, and the player's hand has not followed yet.
+                    let by = Vec3::X * 0.025;
+                    gun.centre += by;
+                    (cap.a, cap.b) = (cap.a + by, cap.b + by);
+                    w.get_mut::<WeaponBox>(man).unwrap().shape = gun;
+                    for p in &mut w.get_mut::<HitboxSet>(man).unwrap().parts {
+                        (p.1.a, p.1.b) = (p.1.a + by, p.1.b + by);
+                    }
+                }
+                w.resource_mut::<PlayerIntent>().fire_pressed = k == frames;
+                frame.run(&mut w);
+            }
+            let shot = w.resource_mut::<Events<SimEvent>>().drain().find_map(|e| if let GameEvent::ShotFired { origin, dir, .. } = e.0 { Some((origin, dir)) } else { None });
+            let (from, dir) = shot.expect("one press, one round");
+            hits += (gun.hit(from, dir, 40.0).is_some() || cap.ray(&Ray::new(from, dir), 40.0).is_some()) as usize;
+        }
+        hits
+    }
+
+    /// ARMS could not take one pistol in seven tries: the aimed cone is wider than a hand. Who takes a third of a second gets it.
+    #[test]
+    fn a_careful_pistol_shot_takes_the_gun() {
+        if w6_off("E3") {
+            println!("SKIPPED: row E3 is off, run with CO_W6_ON=E3");
+            return;
+        }
+        for d in [3.0f32, 5.0, 8.0] {
+            let (snap, careful) = (takes_the_gun(d, 0.1, 100, false), takes_the_gun(d, 0.6, 100, false));
+            println!("DISARM {d} m: snap shot {snap} %, careful shot {careful} %");
+            assert!(careful >= 98 && snap < careful, "{d} m: {snap} {careful}");
+            let walking = takes_the_gun(d, 0.6, 100, true);
+            println!("DISARM {d} m: he sets off as the shot breaks, careful {walking} %");
+            assert!(walking >= 95, "{d} m: {walking}");
+        }
+        assert!(takes_the_gun(8.0, 0.1, 100, false) < 60, "a snap shot is still luck");
     }
 }

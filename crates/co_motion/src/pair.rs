@@ -16,7 +16,7 @@ mod work;
 pub use build::{blend, palm};
 pub use touch::{overlap, shield_ahead};
 pub use two::{hold, Hold};
-pub use work::blade;
+pub use work::{blade, shove};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Act {

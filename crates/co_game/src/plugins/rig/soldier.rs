@@ -104,11 +104,12 @@ pub fn cast_soldiers(
 
 /// `CO_BODY6_LINEUP=1`: LEAN, STOCKY and BIG as guards of the mission, 4 m on +X of the player spawn, facing him: three with
 /// hanging arms (z -1.1 to 1.1), behind them the same three holding a rifle that is not there. No `Actor`, so nothing else
-/// touches them.
+/// touches them. `=walk|run|aim|crouch|prone|dead|thrown`: the front three do that on the spot (MOTION's own poses and ragdoll);
+/// `thrown` starts 4 s in, then the bodies lie where they fell.
 pub fn lineup(mut commands: Commands, spawns: Option<Res<SpawnPoints>>, level: Option<Res<LevelInfo>>) {
-    let Some(sp) = spawns.filter(|_| std::env::var("CO_BODY6_LINEUP").is_ok_and(|v| v == "1")) else { return };
+    let Some((sp, what)) = spawns.zip(std::env::var("CO_BODY6_LINEUP").ok().filter(|v| v != "0")) else { return };
     let year = level.map_or(1965, |l| l.era_year);
-    for row in 0..2 {
+    for row in 0..if what == "1" { 2 } else { 1 } {
         for (i, m) in [bodies::Morph::Lean, bodies::Morph::Stocky, bodies::Morph::Big].into_iter().enumerate() {
             let p = bodies::soldier(m, Sex::Male, bodies::period_height(year));
             let pos = sp.player + Vec3::new(4.0 + row as f32 * 2.0, 0.0, -1.1 + 1.1 * i as f32);
@@ -122,6 +123,60 @@ pub fn lineup(mut commands: Commands, spawns: Option<Res<SpawnPoints>>, level: O
             if row == 0 {
                 e.insert(PoseC { pose: co_body::relaxed_pose(&p), ragdoll: false });
             }
+            if what != "1" {
+                e.insert(Puppeteer { what: what.clone(), state: co_motion::MotionState::new(p), at: Vec3::ZERO, fall: None });
+            }
+        }
+    }
+}
+
+/// QA: moves a man of the line-up.
+#[derive(Component)]
+pub struct Puppeteer {
+    what: String,
+    state: co_motion::MotionState,
+    at: Vec3,
+    fall: Option<co_motion::Ragdoll>,
+}
+
+pub fn lineup_acts(time: Res<Time>, mut q: Query<(&mut Puppeteer, &mut PoseC, &Transform)>) {
+    use co_motion::{Gait, GripInput, MotionExtra, MotionInput, Stance};
+    let dt = time.delta_secs().min(0.05);
+    for (mut m, mut pose, tf) in &mut q {
+        let m = &mut *m;
+        let (stance, gait, v, ads) = match m.what.as_str() {
+            "walk" => (Stance::Stand, Gait::Walk, 1.4, 0.0),
+            "run" => (Stance::Stand, Gait::Run, 4.0, 0.0),
+            "aim" => (Stance::Stand, Gait::Idle, 0.0, 1.0),
+            "crouch" => (Stance::Crouch, Gait::Idle, 0.0, 1.0),
+            "prone" => (Stance::Prone, Gait::Idle, 0.0, 0.0),
+            _ => (Stance::Stand, Gait::Idle, 0.0, 0.0),
+        };
+        let floor = tf.translation.y;
+        if let Some(r) = &mut m.fall {
+            r.step(dt, &|_, _| floor);
+            *pose = PoseC { pose: Pose { joints: r.joints(), ..pose.pose.clone() }, ragdoll: true };
+            continue;
+        }
+        let velocity = Vec3::NEG_Z * v;
+        m.at += velocity * dt;
+        let grip = Some(GripInput { held: true, two_handed: true, length_m: 0.88, grip_from_butt: 0.334, foregrip_from_butt: 0.616 });
+        let input = MotionInput {
+            position: m.at, velocity, grounded: true, stance, gait, body_yaw: 0.0, aim_yaw: 0.0, aim_pitch: 0.0, ads, lean: 0.0, jump_charge: 0.0, loadout_mass: 8.0, loadout_bulk: 0.2,
+            landing_speed: 0.0, ground: &|_, _| 0.0, extra: MotionExtra { grip, npc: true, ..default() },
+        };
+        pose.pose = co_motion::step(&mut m.state, &input, dt);
+        let start = match m.what.as_str() {
+            "dead" => 1.5,
+            "thrown" => 4.0,
+            _ => f32::MAX,
+        };
+        if time.elapsed_secs() > start {
+            // Thrown: up and away from the lens; dead: he just drops.
+            let v = if m.what == "thrown" { tf.rotation * Vec3::new(0.0, 4.2, 3.0) } else { tf.rotation * Vec3::new(0.0, 0.0, 0.8) };
+            let mut r = co_motion::Ragdoll::from_world(&pose.pose.joints.map(|j| tf.transform_point(j)), v);
+            co_motion::ragdoll::go_limp(&mut r, std::f32::consts::FRAC_PI_2);
+            m.fall = Some(r);
         }
     }
 }

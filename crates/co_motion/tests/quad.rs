@@ -153,6 +153,78 @@ fn a_ramp_changes_gait_six_times_and_never_pops() {
     assert!(over <= 0.0, "{over}");
 }
 
+/// WORLD's review: on the banks of M1, M3, M5 and M7 (up to 32 deg) a loose dog drove its hocks 10 to 18 cm into the clay. Every joint
+/// against the ground at its own place, up, down, across and round a bank with an edge.
+#[test]
+fn no_joint_goes_into_a_slope() {
+    let slope = |deg: f32, dir: Vec3| move |x: f32, z: f32| (x * dir.x + z * dir.z) * deg.to_radians().tan();
+    let bank = |x: f32, z: f32| {
+        let u = ((z + 6.0).abs() - 1.5).max(0.0) * 32f32.to_radians().tan();
+        (1.3 - u).clamp(0.0, 1.3) + 0.0 * x
+    };
+    let mut report = vec![];
+    let mut run = |name: String, ground: &dyn Fn(f32, f32) -> f32, speed: f32, turn: f32| {
+        let (mut s, mut pos, mut yaw, mut v) = (QuadState::new(), Vec3::ZERO, 0.0f32, 0.0f32);
+        let (mut deep, mut who, mut slide, mut fast) = (0.0f32, String::new(), 0.0f32, 0.0f32);
+        let mut stretch = (0.0f32, String::new());
+        let mut last: Option<([Paw; 4], Vec<Vec3>)> = None;
+        for k in 0..900 {
+            // Frames of 8 to 33 ms, as in play.
+            let dt = 0.008 + 0.025 * ((k * 7919 % 97) as f32 / 97.0);
+            v = (v + 3.5 * dt).min(speed);
+            yaw += turn * dt;
+            let vel = Quat::from_rotation_y(yaw) * Vec3::NEG_Z * v;
+            pos += vel * dt;
+            pos.y = ground(pos.x, pos.z);
+            let p = step(&mut s, &QuadInput { pos, yaw, vel, act: Act::Move, t: 0.0, look: None, bite: None, sore: None, ground }, dt);
+            let w: Vec<Vec3> = p.j.iter().map(|j| pos + Quat::from_rotation_y(yaw) * *j).collect();
+            for (n, j) in w.iter().enumerate() {
+                let d = ground(j.x, j.z) - j.y;
+                if d > deep {
+                    (deep, who) = (d, format!("joint {n} at step {k}"));
+                }
+            }
+            let d = dims();
+            for l in Leg::ALL {
+                let j = l.joints().map(|n| p.get(n));
+                let want: Vec<f32> = if l.fore() { d.fore[1..].to_vec() } else { d.hind.to_vec() };
+                for b in 0..3 {
+                    let e = (j[b].distance(j[b + 1]) - want[b]).abs();
+                    if e > stretch.0 {
+                        stretch = (e, format!("{l:?} bone {b} step {k} planted {} hip-paw {:.3}", s.paws[l as usize].planted, j[0].distance(j[3])));
+                    }
+                }
+            }
+            if let Some((paws, prev)) = &last {
+                for l in 0..4 {
+                    if s.paws[l].planted && paws[l].planted {
+                        slide = slide.max(s.paws[l].pos.distance(paws[l].pos));
+                    }
+                }
+                fast = w.iter().zip(prev).map(|(a, b)| a.distance(*b) / dt - v).fold(fast, f32::max);
+            }
+            last = Some((s.paws, w));
+        }
+        report.push((name, speed, deep, who, slide, fast, stretch));
+    };
+    for speed in [0.8f32, 2.5, 5.0, 8.0] {
+        for (name, dir) in [("up", Vec3::NEG_Z), ("down", Vec3::Z), ("across", Vec3::X)] {
+            for deg in [18.0, 32.0] {
+                run(format!("{name} {deg}"), &slope(deg, dir), speed, 0.0);
+            }
+        }
+        run("bank, over".into(), &bank, speed, 0.0);
+        run("bank, round".into(), &bank, speed, (speed / 6.0).max(0.25));
+    }
+    for (name, speed, deep, who, slide, fast, st) in &report {
+        println!("{name:<12} {speed:>3.1} m/s: deepest {:>4.1} cm ({who}), slide {:.1} mm, fastest +{fast:.1} m/s, bones {:.1} mm {}", deep * 100.0, slide * 1e3, st.0 * 1e3, if st.0 > 0.004 { &st.1 } else { "" });
+    }
+    for (name, speed, deep, who, slide, _, st) in &report {
+        assert!(*deep <= 0.02 && *slide < 1e-4, "{name} {speed}: {deep} ({who}), slide {slide}");
+        assert!(st.0 < 0.004, "{name} {speed}: a bone is off by {} m, {}", st.0, st.1);
+    }
+}
+
 #[test]
 fn turning_leans_and_keeps_the_paws() {
     for (v, turn) in [(1.0, 1.0), (2.5, 1.2), (4.5, 1.1), (8.0, 0.57)] {

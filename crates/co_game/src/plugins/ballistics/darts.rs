@@ -8,6 +8,14 @@ use co_ballistics::dart::{Dart, DartHit};
 use co_combat::dart::{Dose, SLEEP_S};
 use co_combat::disarm::{DisarmMemory, Outcome};
 
+/// The dogs' actor ids (`dogs.rs`): no `Bot`, no `Health`, so `men` never finds them.
+const DOG_IDS: std::ops::Range<u32> = super::super::dogs::DOG_ID..super::super::dogs::DOG_ID + 50;
+/// What a dog needs, shoulder or ham (`Hurt::Dart`: sways, sits, lies on its side).
+const DOG_SLEEP_S: f32 = 3.0;
+/// A long gun jolted by a pistol round: so long he stands and shakes his hand (inside `SECOND_HIT_S`).
+const JOLT_S: f32 = 1.2;
+const WRIST_M: f32 = 0.08;
+
 /// Darts in the air: (dart, drawn needle).
 #[derive(Resource, Default)]
 pub struct Darts(pub Vec<Dart>);
@@ -60,6 +68,9 @@ pub(super) fn fly(
                     commands.entity(e).insert(DoseC(now, Some(d.shooter)));
                     sting.write(Sedated { victim, by: d.shooter, part, seconds_to_sleep: left.unwrap_or(f32::INFINITY) });
                     tel.set("arms6_dart_left_s", left.unwrap_or(-1.0) as f64);
+                } else if DOG_IDS.contains(&victim.0) {
+                    sting.write(Sedated { victim, by: d.shooter, part, seconds_to_sleep: DOG_SLEEP_S });
+                    tel.add("arms6_dogs_darted", 1.0);
                 }
                 (pos, "arms6_darts_in")
             }
@@ -107,7 +118,7 @@ pub(super) fn gun_hits(
     solids: Res<WorldSolids>,
     player: Query<&Actor, With<Player>>,
     men: Query<(Entity, &Actor, &Health, &HitboxSet, &WeaponGrip, Option<&super::super::gear::ground::WeaponBox>, Option<&DisarmC>, Option<&ConditionC>), With<Bot>>,
-    mut gone: EventWriter<Disarmed>,
+    (mut gone, mut sting): (EventWriter<Disarmed>, EventWriter<ConditionRequest>),
     mut out: EventWriter<SimEvent>,
     mut tel: ResMut<Telemetry>,
 ) {
@@ -120,21 +131,35 @@ pub(super) fn gun_hits(
         let ray = co_core::Ray::new(t.p.pos, t.p.vel.normalize_or_zero());
         let reach = t.p.vel.length() * dt;
         let wall = solids.raycast(&ray, reach).map_or(reach, |(_, h)| h.t_enter);
-        for (e, a, hp, hb, grip, gun, mem, cond) in &men {
-            if !hp.alive || !grip.held || cond.is_some_and(|c| c.kind >= CondKind::Held) {
-                continue;
-            }
+        // The nearest thing on the line, over ALL men: a rifle round covers 14 m in a frame, and the gun of the man behind is
+        // not to be had through the man in front. (distance, whose gun or None = a body)
+        let mut first: (f32, Option<Entity>) = (f32::INFINITY, None);
+        for (e, _, hp, hb, grip, gun, _, cond) in &men {
             use co_core::BodyPart as P;
             let near = |c: &co_core::Capsule| c.ray(&ray, wall).map(|h| h.t_enter).filter(|t| *t >= 0.0);
-            let holds = |p: P| matches!(p, P::HandR | P::FingersR) || grip.two_handed && matches!(p, P::HandL | P::FingersL);
-            let hand = hb.parts.iter().filter(|p| holds(p.0)).filter_map(|p| near(&p.1)).fold(f32::INFINITY, f32::min);
-            // GEAR's shape of the very model he holds.
-            let at = hand.min(gun.filter(|g| g.on).and_then(|g| g.shape.hit(ray.origin, ray.dir, wall)).unwrap_or(f32::INFINITY));
-            let flesh = hb.parts.iter().filter(|p| !holds(p.0)).filter_map(|p| near(&p.1)).fold(f32::INFINITY, f32::min);
-            // (at 0 the round starts inside the box: it was counted last frame)
-            if !at.is_finite() || at <= 1e-4 || flesh < at {
+            if !hp.alive {
+                // Rounds pass the dead (`record_hitboxes`).
                 continue;
             }
+            // A hostage or a sleeper loses no gun, but his body is still in the way.
+            let armed = grip.held && !cond.is_some_and(|c| c.kind >= CondKind::Held);
+            let holds = |p: P| armed && (matches!(p, P::HandR | P::FingersR) || grip.two_handed && matches!(p, P::HandL | P::FingersL));
+            let hand = hb.parts.iter().filter(|p| holds(p.0)).filter_map(|p| near(&p.1)).fold(f32::INFINITY, f32::min);
+            // GEAR's shape of the very model he holds.
+            let at = hand.min(gun.filter(|g| armed && g.on).and_then(|g| g.shape.hit(ray.origin, ray.dir, wall)).unwrap_or(f32::INFINITY));
+            // The forearm's capsule ends inside the hand: a round that goes on into the hand within a wrist's width is a hit on the hand
+            // (seen on M5: reticle on the hand, "WINGED!").
+            let wrist = |p: P| armed && (p == P::LowerArmR || grip.two_handed && p == P::LowerArmL);
+            let flesh = hb.parts.iter().filter(|p| !holds(p.0)).filter_map(|p| near(&p.1).map(|t| if wrist(p.0) && at > t && at - t < WRIST_M { at } else { t })).fold(f32::INFINITY, f32::min);
+            // (at 0 the round starts inside the box: it was counted last frame)
+            if at > 1e-4 && at <= flesh && at < first.0 {
+                first = (at, Some(e));
+            }
+            if flesh < first.0 {
+                first = (flesh, None);
+            }
+        }
+        if let (at, Some(Ok((e, a, _, _, grip, _, mem, _)))) = (first.0, first.1.map(|e| men.get(e))) {
             let mut m = mem.map(|m| m.0).unwrap_or_default();
             let res = m.hit(now, t.p.caliber, grip.length_m >= co_combat::weapons::LONG_GUN_M);
             if res == Outcome::None {
@@ -154,9 +179,11 @@ pub(super) fn gun_hits(
                 tel.add("arms6_disarms", 1.0);
                 tel.set("arms6_disarm_broken", broken as u8 as f64);
             } else {
+                // His hands are stung: a moment in which the second round can be aimed. Without it he was gone at 4 m/s, and no
+                // player could take a long gun with a pistol.
+                sting.write(ConditionRequest { victim: a.id, kind: CondKind::Stunned, seconds: JOLT_S, by: Some(me.id) });
                 tel.add("arms6_gun_jolts", 1.0);
             }
-            break;
         }
     }
 }

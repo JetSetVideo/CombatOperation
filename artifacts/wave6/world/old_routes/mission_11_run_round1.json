@@ -1,0 +1,774 @@
+{
+"duration": 330,
+"shot_every": 15.0,
+"end_on_finish": 4.0,
+"mission": 11,
+"shots_at": [
+0.2
+],
+"keys": [
+{
+"t": 0,
+"label": "m11 briefing"
+},
+{
+"t": 2.2,
+"slot": 1,
+"label": "weapon"
+},
+{
+"t": 3.4,
+"goto": [
+-0.75,
+0.0,
+58.75
+],
+"wait": true,
+"wait_max": 12.2,
+"label": "wp0->111 sneak",
+"sneak": true
+},
+{
+"t": 3.55,
+"goto": [
+-9.75,
+0.0,
+58.75
+],
+"wait": true,
+"wait_max": 44.0,
+"label": "wp1->111 sneak",
+"sneak": true
+},
+{
+"t": 3.7,
+"goto": [
+-10.75,
+0.0,
+58.75
+],
+"wait": true,
+"wait_max": 12.0,
+"label": "wp2->111 sneak",
+"sneak": true
+},
+{
+"t": 3.85,
+"goto": [
+-12.25,
+0.0,
+57.25
+],
+"wait": true,
+"wait_max": 16.5,
+"label": "wp3->111 sneak",
+"sneak": true
+},
+{
+"t": 4.0,
+"goto": [
+-13.75,
+0.0,
+58.25
+],
+"wait": true,
+"wait_max": 15.2,
+"label": "wp4->111 sneak",
+"sneak": true
+},
+{
+"t": 4.15,
+"goto": [
+-16.25,
+0.0,
+60.75
+],
+"wait": true,
+"wait_max": 22.1,
+"label": "wp5->111 sneak",
+"sneak": true
+},
+{
+"t": 4.3,
+"goto": [
+-21.75,
+0.0,
+60.75
+],
+"wait": true,
+"wait_max": 30.0,
+"label": "wp6->111 sneak",
+"sneak": true
+},
+{
+"t": 4.45,
+"goto": [
+-27.75,
+0.0,
+54.75
+],
+"wait": true,
+"wait_max": 41.9,
+"label": "wp7->111 sneak",
+"sneak": true
+},
+{
+"t": 4.6,
+"goto": [
+-33.75,
+0.0,
+48.75
+],
+"wait": true,
+"wait_max": 41.9,
+"label": "wp8->111 sneak",
+"sneak": true
+},
+{
+"t": 4.75,
+"goto": [
+-34.25,
+0.0,
+47.75
+],
+"wait": true,
+"wait_max": 12.5,
+"label": "wp9->111 sneak",
+"sneak": true
+},
+{
+"t": 4.9,
+"goto": [
+-34.25,
+0.8,
+45.75
+],
+"wait": true,
+"wait_max": 16.6,
+"label": "wp10->111 sneak",
+"sneak": true
+},
+{
+"t": 5.05,
+"goto": [
+-33.75,
+1.2,
+45.75
+],
+"wait": true,
+"wait_max": 10.6,
+"label": "wp11->111 crouch",
+"crouch": true,
+"sneak": true
+},
+{
+"t": 5.2,
+"goto": [
+-33.75,
+2.4,
+43.75
+],
+"wait": true,
+"wait_max": 17.3,
+"label": "wp12->111 crouch",
+"sneak": true
+},
+{
+"t": 5.35,
+"goto": [
+-32.25,
+2.4,
+42.25
+],
+"wait": true,
+"wait_max": 16.5,
+"label": "wp13->111 crouch",
+"sneak": true
+},
+{
+"t": 5.5,
+"goto": [
+-25.75,
+2.4,
+42.25
+],
+"wait": true,
+"wait_max": 34.0,
+"label": "wp14->111 crouch",
+"sneak": true
+},
+{
+"t": 5.65,
+"goto": [
+-25.25,
+2.4,
+41.75
+],
+"wait": true,
+"wait_max": 10.8,
+"label": "wp15->111 crouch",
+"sneak": true
+},
+{
+"t": 5.8,
+"goto": [
+-24.25,
+2.4,
+42.25
+],
+"wait": true,
+"wait_max": 12.5,
+"label": "wp16->111 crouch",
+"sneak": true
+},
+{
+"t": 5.95,
+"goto": [
+-17.75,
+2.4,
+42.25
+],
+"wait": true,
+"wait_max": 34.0,
+"label": "wp17->111 crouch",
+"sneak": true
+},
+{
+"t": 6.1,
+"goto": [
+-16.25,
+2.4,
+40.25
+],
+"wait": true,
+"wait_max": 18.0,
+"label": "wp18->111 crouch",
+"sneak": true
+},
+{
+"t": 6.25,
+"goto": [
+-16.25,
+2.4,
+35.25
+],
+"wait": true,
+"wait_max": 28.0,
+"label": "wp19->111 crouch",
+"sneak": true
+},
+{
+"t": 6.4,
+"goto": [
+-18.75,
+2.4,
+32.75
+],
+"wait": true,
+"wait_max": 22.1,
+"label": "wp20->111 crouch",
+"sneak": true
+},
+{
+"t": 6.55,
+"goto": [
+-19.25,
+2.4,
+32.75
+],
+"wait": true,
+"wait_max": 10.0,
+"label": "wp21->111 crouch",
+"sneak": true
+},
+{
+"t": 6.7,
+"goto": [
+-18.25,
+2.4,
+31.25
+],
+"wait": true,
+"wait_max": 15.2,
+"label": "wp22->112 crouch",
+"sneak": true
+},
+{
+"t": 6.85,
+"goto": [
+-18.25,
+2.4,
+24.75
+],
+"wait": true,
+"wait_max": 34.0,
+"label": "wp23->112 crouch",
+"sneak": true
+},
+{
+"t": 7.0,
+"goto": [
+-19.25,
+2.4,
+23.25
+],
+"wait": true,
+"wait_max": 15.2,
+"label": "wp24->112 crouch",
+"sneak": true
+},
+{
+"t": 7.15,
+"goto": [
+-19.25,
+2.4,
+17.75
+],
+"wait": true,
+"wait_max": 30.0,
+"label": "wp25->112 crouch",
+"sneak": true
+},
+{
+"t": 7.3,
+"goto": [
+-19.75,
+2.4,
+16.75
+],
+"wait": true,
+"wait_max": 12.5,
+"label": "wp26->112 crouch",
+"sneak": true
+},
+{
+"t": 7.45,
+"goto": [
+-19.75,
+2.4,
+7.75
+],
+"wait": true,
+"wait_max": 44.0,
+"label": "wp27->112 crouch",
+"sneak": true
+},
+{
+"t": 7.6,
+"goto": [
+-19.75,
+2.4,
+6.25
+],
+"wait": true,
+"wait_max": 14.0,
+"label": "wp28->112 crouch",
+"sneak": true
+},
+{
+"t": 7.75,
+"goto": [
+-18.6,
+2.4,
+1.4
+],
+"wait": true,
+"wait_max": 27.9,
+"label": "detour before 31",
+"sneak": true
+},
+{
+"t": 7.9,
+"goto": [
+-12.25,
+2.4,
+1.4
+],
+"wait": true,
+"wait_max": 33.4,
+"label": "detour before 31",
+"sneak": true
+},
+{
+"t": 8.05,
+"goto": [
+-10.25,
+2.4,
+0.75
+],
+"wait": true,
+"wait_max": 9.8,
+"label": "wp31->112 sprint",
+"crouch": true
+},
+{
+"t": 8.2,
+"goto": [
+-10.25,
+2.4,
+-2.02
+],
+"wait": true,
+"wait_max": 10.3,
+"label": "detour before 32"
+},
+{
+"t": 8.35,
+"goto": [
+-10.25,
+0.4,
+-3.75
+],
+"wait": true,
+"wait_max": 10.2,
+"label": "wp32->112 sprint",
+"sprint": true
+},
+{
+"aim_at": "nearest_bot_chest",
+"aim": true,
+"label": "aim bunker guard",
+"t": 8.5
+},
+{
+"aim_at": "nearest_bot_chest",
+"aim": true,
+"fire": true,
+"label": "fire",
+"t": 8.85
+},
+{
+"aim_at": "nearest_bot_chest",
+"aim": true,
+"label": "stop",
+"t": 10.1
+},
+{
+"t": 10.2,
+"goto": [
+-12.25,
+0.0,
+-5.25
+],
+"wait": true,
+"wait_max": 10.1,
+"label": "wp33->112 sprint",
+"sprint": true
+},
+{
+"t": 10.35,
+"goto": [
+-14.75,
+0.0,
+-5.25
+],
+"wait": true,
+"wait_max": 10.1,
+"label": "wp34->112 sprint"
+},
+{
+"t": 10.5,
+"goto": [
+-17.25,
+0.0,
+-7.75
+],
+"wait": true,
+"wait_max": 10.9,
+"label": "wp35->112 sprint",
+"sprint": true
+},
+{
+"t": 10.65,
+"goto": [
+-17.25,
+0.0,
+-7.75
+],
+"label": "at objective"
+},
+{
+"t": 10.85,
+"goto": [
+-17.25,
+0.0,
+-7.75
+],
+"interact": true,
+"label": "interact obj 112"
+},
+{
+"t": 11.25,
+"goto": [
+-17.25,
+0.0,
+-7.75
+],
+"label": "search obj 112"
+},
+{
+"t": 12.85,
+"goto": [
+-14.25,
+0.0,
+-4.75
+],
+"wait": true,
+"wait_max": 11.5,
+"label": "wp36->end sprint",
+"sprint": true
+},
+{
+"t": 13.0,
+"goto": [
+-11.75,
+0.0,
+-4.75
+],
+"wait": true,
+"wait_max": 10.1,
+"label": "wp37->end sprint"
+},
+{
+"t": 13.15,
+"goto": [
+-10.25,
+0.8,
+-3.75
+],
+"wait": true,
+"wait_max": 9.6,
+"label": "wp38->end sprint"
+},
+{
+"t": 13.3,
+"goto": [
+-9.75,
+2.4,
+-2.02
+],
+"wait": true,
+"wait_max": 10.0,
+"label": "detour before 39"
+},
+{
+"t": 13.45,
+"goto": [
+-9.75,
+2.4,
+-1.25
+],
+"wait": true,
+"wait_max": 8.6,
+"label": "wp39->end sprint"
+},
+{
+"t": 13.6,
+"goto": [
+-9.75,
+2.4,
+0.75
+],
+"wait": true,
+"wait_max": 9.7,
+"label": "wp40->end sprint"
+},
+{
+"t": 13.75,
+"goto": [
+-11.5,
+2.4,
+1.4
+],
+"wait": true,
+"wait_max": 9.6,
+"label": "detour before 64"
+},
+{
+"t": 13.9,
+"goto": [
+-23.4,
+2.4,
+1.4
+],
+"wait": true,
+"wait_max": 17.9,
+"label": "detour before 64",
+"sprint": true
+},
+{
+"t": 14.05,
+"goto": [
+-23.4,
+2.4,
+-4
+],
+"wait": true,
+"wait_max": 12.5,
+"label": "detour before 64",
+"sprint": true
+},
+{
+"engage": 22,
+"label": "shoot the gallery guard",
+"t": 14.2
+},
+{
+"label": "go on",
+"t": 23.2
+},
+{
+"t": 23.3,
+"goto": [
+-23.4,
+2.4,
+-15.2
+],
+"wait": true,
+"wait_max": 17.3,
+"label": "detour before 64",
+"sprint": true
+},
+{
+"t": 23.45,
+"goto": [
+-21.6,
+2.4,
+-16.42
+],
+"wait": true,
+"wait_max": 9.8,
+"label": "detour before 64"
+},
+{
+"t": 23.6,
+"goto": [
+-21.6,
+0,
+-17.2
+],
+"wait": true,
+"wait_max": 10.1,
+"label": "detour before 64"
+},
+{
+"t": 23.75,
+"goto": [
+-13.4,
+0,
+-28
+],
+"wait": true,
+"wait_max": 19.3,
+"label": "detour before 64",
+"sprint": true
+},
+{
+"engage": 45,
+"label": "breathe behind the pillar",
+"t": 23.9
+},
+{
+"label": "go on",
+"t": 31.9
+},
+{
+"t": 32.0,
+"goto": [
+-14.6,
+0,
+-33
+],
+"wait": true,
+"wait_max": 12.3,
+"label": "detour before 64",
+"sprint": true
+},
+{
+"t": 32.15,
+"goto": [
+-14.4,
+0,
+-37
+],
+"wait": true,
+"wait_max": 11.3,
+"label": "detour before 64",
+"sprint": true
+},
+{
+"t": 32.3,
+"goto": [
+-3.2,
+0,
+-49.5
+],
+"wait": true,
+"wait_max": 22.0,
+"label": "detour before 64",
+"sprint": true
+},
+{
+"t": 32.45,
+"goto": [
+-3.2,
+0,
+-54
+],
+"wait": true,
+"wait_max": 11.8,
+"label": "detour before 64",
+"sprint": true
+},
+{
+"t": 32.6,
+"goto": [
+-1,
+0,
+-59
+],
+"wait": true,
+"wait_max": 12.6,
+"label": "detour before 64",
+"sprint": true
+},
+{
+"t": 32.75,
+"goto": [
+2.25,
+0.0,
+-62.25
+],
+"wait": true,
+"wait_max": 11.8,
+"label": "wp64->end sprint",
+"sprint": true
+},
+{
+"t": 32.9,
+"goto": [
+0.75,
+0.0,
+-64.25
+],
+"wait": true,
+"wait_max": 10.1,
+"label": "wp65->end sprint"
+},
+{
+"t": 33.05,
+"goto": [
+0.25,
+0.0,
+-65.75
+],
+"wait": true,
+"wait_max": 9.3,
+"label": "wp66->end sprint"
+},
+{
+"t": 33.2,
+"label": "arrived: end zone / debrief"
+}
+]
+}

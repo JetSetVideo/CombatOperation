@@ -19,6 +19,8 @@ pub struct Dis {
     /// He was on his knees once (whoever frees him, he does not give up again).
     pub sat: bool,
     pub freed: bool,
+    /// Bare hands (`Plan::Melee`).
+    pub blow: co_ai::disarm::Blow,
 }
 
 /// Free guns on the floor, refreshed by `snapshot_bots`' neighbour `floor_guns`.
@@ -54,7 +56,7 @@ pub fn incoming(mut stings: EventReader<Sedated>, mut lost: EventReader<Disarmed
         if let Some((_, _, mut b)) = q.iter_mut().find(|x| x.0.id == e.victim).filter(|x| ai.rows.e4 && x.2.w6.dis.is_none()) {
             let roll = b.rng.f32();
             b.class = ArmClass::Unarmed;
-            b.w6.dis = Some(Dis { t: 0.0, roll, replan: 0.0, plan: None, work: 0.0, gun: None, unwatched: 0.0, sat: false, freed: false });
+            b.w6.dis = Some(Dis { t: 0.0, roll, replan: 0.0, plan: None, work: 0.0, gun: None, unwatched: 0.0, sat: false, freed: false, blow: default() });
             b.w6.know = from(e.by);
             ai.disarms += 1;
         }
@@ -249,6 +251,11 @@ pub fn idle_pose(time: Res<Time>, mut q: Query<(&mut Brain, &Transform, &Kinemat
             continue;
         }
         let acts = b.w6.acts;
+        if let Some((back, out)) = b.w6.dis.as_ref().and_then(|d| d.blow.arms()) {
+            pose.pose = co_motion::pair::shove(&pose.pose, &pr.0, back, out);
+            b.w6.fade = Some((pose.pose.clone(), 0.0));
+            continue;
+        }
         if acts.iter().all(|a| a.is_none()) {
             // Suspicion or the end of the beat: out of it within `OUT_S`.
             if let Some((p, t)) = &mut b.w6.fade {

@@ -43,7 +43,7 @@ impl Plugin for DogsPlugin {
         }
         app.add_systems(PostStartup, spawn_dogs)
             .add_systems(Update, offer_shake_off.in_set(ContextSet::Submit))
-            .add_systems(Update, dogs.after(CoSet::Ai).before(CoSet::Combat));
+            .add_systems(Update, (dogs, tell_the_guards).chain().after(CoSet::Ai).before(CoSet::Combat));
     }
 }
 
@@ -293,7 +293,16 @@ fn act_of(d: &Dog, bark: f32) -> (Act, f32) {
 }
 
 type ManQ<'w, 's> = Query<'w, 's, (&'static Actor, &'static Transform, &'static Kinematics, &'static Health, Option<&'static ConditionC>, &'static Awareness, Option<&'static PoseC>), (With<Bot>, Without<DogC>, Without<Player>)>;
-type MeQ<'w, 's> = Query<'w, 's, (&'static Actor, &'static Transform, &'static Kinematics, &'static Health, Option<&'static PoseC>), (With<Player>, Without<DogC>, Without<Bot>)>;
+/// BRAIN's guards hold their fire while one of these stands in the way (`AiWorld.dogs`).
+fn tell_the_guards(ai: Option<ResMut<super::bots::AiWorld>>, q: Query<&DogC>) {
+    if let Some(mut ai) = ai.filter(|_| !q.is_empty()) {
+        ai.dogs.clear();
+        // One that lies there asleep or hurt is no shield.
+        ai.dogs.extend(q.iter().filter(|d| !matches!(d.will.mode, DogMode::Out | DogMode::Asleep)).map(|d| d.will.pos));
+    }
+}
+
+type MeQ<'w, 's> = Query<'w, 's, (&'static Actor, &'static Transform, &'static Kinematics, &'static Health, Option<&'static PoseC>, Option<&'static super::player::Controller>), (With<Player>, Without<DogC>, Without<Bot>)>;
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn dogs(
@@ -304,7 +313,7 @@ fn dogs(
     action: Res<ContextAction>,
     mut grid: ResMut<DogGrid>,
     mut bus: SimBus,
-    (mut kicks, mut darts, mut cues): (EventReader<KickHit>, EventReader<Sedated>, EventWriter<SoundCue>),
+    (mut kicks, mut darts, mut cues, mut grips): (EventReader<KickHit>, EventReader<Sedated>, EventWriter<SoundCue>, EventWriter<super::animation::DogGrip>),
     mut meshes: ResMut<Assets<Mesh>>,
     mut tel: ResMut<Telemetry>,
     mut q: Query<(&Actor, &mut Transform, &mut HitboxSet, &mut DogC), (Without<Bot>, Without<Player>)>,
@@ -349,15 +358,15 @@ fn dogs(
             alert: if forced { 4 } else { aw.state as u8 },
         });
         let head = d.will.pos + Vec3::Y * 0.6;
-        let target = mine.map(|(_, ptf, k, hp, _)| {
+        let target = mine.map(|(_, ptf, k, hp, _, ctl)| {
             let near = head.distance(ptf.translation) < 40.0;
             let line = near && (sees(&solids, head, ptf.translation + Vec3::Y * 1.0) || sees(&solids, head, ptf.translation + Vec3::Y * 0.4));
             let told = man.is_some_and(|m| m.5.state == AlertState::Combat && m.5.last_known.is_some_and(|p| p.distance(ptf.translation) < 2.0));
-            Target { pos: ptf.translation, vel: k.velocity, alive: hp.alive, seen: line && (forced || told || d.will.mode.loose()), rolling: false, hp: hp.hp }
+            Target { pos: ptf.translation, vel: k.velocity, alive: hp.alive, seen: line && (forced || told || d.will.mode.loose()), rolling: ctl.is_some_and(|c| c.rolling()), hp: hp.hp }
         });
         let scent = man.and_then(|m| if m.5.state == AlertState::Unaware { None } else { m.5.last_known });
         // The player's left forearm, between elbow and wrist.
-        let arm = mine.map(|(_, ptf, _, _, pose)| match pose {
+        let arm = mine.map(|(_, ptf, _, _, pose, _)| match pose {
             Some(p) if !p.ragdoll => ptf.transform_point(p.pose.get(Joint::ElbowL).lerp(p.pose.get(Joint::WristL), 0.55)),
             _ => ptf.translation + Vec3::Y * 1.1,
         });
@@ -484,6 +493,26 @@ fn dogs(
         let hand = man.and_then(|m| m.6.filter(|p| !p.ragdoll).map(|p| m.1.transform_point(p.pose.get(Joint::WristL).lerp(p.pose.get(Joint::FingerTipL), 0.45))));
         if d.will.mode.on_leash() && d.will.mode != DogMode::Unclip {
             d.free = None;
+        } else if d.free.is_none() && d.will.mode != DogMode::Unclip {
+            // Hurt while it was still clipped: he lets go, or 10 m of line would follow it home.
+            d.free = Some((0.0, ring, Vec3::ZERO));
+        }
+        // --- what it does to the men: MOTION poses the handler's hand and the bitten arm
+        {
+            use co_motion::dogfolk::{Hold, RELEASE_S, SHAKE_S};
+            let (t, jaws) = (d.will.t, d.will.pos + Vec3::Y * 0.8);
+            let grip = match d.will.mode {
+                DogMode::Unclip => Some((d.handler, Hold::Release { t }, ring)),
+                m if m.on_leash() => Some((d.handler, Hold::Line { strain: if m == DogMode::Strain { t / 0.3 } else { 0.0 } }, ring)),
+                DogMode::Latched => mine.map(|m| (m.0.id, Hold::Bitten { t, shake: None }, jaws)),
+                DogMode::Shaken if t < SHAKE_S => mine.map(|m| (m.0.id, Hold::Bitten { t: 9.0, shake: Some(t) }, jaws)),
+                // The clip opened a moment ago: his arm still points after it.
+                DogMode::Chase => d.free.map(|f| will::UNCLIP_S + f.0).filter(|t| *t < RELEASE_S).map(|t| (d.handler, Hold::Release { t }, ring)),
+                _ => None,
+            };
+            if let Some((man, hold, at)) = grip {
+                grips.write(super::animation::DogGrip { man, hold, at });
+            }
         }
         let floor_y = d.will.pos.y;
         let drawn = hand.map(|h| {
@@ -634,5 +663,130 @@ mod tests {
             stood.iter().for_each(|s| println!("  {s}"));
             assert!(n > 0 && stood.is_empty());
         }
+    }
+
+    /// The real `dogs` system without a window: a guard of the level, his dog, the agent `at`.
+    struct Yard {
+        w: World,
+        frame: Schedule,
+        me: Entity,
+        man: Entity,
+        dog: Entity,
+        t: f32,
+    }
+
+    impl Yard {
+        fn new(at: Vec3) -> Self {
+            let mut w = World::new();
+            w.init_resource::<Time>();
+            w.init_resource::<WorldSolids>();
+            w.init_resource::<ContextAction>();
+            w.init_resource::<DogGrid>();
+            w.init_resource::<Telemetry>();
+            w.init_resource::<Assets<Mesh>>();
+            w.init_resource::<Events<SimEvent>>();
+            w.init_resource::<Events<KickHit>>();
+            w.init_resource::<Events<Sedated>>();
+            w.init_resource::<Events<SoundCue>>();
+            w.init_resource::<Events<super::super::animation::DogGrip>>();
+            let me = w.spawn((Player, Actor { id: EntityId(1), team: 0 }, Transform::from_translation(at), Kinematics::default(), Health::default(), super::super::player::Controller::default())).id();
+            let man = w.spawn((Bot, Actor { id: EntityId(100), team: 1 }, Transform::default(), Kinematics::default(), Health::default(), Awareness::default())).id();
+            w.spawn((MainCamera, GlobalTransform::default()));
+            let (skin_e, line_e) = (w.spawn_empty().id(), w.spawn_empty().id());
+            let skins = [0; 3].map(|_| Skin { pos: vec![], nrm: vec![], on: vec![], mesh: default() });
+            let heel = will::heel_spot(&Handler { pos: Vec3::ZERO, yaw: 0.0, speed: 0.0, ok: true, alert: 0 });
+            let c = DogC { will: Dog::new(heel, 0.0, 1972), body: QuadState::new(), handler: EntityId(100), nav: default(), skins, shown: 0, skin_e, line_e, line: default(), free: None, bark: 9.0, owed: 0.0, beat: 0.0, gather_at: 0.0, sore: Leg::LF, bites: 0, hurt_done: false };
+            let dog = w.spawn((Actor { id: EntityId(DOG_ID), team: 1 }, Transform::from_translation(heel), HitboxSet::default(), c)).id();
+            let mut frame = Schedule::default();
+            frame.add_systems(dogs);
+            Self { w, frame, me, man, dog, t: 0.0 }
+        }
+        fn mode(&self) -> DogMode {
+            self.w.get::<DogC>(self.dog).unwrap().will.mode
+        }
+        fn tick(&mut self) {
+            self.t += 1.0 / 60.0;
+            self.w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(1.0 / 60.0));
+            self.frame.run(&mut self.w);
+            self.w.flush();
+        }
+        fn until(&mut self, s: f32, m: DogMode) -> bool {
+            let end = self.t + s;
+            while self.t < end && self.mode() != m {
+                self.tick();
+            }
+            self.mode() == m
+        }
+        /// He has the agent before his eyes, as BRAIN writes it.
+        fn combat(&mut self) {
+            let at = self.w.get::<Transform>(self.me).unwrap().translation;
+            let mut a = self.w.get_mut::<Awareness>(self.man).unwrap();
+            (a.state, a.last_known) = (AlertState::Combat, Some(at));
+        }
+        fn count(&self, k: &str) -> f64 {
+            self.w.resource::<Telemetry>().counters.get(k).copied().unwrap_or(0.0)
+        }
+    }
+
+    /// No hook: a guard who fights opens the clip, the dog bites, and the agent gets rid of it with the key or with a roll.
+    #[test]
+    fn let_go_by_a_guard_and_shaken_off_by_key_or_roll() {
+        for by_roll in [false, true] {
+            let mut y = Yard::new(Vec3::new(3.0, 0.0, -14.0));
+            (0..120).for_each(|_| y.tick());
+            assert!(y.mode().on_leash() && y.count("dog_releases") == 0.0, "a quiet guard keeps his dog");
+            let held = |y: &mut Yard, id: u32| y.w.resource_mut::<Events<super::super::animation::DogGrip>>().drain().filter(|g| g.man == EntityId(id)).count();
+            assert!(held(&mut y, 100) > 0, "the handler's hand has the line");
+            y.combat();
+            assert!(y.until(12.0, DogMode::Latched), "{:?}", y.mode());
+            y.tick();
+            assert!(held(&mut y, 1) > 0, "MOTION is told of the bitten arm");
+            println!("DOG released, bites {:.1} s after the guard's alarm", y.t - 2.0);
+            assert_eq!((y.count("dog_releases"), y.count("dog_bites")), (1.0, 1.0));
+            // Too early to shake it off, then the key.
+            (0..45).for_each(|_| y.tick());
+            assert_eq!(y.mode(), DogMode::Latched);
+            if by_roll {
+                y.w.get_mut::<super::super::player::Controller>(y.me).unwrap().roll = Some(super::super::player::Rolling { t: 0.0, dir: Vec3::X, entry: 3.0, stand: false, done_m: 0.0 });
+            } else {
+                let tag = co_input::context::Tag { hand: Hand::ShakeOff, strike: Strike::ShakeOff, target: Tag::Actor(DOG_ID), pos: Vec3::ZERO, word: "" };
+                *y.w.resource_mut::<ContextAction>() = ContextAction { tag: Some(tag), hand_pressed: true, strike_pressed: false };
+            }
+            y.tick();
+            assert_eq!((y.mode(), y.count("dog_shaken_off")), (DogMode::Shaken, 1.0), "roll {by_roll}");
+        }
+    }
+
+    /// Nobody is bitten in the middle of a roll, and a dart puts a loose dog to sleep.
+    #[test]
+    fn a_roll_cannot_be_bitten_and_a_dart_ends_it() {
+        let mut y = Yard::new(Vec3::new(3.0, 0.0, -14.0));
+        y.combat();
+        assert!(y.until(12.0, DogMode::Leap));
+        y.w.get_mut::<super::super::player::Controller>(y.me).unwrap().roll = Some(super::super::player::Rolling { t: 0.0, dir: Vec3::X, entry: 3.0, stand: false, done_m: 0.0 });
+        (0..45).for_each(|_| y.tick());
+        assert_eq!((y.count("dog_bites"), y.count("dog_misses")), (0.0, 1.0));
+        y.w.send_event(Sedated { victim: EntityId(DOG_ID), by: EntityId(1), part: BodyPart::Chest, seconds_to_sleep: 3.0 });
+        (0..600).for_each(|_| y.tick());
+        assert_eq!(y.mode(), DogMode::Asleep);
+        let told = |y: &mut Yard| {
+            y.w.init_resource::<super::super::bots::AiWorld>();
+            bevy::ecs::system::RunSystemOnce::run_system_once(&mut y.w, tell_the_guards).unwrap();
+            y.w.resource::<super::super::bots::AiWorld>().dogs.len()
+        };
+        assert_eq!(told(&mut y), 0, "nobody holds his fire for a sleeping dog");
+        y.w.get_mut::<DogC>(y.dog).unwrap().will.mode = DogMode::Chase;
+        assert_eq!(told(&mut y), 1);
+    }
+
+    /// Seen on M5: hit while its handler was opening the clip, it limped off and the line followed it, 9.6 m too long.
+    #[test]
+    fn a_dog_hurt_on_the_leash_takes_no_line_with_it() {
+        let mut y = Yard::new(Vec3::new(3.0, 0.0, -14.0));
+        (0..60).for_each(|_| y.tick());
+        y.w.send_event(SimEvent(GameEvent::BodyHit { victim: EntityId(DOG_ID), shooter: EntityId(1), part: BodyPart::Chest, pos: Vec3::Y, dir: Vec3::Z, damage: 20.0, energy_j: 300.0, projectile: None }));
+        (0..30).for_each(|_| y.tick());
+        let d = y.w.get::<DogC>(y.dog).unwrap();
+        assert!(!d.will.mode.on_leash() && d.free.is_some(), "{:?}", d.will.mode);
     }
 }

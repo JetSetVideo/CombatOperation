@@ -188,10 +188,11 @@ fn dress(k: &mut Kit) {
     }
     // range office sign on the brick house, tower roof + searchlight
     neon(k, "RANGE", v(-14.0, 2.75, -17.8), 0.0, 0.45, [0.1, 0.1, 0.1], 0.0, false, Some([0.92, 0.88, 0.70]));
-    k.prop(Wedge, v(4.0, 8.0, -46.0), v(3.4, 0.8, 3.4), v(FRAC_PI_2, 0.0, 0.0), [0.45, 0.35, 0.25], Wood, "tower roof");
-    k.prop(Cylinder, v(5.2, 7.6, -45.0), v(0.5, 0.5, 0.5), v(0.0, FRAC_PI_2, 0.0), [0.25, 0.25, 0.27], Steel, "searchlight");
+    // wave 6: 0.65 m higher, the sniper stood with his head in it
+    k.prop(Wedge, v(4.0, 8.65, -46.0), v(3.4, 0.8, 3.4), v(FRAC_PI_2, 0.0, 0.0), [0.45, 0.35, 0.25], Wood, "tower roof");
+    k.prop(Cylinder, v(5.2, 8.1, -45.0), v(0.5, 0.5, 0.5), v(0.0, FRAC_PI_2, 0.0), [0.25, 0.25, 0.27], Steel, "searchlight");
     for (dx, dz) in [(-1.2f32, -1.2f32), (1.2, -1.2), (-1.2, 1.2), (1.2, 1.2)] {
-        k.prop(Box, v(4.0 + dx, 7.3, -46.0 + dz), v(0.12, 1.6, 0.12), Vec3::ZERO, [0.45, 0.35, 0.25], Wood, "tower roof post");
+        k.prop(Box, v(4.0 + dx, 7.35, -46.0 + dz), v(0.12, 2.3, 0.12), Vec3::ZERO, [0.45, 0.35, 0.25], Wood, "tower roof post");
     }
     // windsock at the platform
     k.prop(Cylinder, v(18.0, 3.5, -27.5), v(0.07, 3.0, 0.07), Vec3::ZERO, [0.8, 0.8, 0.8], Steel, "windsock pole");

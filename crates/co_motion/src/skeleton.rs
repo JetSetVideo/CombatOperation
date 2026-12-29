@@ -40,9 +40,16 @@ pub struct Skeleton {
     pub hand: f32,
     /// Pelvis height in BODY's rest pose.
     pub stand_pelvis: f32,
+    /// Row B1: read slopes over 22 deg as slopes, not as steps (`locomotion::plant_height`). Set by `step`.
+    pub slopes: bool,
 }
 
 impl Skeleton {
+    /// Hip to ankle when the knee is bent by `deg`, m.
+    pub fn leg_at(&self, deg: f32) -> f32 {
+        (self.thigh * self.thigh + self.shin * self.shin + 2.0 * self.thigh * self.shin * deg.to_radians().cos()).sqrt()
+    }
+
     pub fn new(p: &Proportions) -> Self {
         let d = BodyDims::from(p);
         let rest = co_body::rest_pose(p);
@@ -58,6 +65,7 @@ impl Skeleton {
             thigh: d.thigh,
             shin: d.shin,
             ankle_h: d.ankle_y - d.sole_y,
+            slopes: false,
             sole_y: d.sole_y,
             heel_back: 0.03 * h,
             ball_fwd: d.foot - 0.03 * h,

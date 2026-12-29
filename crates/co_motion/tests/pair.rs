@@ -124,3 +124,32 @@ fn sleeper_is_reached_on_the_floor() {
         assert!(f.miss <= 0.02);
     }
 }
+
+/// The shove of a man without a gun: drawn back it can be read, out it reaches the other's chest, and the feet stay where they are.
+#[test]
+fn a_shove_is_drawn_back_and_reaches() {
+    for v in captives() {
+        let rest = relaxed_pose(&v);
+        assert!(shove(&rest, &v, 0.0, 0.0) == rest || shove(&rest, &v, 0.0, 0.0).joints.iter().zip(&rest.joints).all(|(a, b)| a.distance(*b) < 2e-3));
+        let mut last: Option<Pose> = None;
+        for i in 0..=60 {
+            let u = i as f32 / 60.0;
+            let (back, out) = ((u * 3.0).min(1.0), ((u - 0.6) / 0.3).clamp(0.0, 1.0));
+            let p = shove(&rest, &v, back, out);
+            bones_ok(&p, &v, &format!("shove h {} b {} u {u:.2}", v.height, v.build));
+            if let Some(l) = &last {
+                let jump = p.joints.iter().zip(&l.joints).map(|(a, b)| a.distance(*b)).fold(0.0, f32::max);
+                assert!(jump < 0.12, "{jump}");
+            }
+            last = Some(p);
+        }
+        let (drawn, out) = (shove(&rest, &v, 1.0, 0.0), shove(&rest, &v, 1.0, 1.0));
+        for right in [false, true] {
+            let (a, b) = (palm(&drawn, right), palm(&out, right));
+            assert!(a.z > -0.45 && b.z < -0.62 * v.height / 1.8 && b.y > 0.6 * v.height, "{a} -> {b}");
+        }
+        for j in [Joint::AnkleL, Joint::AnkleR] {
+            assert!(out.get(j).distance(rest.get(j)) < 0.03);
+        }
+    }
+}

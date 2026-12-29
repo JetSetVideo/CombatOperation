@@ -56,7 +56,29 @@ pub struct Controller {
     /// MOTION7 (B2): dodge roll under way, and seconds until the next one may start.
     pub roll: Option<Rolling>,
     pub roll_wait: f32,
+    /// MOTION7 (B3): thrown by a blast or a drum and not down yet.
+    pub flight: Option<Flight>,
 }
+
+impl Controller {
+    /// PUBLIC (JOIN, PAGE): the agent is in a dodge roll now, from its first frame to the end of the rise (0.65 s). Same value in
+    /// telemetry `motion7.rolling` (0 / 1). Written in `CoSet::Movement`.
+    pub fn rolling(&self) -> bool {
+        self.roll.is_some()
+    }
+}
+
+/// MOTION7 (B3): the agent in the air: seconds since the blast, seconds until he touches down, and where he goes.
+#[derive(Clone, Copy, Debug)]
+pub struct Flight {
+    pub t: f32,
+    pub left: f32,
+    pub dir: Vec3,
+    pub stood: bool,
+}
+
+/// A flight never lasts longer (off the edge of a roof he falls like anybody).
+const FLIGHT_MAX_S: f32 = 1.6;
 
 /// MOTION7: one dodge roll of the player (`co_motion::roll`).
 #[derive(Clone, Copy, Debug)]
@@ -64,13 +86,15 @@ pub struct Rolling {
     pub t: f32,
     pub dir: Vec3,
     pub entry: f32,
+    /// He stands up again at the end (thrown on his feet); a dodge ends in a crouch.
+    pub stand: bool,
     /// Metres covered, and metres the walls took.
     pub done_m: f32,
 }
 
 /// MOTION7: nobody shoots, aims, reloads or kicks in the tuck; what is pressed after `FREE_S` hurries the rise and then works.
 fn roll_blocks(mut intent: ResMut<PlayerIntent>, q: Query<&Controller, With<Player>>) {
-    if q.single().is_ok_and(|c| c.roll.is_some()) {
+    if q.single().is_ok_and(|c| c.roll.is_some() || c.flight.is_some()) {
         intent.fire_held = false;
         intent.fire_pressed = false;
         intent.aim_held = false;
@@ -413,6 +437,8 @@ fn move_player(
     mut tele: ResMut<Telemetry>,
     level: Option<Res<LevelInfo>>,
     mut water: Local<(Option<u32>, Vec<co_core::Aabb>)>,
+    mut thrown: EventReader<Launched>,
+    bitten: Query<&super::animation::DogHold, With<Player>>,
 ) {
     if time.delta_secs() <= 0.0 {
         return; // sim paused (briefing / pause menu): no drift
@@ -446,13 +472,40 @@ fn move_player(
         tele.add("motion2.player_pushes", 1.0);
         tele.set("motion2.last_push_mps", dv as f64);
     }
+    // ---- MOTION7 (B3): a blast takes him off his feet; he flies without steering and lands in the roll ----
+    if let Some(l) = thrown.read().filter(|l| l.victim == PLAYER_ID && !l.lethal && !w6_off("B3")).last() {
+        k.velocity = l.velocity;
+        let stood = k.stance == Stance::Stand || ctl.flight.is_some_and(|f| f.stood);
+        (k.grounded, k.stance) = (false, Stance::Crouch);
+        tf.translation.y += 0.02;
+        ctl.flight = Some(Flight { t: 0.0, left: 1.0, dir: l.velocity.with_y(0.0).normalize_or(co_motion::basis(k.body_yaw).0), stood });
+        (ctl.roll, ctl.windup) = (None, 0.0);
+        ctl.driver.cancel_reload();
+        tele.add("motion7.player_throws", 1.0);
+    }
+    if let Some(f) = ctl.flight.as_mut() {
+        let h = (tf.translation.y - solids.ground_height(tf.translation.x, tf.translation.z, tf.translation.y + 0.1)).max(0.0);
+        let g = -co_core::GRAVITY.y;
+        f.t += dt;
+        f.left = (k.velocity.y + (k.velocity.y * k.velocity.y + 2.0 * g * h).sqrt()) / g;
+        if k.grounded || f.t > FLIGHT_MAX_S {
+            // The roll takes him where the flight ends (`thrown::TOUCH_ROLL_S`), at the speed he has.
+            let entry = k.velocity.with_y(0.0).length();
+            let (dir, stand) = (f.dir, f.stood);
+            ctl.flight = None;
+            if k.grounded {
+                ctl.roll = Some(Rolling { t: co_motion::thrown::TOUCH_ROLL_S, dir, entry, stand, done_m: 0.0 });
+            }
+        }
+    }
+    let flying = ctl.flight;
     // ---- MOTION7 dodge roll (B2): crouch pressed while the sprint KEY is down, in any direction but straight back ----
     ctl.roll_wait = (ctl.roll_wait - dt).max(0.0);
     let view = Quat::from_rotation_y(aim.yaw) * Vec3::new(intent.move_axis.x, 0.0, -intent.move_axis.y);
     let started = intent.crouch_toggle && intent.sprint_held && intent.move_axis.length() > 0.3 && k.grounded && k.stance != Stance::Prone && ctl.roll.is_none() && ctl.roll_wait <= 0.0 && ctl.driver.kick.is_none() && ctl.driver.pickup.is_none() && !w6_off("B2") && intent.move_axis.y / intent.move_axis.length() > -0.342;
     if started {
         let dir = view.normalize_or(co_motion::basis(aim.yaw).0);
-        ctl.roll = Some(Rolling { t: 0.0, dir, entry: k.velocity.with_y(0.0).length(), done_m: 0.0 });
+        ctl.roll = Some(Rolling { t: 0.0, dir, entry: k.velocity.with_y(0.0).length(), stand: false, done_m: 0.0 });
         ctl.driver.cancel_reload();
         k.stance = Stance::Crouch;
         tele.add("motion7.rolls", 1.0);
@@ -469,20 +522,23 @@ fn move_player(
                 tele.add("motion7.roll_edge_stops", 1.0);
                 k.velocity = Vec3::ZERO;
             }
+            if r.stand && !cancel && headroom(&solids, tf.translation, HEIGHT) {
+                k.stance = Stance::Stand;
+            }
             ctl.roll = None;
             ctl.roll_wait = co_motion::roll::NEXT_S;
         }
     }
     let rolling = ctl.roll;
     // ---- stance toggles (crouch <-> stand, prone <-> stand; crouch from prone = crouch) ----
-    if intent.crouch_toggle && !started && rolling.is_none() {
+    if intent.crouch_toggle && !started && rolling.is_none() && flying.is_none() {
         k.stance = match k.stance {
             Stance::Crouch if headroom(&solids, tf.translation, HEIGHT) => Stance::Stand,
             Stance::Crouch => Stance::Crouch,
             _ => Stance::Crouch,
         };
     }
-    if intent.prone_toggle && rolling.is_none() {
+    if intent.prone_toggle && rolling.is_none() && flying.is_none() {
         k.stance = match k.stance {
             Stance::Prone if headroom(&solids, tf.translation, HEIGHT) => Stance::Stand,
             Stance::Prone => Stance::Crouch,
@@ -549,13 +605,15 @@ fn move_player(
     // MOTION6: a kick slows the agent to 30 % (planted on the support leg), a pickup stops him.
     let act_mult = if ctl.driver.pickup.is_some() { 0.0 } else if ctl.driver.kick.is_some() { 0.3 } else { 1.0 };
     let top = prm.top_speed(if moving { mgait } else { MGait::Walk }, mstance) * dir_mult * limp * wade * if aim.ads > 0.5 { 0.6 } else { 1.0 } * act_mult;
+    // MOTION7 (E7): with a dog on his arm he drags himself along.
+    let top = if bitten.single().is_ok_and(|d| d.age < 0.12 && matches!(d.hold, co_motion::dogfolk::Hold::Bitten { .. })) { top.min(co_motion::dogfolk::BITTEN_MS) } else { top };
     let (sy, cy) = aim.yaw.sin_cos();
     let fwd = Vec3::new(-sy, 0.0, -cy);
     let right = Vec3::new(cy, 0.0, -sy);
     let wish = (fwd * mv.y + right * mv.x).normalize_or_zero() * top * mv.length().min(1.0);
     let accel = if k.grounded { prm.accel } else { prm.air_accel };
     let horiz = Vec3::new(k.velocity.x, 0.0, k.velocity.z);
-    let new_h = horiz + (wish - horiz) * (accel * dt).min(1.0);
+    let new_h = if flying.is_some() { horiz } else { horiz + (wish - horiz) * (accel * dt).min(1.0) };
     k.velocity.x = new_h.x;
     k.velocity.z = new_h.z;
     if let Some(r) = rolling {
@@ -649,6 +707,8 @@ fn move_player(
     k.gait = if k.grounded && k.since_landed < 0.25 && k.landing_speed > 3.0 { Gait::Landing } else { gait };
     tf.translation = p;
     ctl.last_set = Some(p);
+    tele.set("motion7.rolling", ctl.rolling() as u8 as f64);
+    tele.set("motion7.player_flight_t", ctl.flight.map_or(-1.0, |f| f.t as f64));
     // Body turns toward movement, snaps to aim when aiming/firing/strafing slowly.
     let target_yaw = if ctl.driver.kick.is_some() {
         ctl.kick_yaw // the kick goes out where the agent looked when it was pressed
@@ -673,6 +733,7 @@ fn move_player(
     let target_yaw = target_yaw + co_motion::ang_diff(drawn, aim.yaw);
     let dy = co_motion::ang_diff(target_yaw, k.body_yaw);
     let (dy, turn_rate) = match rolling {
+        _ if flying.is_some() => (co_motion::ang_diff(flying.map_or(0.0, |f| (-f.dir.x).atan2(-f.dir.z)), k.body_yaw), 30.0),
         // He turns into the roll in the first 0.08 s and back to the aim when he is up.
         Some(r) if r.t < co_motion::roll::FREE_S => (co_motion::ang_diff((-r.dir.x).atan2(-r.dir.z), k.body_yaw), 40.0),
         _ => (dy, if k.stance == Stance::Prone { 3.0 } else { 12.0 }),

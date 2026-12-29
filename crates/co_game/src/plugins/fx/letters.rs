@@ -189,6 +189,9 @@ impl LetterMind {
             return self.tick(st, s, w);
         }
         let snd = cue.sound();
+        if st.lavish > 0.0 && snd.voice == Voice::Mood {
+            return "rich page";
+        }
         let loud = if w.loud > 0.0 { w.loud } else { snd.loud };
         let own = w.src.is_some() && w.src == s.pid;
         let by_guard = w.src.is_some_and(|i| s.guards.iter().any(|g| g.0 == i));
@@ -222,8 +225,11 @@ impl LetterMind {
         }
         // ---- the same event told twice, or fragments of one hit
         let near = if cue == CueId::Blast { 6.0 } else { 2.5 };
-        let twin = matches!(cue, CueId::Blast | CueId::Glass | CueId::Thud | CueId::Metal | CueId::Crash | CueId::Hurt | CueId::Ricochet | CueId::Near | CueId::Flame);
-        if twin && st.words.iter().any(|x| x.active && x.cue == w.cue && x.age < 0.35 && x.pos.distance(w.pos) < near) {
+        let twin = matches!(cue, CueId::Blast | CueId::Glass | CueId::Thud | CueId::Metal | CueId::Crash | CueId::Hurt | CueId::Ricochet | CueId::Near | CueId::Flame | CueId::Tear);
+        // a crate that a burst takes apart breaks many times: one word for as long as the first one stands
+        let breaks = |c: Option<CueId>| matches!(c, Some(CueId::Tear | CueId::Crash));
+        let same = |x: &Word| if breaks(w.cue) { breaks(x.cue) && !x.g.l.leaving(x.age) } else { x.cue == w.cue && x.age < 0.35 };
+        if twin && st.words.iter().any(|x| x.active && same(x) && x.pos.distance(w.pos) < near) {
             self.merged += 1;
             return "merged";
         }
@@ -316,7 +322,7 @@ impl LetterMind {
         if cue == CueId::Blast {
             self.blast_t = s.now;
         }
-        let g = Grown { l, fam, voice: snd.voice, place: snd.place, weight, gain: snd.gain, loud: felt, q, k, heard, guard, behind, left_s: w.dur, ..default() };
+        let g = Grown { l, fam, voice: snd.voice, place: snd.place, weight, gain: snd.gain * (1.0 + 0.2 * st.lavish), loud: felt, q, k, heard, guard, behind, left_s: w.dur, ..default() };
         let tilt = w.tilt * comic::era_style(s.era).tilt;
         let (color, shadow) = comic::era_colors(s.era, w.color, w.shadow);
         st.words[slot] = Word { active: true, age: 0.0, dirty: true, rounds: 1, tilt, color, shadow, g, ..w };
@@ -509,7 +515,7 @@ pub fn write_words(
             let px = if why == "drawn" { new.map_or(0.0, |x| x.g.cap(cue.unwrap_or(CueId::Small), d, 0.4877, 1080.0)) } else { 0.0 };
             let (n, q, heard, k) = (m.floor, new.map_or(0.0, |x| x.g.q), new.is_some_and(|x| x.g.heard), new.map_or(0.0, |x| x.g.k));
             let own = src.is_some() && src == pid;
-            let _ = writeln!(f, "{{\"t\":{:.3},\"cue\":\"{cue:?}\",\"text\":\"{}\",\"own\":{own},\"src\":{},\"surface\":\"{surface:?}\",\"loud\":{loud:.4},\"floor\":{n:.4},\"q\":{q:.3},\"k\":{k:.3},\"d\":{d:.2},\"cap1080\":{px:.1},\"heard\":{heard},\"why\":\"{why}\"}}", now, new.map_or(text.to_string(), |x| x.g.l.text()), src.map_or(-1, |v| v as i64));
+            let _ = writeln!(f, "{{\"t\":{:.3},\"cue\":\"{cue:?}\",\"text\":\"{}\",\"own\":{own},\"src\":{},\"surface\":\"{surface:?}\",\"loud\":{:.4},\"floor\":{n:.4},\"q\":{q:.3},\"k\":{k:.3},\"d\":{d:.2},\"cap1080\":{px:.1},\"heard\":{heard},\"why\":\"{why}\"}}", now, new.map_or(text.to_string(), |x| x.g.l.text()), src.map_or(-1, |v| v as i64), if loud > 0.0 { loud } else { cue.map_or(0.0, |c| c.sound().loud) });
         }
     }
     m.log = Some(log);
@@ -895,6 +901,14 @@ mod tests {
         assert_eq!((st.words.iter().filter(|w| w.active).count(), st.words[0].g.l.len), (1, 12));
         let blast = Word { text: "B(OO)M", cue: Some(CueId::Blast), loud: 1.5, pos: Vec3::X * 9.0, ..default() };
         assert_eq!((m.ask(&mut st, &s, blast.clone()), m.ask(&mut st, &s, blast)), ("drawn", "merged"));
+        // one crate tells its end twice (the crate, then what it is made of): one word, also with another spelling
+        let torn = |text, x: f32| Word { text, cue: Some(CueId::Tear), pos: Vec3::X * x, ..default() };
+        assert_eq!((m.ask(&mut st, &s, torn("SHR(A)CK", 4.0)), m.ask(&mut st, &s, torn("KRAKK!", 4.3))), ("drawn", "merged"));
+        // the burst goes on into the same crate: still the first word. Another crate has its own
+        if let Some(x) = st.words.iter_mut().find(|x| x.active && x.cue == Some(CueId::Tear)) {
+            x.age = 0.4;
+        }
+        assert_eq!((m.ask(&mut st, &s, torn("SHR(A)CK", 4.5)), m.ask(&mut st, &s, torn("SHR(A)CK", 9.0))), ("merged", "drawn"));
     }
 
     #[test]

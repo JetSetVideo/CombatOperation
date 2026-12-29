@@ -982,21 +982,6 @@ pub fn comic_telemetry(cx: Res<ComicFx>, mut tel: ResMut<Telemetry>) {
     tel.set("fx_post_shimmer", cx.post_shimmer as f64);
 }
 
-/// Row I4 (LETTER-16): how much the inker's hand errs. `CO_INK=clean|hand|lavish` decides by hand, else 1 while the row is on.
-/// Runs after `update_post_settings`, which writes the other fields and leaves this seat at 0.
-pub fn hand_ink(mut cam: Query<&mut crate::plugins::render::InkPostSettings, With<MainCamera>>, mut level: Local<Option<f32>>, mut tel: ResMut<Telemetry>) {
-    let k = *level.get_or_insert_with(|| match std::env::var("CO_INK").as_deref() {
-        Ok("clean") => 0.0,
-        Ok("hand") => 1.0,
-        Ok("lavish") => 1.4,
-        _ => !w6_off("I4") as u8 as f32,
-    });
-    for mut s in &mut cam {
-        s.j.x = k;
-    }
-    tel.set("ink_hand", k as f64);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

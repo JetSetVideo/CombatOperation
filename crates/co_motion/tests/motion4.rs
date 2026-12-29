@@ -77,7 +77,11 @@ fn run_gap(case: Case, g: GripInput, pitch: f32, gap: f32) -> (MotionState, Pose
 
 /// Same, aiming `yaw` rad off the body yaw, sampled `gap` s after the last shot.
 fn run_full(case: Case, g: GripInput, pitch: f32, yaw: f32, gap: f32) -> (MotionState, Pose) {
-    let mut st = MotionState::new(Proportions::default());
+    run_body(Proportions::default(), false, case, g, pitch, yaw, gap)
+}
+
+fn run_body(body: Proportions, npc: bool, case: Case, g: GripInput, pitch: f32, yaw: f32, gap: f32) -> (MotionState, Pose) {
+    let mut st = MotionState::new(body);
     st.set_gun(spec_for(&g).as_ref());
     let mut pos = Vec3::ZERO;
     let vel = Vec3::new(0.0, 0.0, -case.speed);
@@ -101,7 +105,7 @@ fn run_full(case: Case, g: GripInput, pitch: f32, yaw: f32, gap: f32) -> (Motion
             loadout_bulk: 0.2,
             landing_speed: 0.0,
             ground: &flat,
-            extra: MotionExtra { grip: Some(g), ..Default::default() },
+            extra: MotionExtra { grip: Some(g), npc, ..Default::default() },
         };
         let gapf = (gap / DT) as usize;
         if case.fire && f + gapf + 90 >= frames && f + gapf <= frames && (frames - gapf - f) % 30 == 0 {
@@ -165,6 +169,43 @@ fn g2_weapon_fit_matrix() {
         println!("FAIL {f}");
     }
     assert!(fails.is_empty(), "{} G2 failures", fails.len());
+}
+
+/// Wave 6 (A2, BODY's finding 2): the same 500 cases and the same limits on the three soldier bodies, as the player's exact
+/// clearance places the gun and as the guards' cheap one does.
+#[test]
+fn rifles_fit_the_three_bodies() {
+    use co_body::bodies::{soldier, Morph};
+    let mut all = Vec::new();
+    for (bn, m) in [("LEAN", Morph::Lean), ("STOCKY", Morph::Stocky), ("BIG", Morph::Big)] {
+        let body = soldier(m, co_body::Sex::Male, 1.0);
+        for npc in [false, true] {
+            let mut fails6: Vec<String> = Vec::new();
+            let (mut n, mut worst) = ([0u32; 3], [0.0f32; 3]);
+            let mut most = [String::new(), String::new(), String::new()];
+            for (pitch, yaw, gap) in [(0.0f32, 0.0f32, 0.25f32), (-0.25, 0.0, 0.25), (0.1, 0.6, 0.25), (0.0, -0.5, 0.25), (0.0, 0.0, 0.033)] {
+                for (wn, spec) in weapons() {
+                    for c in CASES {
+                        let (st, p) = run_body(body, npc, c, grip_of(&spec), pitch, yaw, gap);
+                        let f = gun_fit(&p, &body, &spec);
+                        let rifle = st.pose_ads > 0.9 && !spec.family.is_handgun() && spec.family != GunFamily::DoubleShotgun;
+                        for (i, (v, limit)) in [(if rifle { f.butt_contact } else { 0.0 }, 0.05), (f.hg_gap, 0.04), (f.clip, 0.003)].into_iter().enumerate() {
+                            n[i] += (v > limit) as u32;
+                            if v > limit { fails6.push(format!("{i} {wn} {} {pitch} {yaw} {gap} {:.1}", c.name, v * 100.0)); }
+                            if v > worst[i] {
+                                worst[i] = v;
+                                most[i] = format!("{wn} {} {pitch} {yaw} {gap} {:?}", c.name, f.pen_part);
+                            }
+                        }
+                    }
+                }
+            }
+            if std::env::var("M7_T").is_ok() { println!("{fails6:#?}"); }
+            println!("{bn:6} npc {npc:5}: butt off {} (worst {:.1} cm, {}) | hand off {} ({:.1} cm, {}) | clip {} ({:.1} cm, {})", n[0], worst[0] * 100.0, most[0], n[1], worst[1] * 100.0, most[1], n[2], worst[2] * 100.0, most[2]);
+            all.push((bn, npc, n));
+        }
+    }
+    assert!(all.iter().all(|a| a.2 == [0; 3]), "{all:?}");
 }
 
 #[test]

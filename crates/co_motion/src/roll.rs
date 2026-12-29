@@ -70,6 +70,7 @@ fn tucked() -> Fold {
         twist: -30.0,
         neck: 32.0,
         neck_yaw: 0.0,
+        neck_side: 0.0,
         hip: [122.0, 130.0],
         spread: [0.0, 0.0],
         knee: [135.0, 132.0],
@@ -87,11 +88,18 @@ fn keys() -> [(f32, Fold); 5] {
     [(0.0, dive), (0.05, dive), (0.12, t), (LOW_S[1], t), (0.60, rise)]
 }
 
+/// Joint angles at `t`.
+pub fn fold(t: f32) -> Fold {
+    key_at(&keys(), t, |a, b, u| a.lerp(b, u))
+}
+
+/// Turn of the whole body at `t`. The roll runs over the line left shoulder to right hip: see `LEAN_DEG`.
+pub fn turned(t: f32) -> Quat {
+    let lean = key_at(&[(0.0, 0.0f32), (0.12, LEAN_DEG), (LOW_S[1], LEAN_DEG), (TOTAL_S, 0.0)], t, |a, b, u| a + (b - a) * u);
+    Quat::from_rotation_x(-turn_deg(t).to_radians()) * Quat::from_rotation_z(-lean.to_radians())
+}
+
 /// The rolling body at `t`, character-local (he faces the roll).
 pub fn pose(sk: &Skeleton, t: f32) -> Pose {
-    let f = key_at(&keys(), t, |a, b, u| a.lerp(b, u));
-    // The roll runs over the line left shoulder to right hip: see `LEAN_DEG`.
-    let lean = key_at(&[(0.0, 0.0f32), (0.12, LEAN_DEG), (LOW_S[1], LEAN_DEG), (TOTAL_S, 0.0)], t, |a, b, u| a + (b - a) * u);
-    let q = Quat::from_rotation_x(-turn_deg(t).to_radians()) * Quat::from_rotation_z(-lean.to_radians());
-    lay(f.build(sk), q, Vec3::ZERO, &sk.props)
+    lay(fold(t).build(sk), turned(t), Vec3::ZERO, &sk.props)
 }

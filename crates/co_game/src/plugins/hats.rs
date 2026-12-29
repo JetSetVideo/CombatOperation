@@ -40,11 +40,11 @@ pub struct WearHat;
 
 /// On a bot whose hat can fly.
 #[derive(Component)]
-struct Hat {
-    kind: Headgear,
+pub struct Hat {
+    pub kind: Headgear,
     lift: f32,
-    pieces: Vec<Entity>,
-    on: bool,
+    pub pieces: Vec<Entity>,
+    pub on: bool,
 }
 
 /// On a bot already looked at.

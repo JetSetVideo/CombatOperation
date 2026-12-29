@@ -326,6 +326,57 @@ fn a_searching_handler_is_pulled_the_line_straight() {
     assert!(w.dog.mode.on_leash() && w.dog.pos.distance(heel_spot(&w.handler)) < 0.5, "{:?}", w.dog.mode);
 }
 
+/// Seen on M5: the dog stood at the end of the line, nose away; its searching handler turned round and left, and the line stretched
+/// by 66 cm. At 60 and at 20 fps.
+#[test]
+fn the_line_does_not_stretch_when_he_walks_the_other_way() {
+    // A search at a walk, and a man who runs for cover (then the fist is half a metre before his feet).
+    for (dt, v) in [(DT, 1.6), (0.05, 1.6), (DT, 3.8), (0.05, 3.8)] {
+        let mut w = World::new(1972, 12.0);
+        w.man.seen = false;
+        w.handler.alert = 2;
+        let (mut worst, mut fast) = (0.0f32, 0.0f32);
+        for k in 0..(16.0 / dt) as usize {
+            let away = (k as f32 * dt / 2.0) as u32 % 2 == 1;
+            // Two seconds at rest, two seconds off, each time another way.
+            let yaw = std::f32::consts::PI * (1.0 + (k as f32 * dt / 4.0).floor() * 0.7);
+            // He turns and gets going like a man, not in one frame.
+            let h = &mut w.handler;
+            h.speed += ((if away { v } else { 0.0 }) - h.speed).clamp(-8.0 * dt, 8.0 * dt);
+            let e = (yaw - h.yaw).sin().atan2((yaw - h.yaw).cos());
+            h.yaw += e.clamp(-8.0 * dt, 8.0 * dt);
+            h.pos += fwd(h.yaw) * h.speed * dt;
+            w.tick(dt, false, None);
+            let fist = w.handler.pos + fwd(w.handler.yaw) * 0.5 * (w.handler.speed / 3.5).min(1.0);
+            worst = worst.max((w.dog.pos + fwd(w.dog.yaw) * 0.45 - fist).with_y(0.0).length());
+            fast = fast.max(w.dog.vel.length());
+        }
+        println!("{dt:.3} s, {v} m/s: collar at most {worst:.2} m from his fist, {fast:.1} m/s");
+        assert!(worst < LINE_M + 0.12 && fast < 8.5, "{worst} {fast}");
+    }
+}
+
+/// Seen on M5: he backs off to cover while he opens the clip, and until it is open the line was 87 cm too long.
+#[test]
+fn the_line_holds_while_the_clip_is_opened() {
+    let mut w = World::new(1972, 12.0);
+    w.handler.alert = 2;
+    (0..120).for_each(|_| w.tick(DT, false, None));
+    (w.handler.alert, w.handler.yaw) = (4, std::f32::consts::PI);
+    let mut worst = 0.0f32;
+    while w.when(|e| *e == DogEvent::Clip).is_none() && w.now < 6.0 {
+        w.handler.speed = (w.handler.speed + 8.0 * DT).min(3.8);
+        w.handler.pos += fwd(w.handler.yaw) * w.handler.speed * DT;
+        w.tick(DT, false, None);
+        if w.dog.t < CLIP_AT {
+            let fist = w.handler.pos + fwd(w.handler.yaw) * 0.5 * (w.handler.speed / 3.5).min(1.0);
+            worst = worst.max((w.dog.pos + fwd(w.dog.yaw) * 0.45 - fist).with_y(0.0).length());
+        }
+    }
+    println!("while the clip opens: {worst:.2} m");
+    assert!(w.when(|e| *e == DogEvent::Clip).is_some() && worst < LINE_M + 0.12, "{worst}");
+}
+
 #[test]
 fn a_handler_who_walks_on_never_outruns_the_line() {
     // The man stands to the side, so that the dog wants to turn away from where its handler goes (M5).

@@ -405,11 +405,8 @@ fn spawn_from_shots(
 }
 
 /// ARMS: steel fragments for every `Explosion` (count by source), real projectiles stepped like any round.
-fn spawn_fragments(time: Res<Time>, mut echo: Local<super::launcher::Echo>, mut ev: EventReader<Explosion>, mut pj: ResMut<Projectiles>, mut arms: ResMut<ArmsCfg>, solids: Res<WorldSolids>, mut tel: ResMut<Telemetry>) {
+fn spawn_fragments(mut ev: EventReader<Explosion>, mut pj: ResMut<Projectiles>, mut arms: ResMut<ArmsCfg>, solids: Res<WorldSolids>, mut tel: ResMut<Telemetry>) {
     for e in ev.read() {
-        if !w6_off("B3") && !echo.is_new(e.pos, time.elapsed_secs()) {
-            continue;
-        }
         if !arms.on {
             continue;
         }

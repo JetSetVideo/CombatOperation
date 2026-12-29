@@ -322,7 +322,9 @@ fn simulate(
                 diffs.push(dw.w.apply_impact_at(exit, Some(material), energy_left_j * 0.15, dir));
             }
             GameEvent::Noise { pos, loudness, kind: NoiseKind::Explosion, source } if source != SELF_SOURCE && loudness >= 1.4 => {
-                diffs.push(dw.w.apply_explosion(pos, 6.0e5 * loudness));
+                // One `Explosion` per blast: whoever made this noise has sent it. (Row off: the old echo, as before.)
+                let e = 6.0e5 * loudness;
+                diffs.push(if w6_off("B3") { dw.w.apply_explosion(pos, e) } else { dw.w.apply_foreign_explosion(pos, e) });
             }
             _ => {}
         }
@@ -768,4 +770,44 @@ fn spawn_testbed(mut commands: Commands, assets: Res<DAssets>, mut solids: ResMu
         wl.lights.push(WorldLight::new(p, 1.0, 14.0, Some(id)));
     }
     info!("destruction: test bed spawned ({} solids total)", solids.solids.len());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whoever sets off a charge sends one `Explosion` and one `Noise`. This lane used to answer with a second `Explosion` at the
+    /// same point: two shocks for camera, page, stun and drums. Runs the real systems.
+    #[test]
+    fn one_blast_is_one_explosion() {
+        if w6_off("B3") {
+            println!("SKIPPED: row B3 is off, run with CO_W6_ON=B3");
+            return;
+        }
+        let mut w = World::new();
+        let wall = Aabb::new(Vec3::new(1.0, 0.0, -2.0), Vec3::new(1.2, 2.4, 2.0));
+        let mut dw = DestructionWorld::new(&[(wall, MaterialId::Drywall, true)]);
+        dw.step(0.016);
+        w.insert_resource(DWorld { w: dw, piece_to_ws: vec![0], parent_mat: default(), nodes: default(), body: default(), node_solid: default(), explosive_of: default(), registered: default(), dead_nodes: default(), interactive_dirty: false });
+        let mut solids = WorldSolids::default();
+        solids.solids.push(Solid { aabb: wall, material: MaterialId::Drywall, chunk: 0, alive: true, entity: None, surface: co_core::Surface::of(MaterialId::Drywall, "") });
+        w.insert_resource(solids);
+        w.insert_resource(DAssets { cube: default(), sphere: default(), cone: default(), mats: [(MaterialId::Concrete, default())].into_iter().collect(), charred: default(), flame: default(), flame_core: default(), smoke: default(), blast: default() });
+        w.init_resource::<Pools>();
+        w.init_resource::<Time>();
+        w.init_resource::<Telemetry>();
+        w.init_resource::<Events<SimEvent>>();
+        w.init_resource::<Events<Explosion>>();
+        w.resource_mut::<Time>().advance_by(std::time::Duration::from_millis(16));
+        let (pos, by) = (Vec3::new(0.0, 0.05, 0.0), EntityId(1));
+        w.send_event(Explosion { pos, radius: 8.0, energy_j: 1.9e5, source: ExplosionSource::Grenade, by });
+        w.send_event(SimEvent(GameEvent::Noise { pos, loudness: 1.5, kind: NoiseKind::Explosion, source: by }));
+        let mut frame = Schedule::default();
+        frame.add_systems((simulate, blast_bits).chain());
+        (0..4).for_each(|_| frame.run(&mut w));
+        assert!(w.resource::<DWorld>().w.stats.cells_destroyed > 0, "the wall still answers the blast");
+        assert_eq!(w.resource_mut::<Events<Explosion>>().drain().count(), 1);
+        let bangs = w.resource_mut::<Events<SimEvent>>().drain().filter(|e| matches!(e.0, GameEvent::Noise { kind: NoiseKind::Explosion, .. })).count();
+        assert_eq!(bangs, 1, "and it is heard once");
+    }
 }

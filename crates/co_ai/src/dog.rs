@@ -35,7 +35,12 @@ pub const BITES_A_RUN: u32 = 3;
 pub const HOME_S: f32 = 20.0;
 pub const UNCLIP_S: f32 = 1.0;
 /// Withers this far from the handler when the dog pulls: the 1.5 m line is straight then.
-pub const STRAIN_M: f32 = 1.25;
+pub const STRAIN_M: f32 = 1.0;
+/// Collar before the withers, and how far the line lets it get from the man's feet (1.5 m of line, his hand 0.35 m over the ring).
+const COLLAR: f32 = 0.45;
+pub const LINE_M: f32 = 1.42;
+/// The line takes up its slack this much faster than he walks.
+const DRAG_MS: f32 = 3.5;
 /// The clip opens inside the unclip gesture.
 pub const CLIP_AT: f32 = 0.7;
 /// From this year on a dog can be called back (US doctrine of 1969).
@@ -315,6 +320,9 @@ impl Dog {
                             self.face(t.pos, 4.0, dt);
                         }
                     }
+                }
+                if let Some(h) = handler.filter(|_| self.t < CLIP_AT) {
+                    self.pull(i, &h, dt);
                 }
                 if self.t >= CLIP_AT && self.t - dt < CLIP_AT {
                     self.events.push(DogEvent::Clip);
@@ -601,7 +609,7 @@ impl Dog {
             self.to(next);
         }
         match self.mode {
-            Heel => self.run(i, spot, (h.speed * 1.35 + 0.5).clamp(1.0, 3.8), Some(h.yaw), dt),
+            Heel => self.run(i, spot, (h.speed * 1.35 + 0.5).clamp(1.0, 5.5), Some(h.yaw), dt),
             Alert | Strain => {
                 if let (Strain, Some(p)) = (self.mode, point) {
                     let to = (p - h.pos).with_y(0.0).normalize_or(fwd(h.yaw));
@@ -622,6 +630,23 @@ impl Dog {
                 }
             }
             _ => self.brake(i, dt),
+        }
+        self.pull(i, &h, dt);
+    }
+
+    /// A line does not stretch: he walks off while the dog looks the other way, and it is pulled along.
+    fn pull(&mut self, i: &DogIn, h: &Handler, dt: f32) {
+        // A running man's fist is well before his feet.
+        let fist = h.pos + fwd(h.yaw) * 0.5 * (h.speed / 3.5).clamp(0.0, 1.0);
+        let off = (fist - self.pos - fwd(self.yaw) * COLLAR).with_y(0.0);
+        let over = off.length() - LINE_M;
+        if over > 0.0 {
+            let was = self.pos;
+            self.pos = (i.walk)(was, off.normalize_or_zero() * over.min((h.speed + DRAG_MS) * dt));
+            self.floor = self.pos.y;
+            if dt > 0.0 {
+                self.vel += (self.pos - was).with_y(0.0) / dt;
+            }
         }
     }
 

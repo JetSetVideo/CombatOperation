@@ -31,6 +31,7 @@ impl Plugin for RigPlugin {
             .init_gizmo_group::<HitboxGizmos>()
             .add_systems(Startup, init_rig_assets)
             .add_systems(PostStartup, (wardrobe_lineup, soldier::lineup))
+            .add_systems(Update, soldier::lineup_acts.in_set(CoSet::Animation))
             // Bodies are cast before anybody reads them; squads that arrive later pass here one frame after they spawn.
             .init_resource::<heads::Heads>()
             .add_systems(Update, heads::act.after(update_rigs).in_set(CoSet::Rig))
@@ -760,6 +761,9 @@ fn build_rigs(
             Lower::Skirt => assets.mat(&mut mats, shade(skin, 0.86), false),
             _ => m_trousers.clone(),
         };
+        // Two-sided cloth for the one-piece skin: a limb folded hard turns a few faces of the armpit or the groin over.
+        let legs_rgb = if outfit.lower == Lower::Skirt { shade(skin, 0.86) } else { outfit.trousers_rgb };
+        let [cloth, legs, boot, bare_] = [outfit.jacket_rgb, legs_rgb, outfit.boots_rgb, skin].map(|c| assets.mat(&mut mats, c, true));
         let female = sex == Sex::Female;
 
         let fr_t = |t: f32| assets.frustum[taper_index(t)].clone();
@@ -797,18 +801,18 @@ fn build_rigs(
             use co_body::co_mesh::figure::{BELT, BOOTS, JACKET, NECK, TROUSERS};
             use co_body::skin::{FOREARM, SHOE, UPPER_ARM};
             let boots = outfit.feet == Feet::Boots;
-            let sleeve = |bare: bool| if bare { m_skin.clone() } else { m_jacket.clone() };
+            let sleeve = |bare: bool| if bare { bare_.clone() } else { cloth.clone() };
             let mut mats = vec![
-                (JACKET, m_jacket.clone()),
-                (TROUSERS, m_legs.clone()),
-                (BELT, m_boots.clone()),
-                (BOOTS, if boots { m_boots.clone() } else { m_legs.clone() }),
+                (JACKET, cloth.clone()),
+                (TROUSERS, legs.clone()),
+                (BELT, boot.clone()),
+                (BOOTS, if boots { boot.clone() } else { legs.clone() }),
                 (NECK, sleeve(outfit.jacket != Jacket::Turtleneck)),
                 (UPPER_ARM, sleeve(matches!(outfit.sleeves, Sleeves::Short | Sleeves::Bare))),
                 (FOREARM, sleeve(outfit.sleeves != Sleeves::Long)),
             ];
             if boots {
-                mats.push((SHOE, m_boots.clone()));
+                mats.push((SHOE, boot));
             }
             commands.entity(e).insert(super::skin::SkinOf { shape, k, mats });
         } else if let Some((i, k)) = sol {
@@ -1287,13 +1291,14 @@ const CLOTH_COLLIDERS: [BodyPart; 15] = [
 #[allow(clippy::type_complexity)]
 pub(super) fn update_rigs(
     time: Res<Time>,
-    mut actors: Query<(&Transform, &mut RigState, &mut HitboxSet, Option<&PoseC>, &mut RigCloth, &Children, Option<&AimState>, Option<&WeaponGrip>, Has<Player>, Option<&PoseTwistC>)>,
+    mut actors: Query<(Entity, &Transform, &mut RigState, &mut HitboxSet, Option<&PoseC>, &mut RigCloth, &Children, Option<&AimState>, Option<&WeaponGrip>, Has<Player>, Option<&PoseTwistC>)>,
     mut pieces: Query<(&RigPiece, &mut Transform, Option<&mut RigHand>, &mut Mesh3d), Without<RigState>>,
     assets: Option<Res<RigAssets>>,
     solids: Option<Res<WorldSolids>>,
     mut tele: ResMut<Telemetry>,
     mut no_settle: Local<Option<bool>>,
     mut near: Local<Vec<co_core::Aabb>>,
+    in_hand: Option<Res<super::gear::hold::InHand>>,
 ) {
     let Some(assets) = assets else { return };
     let t0 = std::time::Instant::now();
@@ -1303,7 +1308,7 @@ pub(super) fn update_rigs(
     // CHAR4 (H7): drawn-body settle for ragdolls; `CO_CHAR4_NO_SETTLE=1` = A/B off switch.
     let settle_on = !*no_settle.get_or_insert_with(|| std::env::var("CO_CHAR4_NO_SETTLE").is_ok_and(|v| v == "1"));
     let (mut rag_sink, mut rag_after, mut n_settled) = (0.0f32, 0.0f32, 0u32);
-    for (tf, mut rs, mut hb, pose_c, mut cloth, children, aim, grip, is_player, twist) in &mut actors {
+    for (me, tf, mut rs, mut hb, pose_c, mut cloth, children, aim, grip, is_player, twist) in &mut actors {
         n_actors += 1;
         let m = tf.compute_matrix();
         let inv = m.inverse();
@@ -1397,9 +1402,25 @@ pub(super) fn update_rigs(
         let palm = |w: Joint, t: Joint| local.get(w) + (local.get(t) - local.get(w)) * 0.42;
         let together = (palm(Joint::WristL, Joint::FingerTipL) - palm(Joint::WristR, Joint::FingerTipR)).length() < 0.15 * props.height / 1.8;
         let knife = is_player && tele.counters.get("arms6_knife01").is_some_and(|v| *v > 0.5);
-        let want6 = hands::wanted(grip, ragdoll, knife, together);
+        // Rope, bomb, throat: GEAR has taken the gun out of the hands, so they do not hold one either.
+        let busy = is_player && super::gear::knife::hands_busy(&tele);
+        let mut want6 = hands::wanted(grip, ragdoll, knife, busy, together);
+        // Hands on a long gun roll with the gun (row A1); a left hand that has left it (drags, gestures, a shove) is free.
+        if assets.hands6.is_some() && !ragdoll && !busy && grip.is_some_and(|g| g.held && g.two_handed && g.length_m >= 0.4) {
+            let axis = |w: Joint, t: Joint| local.get(t) - local.get(w);
+            let bore = axis(Joint::WristR, Joint::FingerTipR);
+            frames[frame_idx(Frame::HandR)].1 = co_body::hands::on_gun(false, bore, bore);
+            if hands::on_fore(palm(Joint::WristL, Joint::FingerTipL) - palm(Joint::WristR, Joint::FingerTipR), bore, props.height / 1.8) {
+                frames[frame_idx(Frame::HandL)].1 = co_body::hands::on_gun(true, axis(Joint::WristL, Joint::FingerTipL), bore);
+            } else {
+                want6.0 = co_body::hands::HandPose::Open;
+            }
+        }
+        if let Some(p) = in_hand.as_ref().and_then(|h| h.0.get(&me)).filter(|_| !ragdoll) {
+            want6.0 = *p;
+        }
         let (shape_l, shape_r) = match grip {
-            Some(g) if g.held && !ragdoll => {
+            Some(g) if g.held && !ragdoll && !busy => {
                 if g.two_handed && g.length_m < 0.4 && !together {
                     (HAND_RELAXED, HAND_GRIP)
                 } else if g.two_handed && g.length_m < 0.4 {

@@ -1,0 +1,40 @@
+{
+ "duration": 26,
+ "mission": 5,
+ "god": true,
+ "shot_every": 0,
+ "shots_at": [
+  21.0,
+  22.2,
+  23.4,
+  25.5
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "label": ".22, standing in the dark beside the end of his beat",
+   "weapon_key": 1
+  },
+  {
+   "t": 20.5,
+   "label": "he stands: sights on his gun hand",
+   "weapon_key": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_hand"
+  },
+  {
+   "t": 22.0,
+   "label": "ONE PRESS of fire",
+   "weapon_key": 1,
+   "aim": true,
+   "aim_at": "nearest_bot_hand",
+   "fire": true
+  },
+  {
+   "t": 22.1,
+   "label": "after",
+   "weapon_key": 1,
+   "aim_at": "nearest_bot_hand"
+  }
+ ]
+}

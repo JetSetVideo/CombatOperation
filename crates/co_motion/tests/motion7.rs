@@ -506,6 +506,7 @@ fn stun_sway() {
             let (mut w, mut com, mut head, mut brow, mut steps, mut vmax) = (Worst::default(), 0.0f32, 0.0f32, 9.0f32, 0, 0.0f32);
             let (mut frames, mut prev, mut low) = (Vec::new(), None::<Pose>, 0.0f32);
             let mut lifted = false;
+            let mut com4 = 0.0f32;
             for f in -90..((total / DT) as i32 + 40) {
                 let t = f as f32 * DT;
                 let mut inp = input(gun, &flat);
@@ -520,6 +521,14 @@ fn stun_sway() {
                     let feet = (st.feet[0].ball + st.feet[1].ball) * 0.5;
                     let c = (p.get(Joint::Pelvis) + p.get(Joint::Chest)) * 0.5;
                     com = com.max((c.x - feet.x).abs().max((c.z - feet.z - 0.06).abs()));
+                    // Beside the old measure, not instead of it: the middle of the soles that carry him (heels and balls of the
+                    // planted feet). It is the truer zero: at ease he stands 2.8 cm behind it, and 6.2 behind the old one.
+                    use Joint::{BallL, BallR, HeelL, HeelR};
+                    let on: Vec<Vec3> = [(0, HeelL, BallL), (1, HeelR, BallR)].into_iter().filter(|x| st.feet[x.0].planted || !st.feet[1 - x.0].planted).flat_map(|x| [p.get(x.1), p.get(x.2)]).collect();
+                    if on.len() == 4 {
+                        let m = on.iter().sum::<Vec3>() / 4.0;
+                        com4 = com4.max((c.x - m.x).abs().max((c.z - m.z).abs()));
+                    }
                     let hv = p.get(Joint::HeadTop) - p.get(Joint::Head);
                     head = head.max(deg(hv, Vec3::Y));
                     if t < total {
@@ -542,9 +551,10 @@ fn stun_sway() {
                 }
                 prev = Some(p);
             }
-            println!("stun {gn:6} {who:6}: weight off the feet {:.1} cm | head tilt {head:.0} deg | bore down to {low:.0} deg | palm to eye {:.0} cm | catch steps {steps} | speed {vmax:.1} m/s | {}", com * 100.0, brow * 100.0, w.show());
+            println!("stun {gn:6} {who:6}: weight off the feet {:.1} cm (soles {:.1}) | head tilt {head:.0} deg | bore down to {low:.0} deg | palm to eye {:.0} cm | catch steps {steps} | speed {vmax:.1} m/s | {}", com * 100.0, com4 * 100.0, brow * 100.0, w.show());
             let mut need = |ok: bool, m: String| if !ok { fails.push(format!("{gn} {who}: {m}")) };
             need(com < 0.10, format!("weight {com:.2} m off the feet"));
+            need(com4 < 0.10, format!("weight {com4:.2} m off the soles"));
             need(low < -38.0, format!("gun only {low:.0} deg down"));
             need(brow < 0.13, format!("palm {brow:.2} m from the eye"));
             need(vmax < 6.0, format!("speed {vmax:.1}"));

@@ -21,26 +21,31 @@ use std::time::Instant;
 use super::letter_pass::{load_atlas, LetterFrame};
 
 pub mod comic;
+pub mod flash;
 pub mod ground;
+pub mod hand;
 pub mod letters;
 pub mod page;
 pub mod stars;
+pub mod warm;
 pub mod world5;
 
 pub struct FxPlugin;
 
 impl Plugin for FxPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(FxRng(Rng::new(7)))
+        app.add_plugins(warm::WarmPlugin)
+            .insert_resource(FxRng(Rng::new(7)))
             .init_resource::<FxState>()
             .init_resource::<comic::ComicFx>()
             .init_resource::<world5::FxWorld5>()
             .init_resource::<letters::LetterMind>()
             .init_resource::<ground::Prints>()
-            .add_systems(Startup, (setup_fx, comic::setup_comic))
+            .init_resource::<flash::Flashes>()
+            .add_systems(Startup, (setup_fx, comic::setup_comic, flash::setup))
             .add_systems(
                 Update,
-                (fx_events, world5::fx_w5_events, world5::fx_conditions, ground::gust_word, letters::write_words, ground::snow_prints, stars::stun_stars, fx_particles, fx_tracers, fx_words, fx_word_ink, (comic::comic_overlay, comic::fx_hitstop, comic::comic_telemetry, comic::hand_ink).chain())
+                ((fx_events, flash::light_up, flash::draw).chain(), world5::fx_w5_events, world5::fx_conditions, ground::gust_word, letters::write_words, ground::snow_prints, stars::stun_stars, fx_particles, fx_tracers, fx_words, fx_word_ink, (comic::comic_overlay, comic::fx_hitstop, comic::comic_telemetry, hand::hand_ink, hand::overrun_corners).chain())
                     .chain()
                     .in_set(CoSet::Hud),
             );
@@ -570,6 +575,8 @@ pub struct FxState {
     pub cracks: u64,
     pub steps_words: u64,
     pub muzzle_stars: u64,
+    /// Puffs this file drew at a muzzle (0 while row C2 draws them).
+    pub shot_puffs: u64,
     /// QA override of `MUZZLE_FRAMES` (`CO_FXHUD_MUZZLE_FRAMES=<n>`, review captures only; 0 = default).
     pub muzzle_frames: u8,
     pub smoke_events: u64,
@@ -582,6 +589,8 @@ pub struct FxState {
     pub g1: bool,
     /// Row G2: steps by ground, prints, brass, tick.
     pub g2: bool,
+    /// Share 0..1 of a rich page (row I4, `hand.rs`): words a little larger, moods silent.
+    pub lavish: f32,
     /// Words are drawn by the `LetterPass` (row E5, gate 6.2; `CO_LETTERS=ui|pass` decides by hand), else by UI text.
     pub pass: bool,
     pub asks: Vec<Word>,
@@ -1076,12 +1085,15 @@ fn fx_events(
                     }
                     None => *origin + dir * 0.12,
                 };
-                if *suppressed {
-                    muzzle_star(st, muzzle, dir, cam_rot, 0.09, FxInk::Smoke);
-                    smoke_puff(st, rng, muzzle, dir * 0.8, 0.06, 0.6);
-                } else {
-                    muzzle_star(st, muzzle, dir, cam_rot, 0.2 + props.loudness * 0.22, FxInk::Flash);
-                    smoke_puff(st, rng, muzzle, dir * 1.2, 0.09, 0.9);
+                // C1: the star is drawn from the weapon table (`flash.rs`), C2: the puff is RENDER's (`render/smoke.rs`)
+                let (star, puff) = (w6_off("C1"), w6_off("C2"));
+                let (size, fill, v, r, life) = if *suppressed { (0.09, FxInk::Smoke, 0.8, 0.06, 0.6) } else { (0.2 + props.loudness * 0.22, FxInk::Flash, 1.2, 0.09, 0.9) };
+                if star {
+                    muzzle_star(st, muzzle, dir, cam_rot, size, fill);
+                }
+                if puff {
+                    st.shot_puffs += 1;
+                    smoke_puff(st, rng, muzzle, dir * v, r, life);
                 }
                 let wname = grips.iter().find(|(a, _)| a.id == *shooter).map(|(_, g)| g.name.as_str()).unwrap_or("");
                 let class = weapon_class(wname, *caliber);
@@ -1578,6 +1590,7 @@ fn publish_fx(st: &FxState, tel: &mut Telemetry, shown: usize) {
     tel.set("fx_smoke_puffs", st.particles.iter().filter(|p| p.active && p.cloud).count() as f64);
     tel.set("fx_muzzle_grip", st.muzzle_grip as f64);
     tel.set("fx_muzzle_stars", st.muzzle_stars as f64);
+    tel.set("fx_shot_puffs", st.shot_puffs as f64);
     tel.set("fx_smoke_events", st.smoke_events as f64);
     tel.set("fx_words_muted", st.words_muted as u8 as f64);
     tel.set("fx_us", st.cpu_ms as f64 * 1000.0);

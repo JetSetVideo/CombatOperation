@@ -82,6 +82,26 @@ fn hand_label(s: &Settings, pad: bool, style: co_input::PadStyle) -> String {
     s.bindings.slot(Action::Interact, slot).or_else(|| s.bindings.slot(Action::Interact, Slot::Kbm(1))).map_or_else(|| "?".into(), |b| b.label(s.layout, style))
 }
 
+/// Printed name of STRIKE (Kick) on the device in use, for the context tag. Writer: here, on change. Reader: `context.rs`.
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct StrikeLabel(pub String);
+
+impl Default for StrikeLabel {
+    fn default() -> Self {
+        Self("G".into())
+    }
+}
+
+pub fn strike_label(s: &Settings, pad: bool, style: co_input::PadStyle) -> String {
+    use co_input::{Action, Slot};
+    let slot = if pad { Slot::Pad(0) } else { Slot::Kbm(0) };
+    s.bindings.slot(Action::Kick, slot).or_else(|| s.bindings.slot(Action::Kick, Slot::Kbm(1))).map_or_else(|| "?".into(), |b| b.label(s.layout, style))
+}
+
+fn publish_strike_label(cfg: Res<InputConfig>, rt: Res<InputRuntime>, mut out: ResMut<StrikeLabel>) {
+    out.set_if_neq(StrikeLabel(strike_label(&cfg.settings, rt.builder.last_device == co_input::Device::Gamepad, cfg.pad_style)));
+}
+
 fn same_view(a: &SettingsView, b: &SettingsView) -> bool {
     a.fov_deg == b.fov_deg
         && a.camera_shake == b.camera_shake
@@ -400,7 +420,8 @@ impl Plugin for SettingsPlugin {
             .add_systems(Startup, load_fonts)
             .add_systems(PreUpdate, tour_inject.after(InputSystem))
             .add_systems(Update, (settings_input, rebuild_screen, style_items).chain().in_set(CoSet::Input).before(read_devices))
-            .add_systems(Update, publish_settings_view.in_set(CoSet::Input).after(read_devices));
+            .init_resource::<StrikeLabel>()
+            .add_systems(Update, (publish_settings_view, publish_strike_label).in_set(CoSet::Input).after(read_devices));
     }
 }
 
@@ -1451,6 +1472,18 @@ mod tests {
         V::PadInvert, V::PadLookDz, V::PadMoveDz, V::PadOuter, V::PadCurve, V::PadExp, V::PadTrigger, V::AimAssist, V::Fullscreen, V::Vsync,
         V::Fov, V::Shake, V::HudScale, V::Panels, V::Onomatopoeia, V::Ink,
     ];
+
+    /// The tag showed "G" or "R3" whatever the player had bound to STRIKE; the pad kicks with the D-pad.
+    #[test]
+    fn the_strike_label_is_the_bound_key() {
+        use co_input::{Action, Binding, Key, PadStyle, Slot};
+        let mut s = Settings::default();
+        assert_eq!((strike_label(&s, false, PadStyle::default()), StrikeLabel::default().0), ("G".to_string(), "G".to_string()));
+        let pad = strike_label(&s, true, PadStyle::default());
+        assert!(pad != "G" && pad != "R3" && pad != "?", "{pad}");
+        s.bindings.rebind(Action::Kick, Slot::Kbm(0), Binding::key(Key::KeyT)).unwrap();
+        assert_eq!(strike_label(&s, false, PadStyle::default()), "T");
+    }
 
     #[test]
     fn screen_text_is_player_facing() {

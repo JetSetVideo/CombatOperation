@@ -6,6 +6,7 @@
 //! `state.foot_contact` / `state.balance` (0..1) feed reticle stability through `Kinematics`.
 //! On death: `Ragdoll::from_world(&world_joints, velocity)` + `impulse(at, dv)` + `step(dt, ground)`.
 pub mod action;
+pub mod dogfolk;
 pub mod fit;
 pub mod fold;
 pub mod footstep;
@@ -24,6 +25,7 @@ pub mod react;
 pub mod roll;
 pub mod skeleton;
 pub mod stun;
+pub mod thrown;
 pub mod turn;
 pub mod view;
 

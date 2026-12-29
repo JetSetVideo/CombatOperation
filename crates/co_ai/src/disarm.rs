@@ -19,6 +19,74 @@ pub const AGENT_V: f32 = 4.6;
 /// Bend down and take it (`co_motion` pickup clock).
 pub const PICK_S: f32 = 1.3;
 
+// ---- bare hands: a two-handed shove. It hurts and it staggers, it never kills.
+/// He starts it this near, and it lands if the agent is still this near when the arms come out.
+pub const BLOW_FROM_M: f32 = 1.05;
+pub const BLOW_LANDS_M: f32 = 1.40;
+/// Hands drawn back: the player's moment to step away.
+pub const BLOW_WINDUP_S: f32 = 0.45;
+pub const BLOW_PUSH_S: f32 = 0.12;
+/// From the first move until he may start the next one.
+pub const BLOW_S: f32 = 1.70;
+pub const BLOW_HP: f32 = 8.0;
+/// Bare hands never take the last of these.
+pub const BLOW_SPARE_HP: f32 = 25.0;
+pub const BLOW_STAGGER_S: f32 = 0.7;
+/// Push on the body (the scale of `BodyHit.energy_j`): about 0.6 m/s.
+pub const BLOW_J: f32 = 900.0;
+
+/// What a blow costs a man who has `hp` left.
+pub fn blow_hp(hp: f32) -> f32 {
+    (hp - BLOW_SPARE_HP).clamp(0.0, BLOW_HP)
+}
+
+/// Clock of one shove.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Blow {
+    /// Seconds into it; None = he runs.
+    pub t: Option<f32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fist {
+    /// Not near enough: run on.
+    Run,
+    /// Busy with his arms, he stands.
+    Swing,
+    /// This frame the hands are out: hit or air.
+    Land { hit: bool },
+}
+
+impl Blow {
+    /// `near` = distance feet to feet, `open` = nothing between them and the same floor.
+    pub fn step(&mut self, dt: f32, near: f32, open: bool) -> Fist {
+        let Some(t) = self.t.as_mut() else {
+            if near > BLOW_FROM_M || !open {
+                return Fist::Run;
+            }
+            self.t = Some(0.0);
+            return Fist::Swing;
+        };
+        let (was, at) = (*t, BLOW_WINDUP_S + BLOW_PUSH_S);
+        *t += dt;
+        if *t >= BLOW_S {
+            self.t = None;
+        }
+        if was < at && was + dt >= at { Fist::Land { hit: near <= BLOW_LANDS_M && open } } else { Fist::Swing }
+    }
+
+    /// For the pose: (hands drawn back, hands out), 0..1 each.
+    pub fn arms(&self) -> Option<(f32, f32)> {
+        let t = self.t?;
+        let s = |a: f32, b: f32| {
+            let u = ((t - a) / (b - a)).clamp(0.0, 1.0);
+            u * u * (3.0 - 2.0 * u)
+        };
+        let out = s(BLOW_WINDUP_S, BLOW_WINDUP_S + BLOW_PUSH_S) * (1.0 - s(BLOW_WINDUP_S + 0.30, BLOW_WINDUP_S + 0.75));
+        Some((s(0.0, BLOW_WINDUP_S * 0.7) * (1.0 - s(BLOW_WINDUP_S + 0.30, BLOW_WINDUP_S + 0.75)), out))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Plan {
     Surrender,
@@ -119,6 +187,35 @@ mod tests {
         assert_eq!(choose(&Case { guns: &[], ally_m: 12.0, ..c }), Plan::Ally);
         assert_eq!(choose(&Case { guns: &[], ..c }), Plan::Flee);
         assert_eq!(choose(&Case { freed: true, alarm_m: Some(20.0), ..covered }), Plan::Alarm, "he gave up once");
+    }
+
+    #[test]
+    fn a_shove_warns_lands_once_and_never_kills() {
+        let dt = 1.0 / 60.0;
+        // (distance when he starts, distance when it lands) -> hits in 5 s
+        let run = |start: f32, later: f32| {
+            let (mut b, mut hits, mut first, mut air) = (Blow::default(), 0, None, 0);
+            for k in 0..300 {
+                let d = if b.t.is_some_and(|t| t > 0.2) { later } else { start };
+                match b.step(dt, d, true) {
+                    Fist::Land { hit: true } => {
+                        hits += 1;
+                        first.get_or_insert(k as f32 * dt);
+                    }
+                    Fist::Land { hit: false } => air += 1,
+                    _ => {}
+                }
+            }
+            (hits, first, air)
+        };
+        let (hits, first, _) = run(0.9, 0.9);
+        assert!(hits == 3 && first.is_some_and(|t| (0.5..0.7).contains(&t)), "{hits} {first:?}");
+        assert_eq!(run(0.9, 1.6), (0, None, 3), "a step back in the wind-up is a miss");
+        assert_eq!(run(1.2, 1.2), (0, None, 0), "out of reach he runs, he does not box the air");
+        assert_eq!(Blow::default().step(dt, 0.5, false), Fist::Run, "not through a wall");
+        let mut hp = 100.0;
+        (0..50).for_each(|_| hp -= blow_hp(hp));
+        assert_eq!((hp, blow_hp(10.0)), (BLOW_SPARE_HP, 0.0));
     }
 
     #[test]
