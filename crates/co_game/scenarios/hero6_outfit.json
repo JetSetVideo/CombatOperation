@@ -1,0 +1,15 @@
+{
+"duration": 4.2,
+"god": true,
+"shot_every": 0,
+"shots_at": [
+3.6
+],
+"keys": [
+{
+"t": 0,
+"label": "outfit",
+"slot": 1
+}
+]
+}

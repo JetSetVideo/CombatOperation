@@ -102,6 +102,20 @@ pub fn cast_soldiers(
     }
 }
 
+/// The agent of a mission (and the other players of a net game) takes the drawn body of wave 6. `player.rs` writes the wave 5
+/// proportions once he is cast; this runs right after it and changes nothing a bone length reads. `CO_W6_OFF=A2` = wave 5.
+pub fn cast_agent(mut q: Query<&mut ProportionsC, (With<Actor>, Without<Bot>, Changed<ProportionsC>)>, mut tele: ResMut<Telemetry>) {
+    if w6_off("A2") {
+        return;
+    }
+    for mut p in &mut q {
+        if let Some(h) = bodies::hero(&p.0) {
+            p.0 = h;
+            tele.add("hero6_cast", 1.0);
+        }
+    }
+}
+
 /// `CO_BODY6_LINEUP=1`: LEAN, STOCKY and BIG as guards of the mission, 4 m on +X of the player spawn, facing him: three with
 /// hanging arms (z -1.1 to 1.1), behind them the same three holding a rifle that is not there. No `Actor`, so nothing else
 /// touches them. `=walk|run|aim|crouch|prone|dead|thrown`: the front three do that on the spot (MOTION's own poses and ragdoll);

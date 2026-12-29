@@ -36,6 +36,7 @@ impl Plugin for RigPlugin {
             .init_resource::<heads::Heads>()
             .add_systems(Update, heads::act.after(update_rigs).in_set(CoSet::Rig))
             .add_systems(Update, soldier::cast_soldiers.after(CoSet::Script).before(CoSet::Movement))
+            .add_systems(Update, soldier::cast_agent.after(CoSet::Movement).before(CoSet::Animation))
             .add_systems(Update, (build_rigs, update_rigs, toggle_debug, draw_hitboxes).chain().in_set(CoSet::Rig));
     }
 }
@@ -714,6 +715,8 @@ fn build_rigs(
         // Casting preset (`NeedsRig.archetype`) wins; else the shared derive rule.
         let (arch, sex, derived) = Archetype::derive_cast(spec.height, spec.build, spec.archetype, seed, player.is_some());
         let props = pc.map(|p| p.0).unwrap_or(derived);
+        // A net player who joins between MOVEMENT and here has not met `cast_agent` yet.
+        let props = co_body::bodies::hero(&props).filter(|_| actor.is_some() && !w6_off("A2")).unwrap_or(props);
         // Wave 2 wardrobe (F11): mission agent costume / faction uniform per role; the
         // spawner's single `NeedsRig.outfit` colour no longer paints every jacket.
         let outfit = co_body::wardrobe::outfit_for(arch, sex, mission, year, seed, player.is_some());

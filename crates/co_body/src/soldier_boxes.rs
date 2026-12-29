@@ -1,6 +1,6 @@
 //! Hit boxes of the three soldiers, laid into the ring table of `bodies.rs`. Every capsule is fixed to the same bone as the
 //! drawn piece around it, so boxes and drawing cannot drift apart in any pose.
-use crate::bodies::{arm_at, bind_pose, bones, row_at, shapes, props_of, Bone};
+use crate::bodies::{arm_at, bind_pose, bones, row_at, shapes, props_of, Bone, BODIES, HERO_MAN};
 use crate::{BodyDims, Joint, Pose, Proportions};
 use co_core::{BodyPart, Capsule};
 use co_mesh::body::{BodyShape, Row};
@@ -23,8 +23,8 @@ struct Fixed {
 pub struct Fit(pub [f32; 60]);
 
 impl Fit {
-    /// LEAN, STOCKY, BIG; a woman takes the shares of her build. Tuned on the one-piece skin, 34 poses each (`tests/motion_poses.txt`).
-    pub const BEST: [Fit; 3] = [
+    /// LEAN, STOCKY, BIG; a woman takes the shares of her build; then the agent, man and woman. Tuned on the one-piece skin, 34 poses each (`tests/motion_poses.txt`).
+    pub const BEST: [Fit; 5] = [
         Fit([
         0.799, 1.074, 0.997, // chest
         0.455, 0.99, 1.015, // abdomen
@@ -91,7 +91,26 @@ impl Fit {
         0.095, 0.055, 0.023, 0.202, 0.055, 0.226, 0.205, // the seven trunk rows: pushed out of the cloth by this share of the depth
             0.8, // boot and toes: height of the axis over the sole, in radii
         ]),
+        // The agent as a man. Order of the shares as in LEAN.
+        Fit([
+            0.733, 1.035, 1.006, 0.422, 0.896, 1.024, 0.89, 0.849, 0.815, 0.66, 1.086, 0.986, 0.304, 0.948, 1.031,
+            0.059, 0.965, 1.006, -0.089, 1.011, 0.983, 0.612, 0.983, 0.868, 0.979, 1.001, 0.963, 0.966, 0.926, 1.003,
+            1.007, 0.972, 0.195, 0.427, 0.008, 0.859, 0.224, 0.607, 0.244, 0.821, 0.132, 0.734, 0.074, 0.47, 0.044,
+            0.784, 0.7, 0.071, 0.01, 0.14, -0.007, 0.084, 0.116, 0.018, 0.003, 0.192, 0.052, 0.179, 0.254, 0.804,
+        ]),
+        // The agent as a woman.
+        Fit([
+            0.733, 1.059, 0.999, 0.416, 0.913, 1.013, 0.91, 0.849, 0.792, 0.69, 1.069, 0.989, 0.318, 0.968, 1.01,
+            0.048, 1.0, 0.986, -0.086, 0.932, 0.987, 0.652, 0.983, 0.868, 1.019, 1.004, 0.956, 0.993, 0.916, 1.02,
+            0.991, 1.012, 0.195, 0.486, 0.017, 0.873, 0.234, 0.58, 0.207, 0.827, 0.115, 0.774, 0.134, 0.49, 0.04,
+            0.78, 0.7, 0.078, 0.004, 0.14, -0.008, 0.084, 0.125, 0.032, 0.014, 0.212, 0.052, 0.186, 0.16, 0.784,
+        ]),
     ];
+
+    /// Which of [`Fit::BEST`] belongs to `shapes()[i]`.
+    pub fn slot(i: usize) -> usize {
+        if i < HERO_MAN { i % 3 } else { 3 + i - HERO_MAN }
+    }
 }
 
 fn mean(r: &Row) -> f32 {
@@ -202,13 +221,13 @@ fn place(list: &[Fixed], pose: &Pose, k: f32, out: &mut [(BodyPart, Capsule)]) {
 pub(crate) fn fill(i: usize, k: f32, pose: &Pose, p: &Proportions, out: &mut [(BodyPart, Capsule)]) {
     let c = &shapes()[i].torso[15];
     out[BodyPart::Neck.index()].1.radius = (c.1 + c.2) * 0.005 * k;
-    out[BodyPart::Head.index()].1 = head(pose, p, &Fit::BEST[i % 3].0);
+    out[BodyPart::Head.index()].1 = head(pose, p, &Fit::BEST[Fit::slot(i)].0);
     place(best(i), pose, k, out);
 }
 
 fn best(i: usize) -> &'static [Fixed] {
     static L: OnceLock<Vec<Vec<Fixed>>> = OnceLock::new();
-    &L.get_or_init(|| (0..6).map(|i| lay(i, &Fit::BEST[i % 3])).collect())[i]
+    &L.get_or_init(|| (0..BODIES).map(|i| lay(i, &Fit::BEST[Fit::slot(i)])).collect())[i]
 }
 
 /// Hit boxes with other shares than [`Fit::BEST`]: for tuning and for proving that the comparison can fail.

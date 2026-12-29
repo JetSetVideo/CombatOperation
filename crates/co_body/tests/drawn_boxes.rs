@@ -10,7 +10,9 @@ use co_body::{hitboxes, relaxed_pose, rest_pose, Joint, Pose, PoseTwist, Proport
 use co_core::{BodyPart, BodyRegion, Capsule, Ray};
 use glam::{Quat, Vec3};
 
-const MORPHS: [Morph; 3] = [Morph::Lean, Morph::Stocky, Morph::Big];
+const MORPHS: [Morph; 4] = [Morph::Lean, Morph::Stocky, Morph::Big, Morph::Hero];
+/// `shapes()` by name.
+const WHO: [&str; co_body::bodies::BODIES] = ["Lean Male", "Stocky Male", "Big Male", "Lean Female", "Stocky Female", "Big Female", "Hero Male", "Hero Female"];
 const RAYS: usize = 2000;
 
 type Tri = ([Vec3; 3], BodyRegion);
@@ -214,14 +216,14 @@ fn cases(rig: Rig) -> Vec<Case> {
             }
         }
     }
-    v.extend(in_motion(rig));
+    v.extend(in_motion(rig, include_str!("motion_poses.txt")));
     v
 }
 
 /// What men really do: walk, aim, crouch-walk and lie, as MOTION poses them (joints written down on 29 Dec 2026; this crate
 /// cannot call `co_motion`).
-fn in_motion(rig: Rig) -> Vec<Case> {
-    include_str!("motion_poses.txt").lines().map(|l| {
+fn in_motion(rig: Rig, lines: &str) -> Vec<Case> {
+    lines.lines().map(|l| {
         let mut w = l.split(' ');
         let (i, name) = (w.next().unwrap().parse::<usize>().unwrap(), w.next().unwrap());
         let x: Vec<f32> = w.map(|x| x.parse().unwrap()).collect();
@@ -230,7 +232,7 @@ fn in_motion(rig: Rig) -> Vec<Case> {
         for (j, x) in Joint::ALL.into_iter().zip(x.chunks(3)) {
             pose.set(j, Vec3::new(x[0], x[1], x[2]));
         }
-        case(format!("{:?} {} {name}", MORPHS[i % 3], if i < 3 { "Male" } else { "Female" }), co_body::bodies::props_of(i), pose, rig)
+        case(format!("{} {name}", WHO[i]), co_body::bodies::props_of(i), pose, rig)
     }).collect()
 }
 
@@ -268,6 +270,24 @@ fn boxes_follow_the_drawn_body() {
     follow(Rig::Skin, 0.03, 0.94, 0.84);
 }
 
+/// The agent in 36 poses the tuner never saw (walk, run, aim, crouch, lie at other moments and pitches).
+#[test]
+fn boxes_follow_the_agent_in_unseen_poses() {
+    let (mut worst, mut sum, mut over) = ((0.0f32, String::new()), 0.0, 0);
+    let all = in_motion(Rig::Skin, include_str!("motion_poses_unseen.txt"));
+    for c in &all {
+        let (off, _, right) = compare(c, &hitboxes(&c.pose, &c.p));
+        println!("{:<24} {:.2} % right region {:.1} %", c.name, off * 100.0, right * 100.0);
+        sum += off;
+        over += (off > 0.03) as u32;
+        if off > worst.0 {
+            worst = (off, c.name.clone());
+        }
+    }
+    println!("unseen: {} poses, mean {:.2} %, worst {:.2} % ({}), {over} over 3 %", all.len(), sum / all.len() as f32 * 100.0, worst.0 * 100.0, worst.1);
+    assert!(all.len() == 36 && worst.0 <= 0.035);
+}
+
 /// The boxes are laid for the skin; the rigid fallback is allowed a little more.
 #[test]
 fn boxes_follow_the_rigid_fallback() {
@@ -284,9 +304,9 @@ fn wrong_boxes_are_caught() {
         // Same joints with the girth of the wave 5 formula: printed for the record.
         let old = Proportions { head_scale: p.head_scale + 0.001, ..p };
         assert!(index_of(&old).is_none());
-        let mut thin = Fit::BEST[m as usize];
+        let mut thin = Fit::BEST[Fit::slot(index_of(&p).unwrap().0)];
         [1, 4, 7, 10, 13, 16, 19, 22, 24, 25, 26, 28, 29].iter().for_each(|i| thin.0[*i] *= 0.85);
-        let other = soldier(MORPHS[(m as usize + 1) % 3], Sex::Male, 1.0);
+        let other = soldier(MORPHS[(m as usize + 1) % 4], Sex::Male, 1.0);
         let got = [hitboxes(&c.pose, &old), hitboxes_with(&c.pose, &p, &thin), hitboxes(&c.pose, &other)].map(|b| compare(&c, &b).0);
         println!("{m:?}: right side of the trunk: own {:.1} %, wave 5 girth {:.1} %", front_is_front(&c, &hitboxes(&c.pose, &p)) * 100.0, front_is_front(&c, &hitboxes(&c.pose, &old)) * 100.0);
         println!("{m:?}: own {:.2} %, wave 5 girth {:.2} %, 15 % thinner {:.2} %, another body {:.2} %", good * 100.0, got[0] * 100.0, got[1] * 100.0, got[2] * 100.0);
@@ -299,15 +319,17 @@ fn wrong_boxes_are_caught() {
 #[ignore]
 fn tune() {
     std::thread::scope(|t| {
-        let runs: Vec<_> = MORPHS.map(|m| t.spawn(move || tune_one(m))).into_iter().collect();
+        // `SLOTS=3,4` tunes the two agents only.
+        let want: Vec<usize> = std::env::var("SLOTS").map_or((0..Fit::BEST.len()).collect(), |v| v.split(',').map(|x| x.parse().unwrap()).collect());
+        let runs: Vec<_> = want.into_iter().map(|m| t.spawn(move || tune_one(m))).collect();
         for r in runs {
             println!("{}", r.join().unwrap());
         }
     });
 }
 
-fn tune_one(m: Morph) -> String {
-    let cases: Vec<Case> = cases(Rig::Skin).into_iter().filter(|c| c.name.starts_with(&format!("{m:?} "))).collect();
+fn tune_one(m: usize) -> String {
+    let cases: Vec<Case> = cases(Rig::Skin).into_iter().filter(|c| Fit::slot(index_of(&c.p).unwrap().0) == m).collect();
     let cost = |f: &Fit| {
         let e: Vec<(f32, f32, Option<f32>, f32)> = cases.iter().map(|c| {
             let hb = hitboxes_with(&c.pose, &c.p, f);
@@ -320,12 +342,14 @@ fn tune_one(m: Morph) -> String {
         // The 3 % is a wall for every pose; inside it the right part counts most.
         let over = e.iter().map(|x| (x.0 - 0.0285).max(0.0)).sum::<f32>();
         let lost = e.iter().zip(&cases).map(|(x, c)| (if c.name.ends_with("prone") { 0.92 } else { 0.945 } - x.1).max(0.0)).sum::<f32>();
-        mean + 20.0 * over + 1.5 * lost + 0.2 * side.iter().map(|x| (x - 0.10).max(0.0) + 8.0 * (x - 0.155).max(0.0)).sum::<f32>() + 0.8 * e.iter().map(|x| (x.3 - 0.004).max(0.0)).sum::<f32>()
+        // The parts a bullet must find in a standing man (`parts_sit_where_a_body_has_them`).
+        let swapped = cases.iter().filter(|c| c.name.ends_with("hanging")).map(|c| misplaced(&hitboxes_with(&c.pose, &c.p, f), &c.pose).len()).sum::<usize>();
+        mean + 0.5 * swapped as f32 + 20.0 * over + 1.5 * lost + 0.2 * side.iter().map(|x| (x - 0.10).max(0.0) + 8.0 * (x - 0.155).max(0.0)).sum::<f32>() + 0.8 * e.iter().map(|x| (x.3 - 0.004).max(0.0)).sum::<f32>()
     };
-    let mut best = (cost(&Fit::BEST[m as usize]), Fit::BEST[m as usize]);
+    let mut best = (cost(&Fit::BEST[m]), Fit::BEST[m]);
     let mut out = format!("{m:?} start {:.4}", best.0);
     for step in if std::env::var_os("FINE").is_some() { [0.02f32, 0.01, 0.006, 0.003] } else { [0.05, 0.02, 0.01, 0.004] } {
-        for _ in 0..3 {
+        for _ in 0..std::env::var("PASSES").map_or(3, |v| v.parse().unwrap()) {
             let before = best.0;
             for i in 0..best.1 .0.len() {
                 for s in [step, -step] {
@@ -354,6 +378,17 @@ fn tune_one(m: Morph) -> String {
     out + &format!("\nFIT {m:?} {:.3?}", best.1 .0)
 }
 
+/// Middle of the trunk of a standing man, height and side against the part a ray finds there. Empty = all right.
+fn misplaced(hb: &[(BodyPart, Capsule)], pose: &Pose) -> Vec<(f32, bool, Option<BodyPart>)> {
+    use BodyPart::*;
+    let (pel, neck) = (pose.get(Joint::Pelvis).y, pose.get(Joint::Neck).y);
+    [(0.3, true, Abdomen), (0.88, false, UpperBack), (0.58, false, MiddleBack), (0.3, false, LowerBack), (-0.1, false, Buttocks), (-0.2, true, Groin)].into_iter().filter_map(|(t, front, want)| {
+        let (z, d) = if front { (-5.0, Vec3::Z) } else { (5.0, Vec3::NEG_Z) };
+        let got = first(hb, &Ray::new(Vec3::new(0.0, pel + (neck - pel) * t, z), d));
+        (got != Some(want)).then_some((t, front, got))
+    }).collect()
+}
+
 /// What a bullet finds, body by body: the heart lies inside the chest box, on the left, and the named parts sit where they should.
 #[test]
 fn parts_sit_where_a_body_has_them() {
@@ -374,12 +409,7 @@ fn parts_sit_where_a_body_has_them() {
                 first(&hb, &Ray::new(Vec3::new(x, y, z), d)).unwrap_or_else(|| panic!("{m:?} {sex:?}: nothing at {x} {y}"))
             };
             assert!(matches!(shoot(-0.03, at(0.74), true), B::Chest | B::Heart));
-            assert_eq!(shoot(0.0, at(0.3), true), B::Abdomen);
-            assert_eq!(shoot(0.0, at(0.88), false), B::UpperBack);
-            assert_eq!(shoot(0.0, at(0.58), false), B::MiddleBack);
-            assert_eq!(shoot(0.0, at(0.3), false), B::LowerBack);
-            assert_eq!(shoot(0.0, at(-0.1), false), B::Buttocks);
-            assert_eq!(shoot(0.0, at(-0.2), true), B::Groin);
+            assert!(misplaced(&hb, &pose).is_empty(), "{m:?} {sex:?}: {:?}", misplaced(&hb, &pose));
             let thigh = pose.get(Joint::HipL).lerp(knee, 0.5);
             assert_eq!((shoot(thigh.x, thigh.y, true), shoot(thigh.x, thigh.y, false)), (B::UpperLegFrontL, B::UpperLegBackL), "{m:?} {sex:?}");
             assert_eq!(shoot(0.0, p.height - 0.08, true), B::Head);
@@ -388,9 +418,10 @@ fn parts_sit_where_a_body_has_them() {
 }
 
 #[test]
-fn six_soldiers_and_nobody_else() {
-    for (i, m) in MORPHS.into_iter().chain(MORPHS).enumerate() {
-        let sex = if i < 3 { Sex::Male } else { Sex::Female };
+fn eight_bodies_and_nobody_else() {
+    use Morph::*;
+    use Sex::*;
+    for (i, (m, sex)) in [(Lean, Male), (Stocky, Male), (Big, Male), (Lean, Female), (Stocky, Female), (Big, Female), (Hero, Male), (Hero, Female)].into_iter().enumerate() {
         for period in [1.0, 0.985, 0.97] {
             let (n, k) = index_of(&soldier(m, sex, period)).unwrap();
             assert!(n == i && (k - period).abs() < 1e-5);
@@ -407,6 +438,32 @@ fn six_soldiers_and_nobody_else() {
         }
     }
     assert!(index_of(&Proportions::default()).is_none());
+}
+
+/// The agent changes his flesh and nothing else here: every bone length and the height stay. (MOTION then holds the gun round the
+/// new flesh: arms up to 12 cm, head 2.5 cm lower at the sights, legs and steps the same.)
+#[test]
+fn the_agent_keeps_his_bones() {
+    use co_body::{bodies::hero, Archetype, BodyDims};
+    for (n, sex) in [Sex::Male, Sex::Female].into_iter().enumerate() {
+        // As `player.rs` casts him from `NeedsRig::default()`.
+        let old = Archetype::derive_cast(1.8, 0.5, Some((Archetype::Agent, sex)), 1, true).2;
+        let new = hero(&old).unwrap_or_else(|| panic!("{sex:?}: not known as the agent"));
+        assert_eq!(index_of(&new), Some((co_body::bodies::HERO_MAN + n, 1.0)));
+        assert_eq!(BodyDims::from(&old), BodyDims::from(&new));
+        assert_eq!((rest_pose(&old), relaxed_pose(&old)), (rest_pose(&new), relaxed_pose(&new)));
+        assert!(hero(&new).is_none(), "asked twice");
+        // How much of him a shooter sees, old boxes against new.
+        for (name, pose) in [("hanging", relaxed_pose(&old)), ("rifle", rest_pose(&old)), ("crouch", crouch(&old))] {
+            let c = case(String::new(), new, pose, Rig::Skin);
+            let seen = |p: &Proportions| {
+                let hb = hitboxes(&c.pose, p);
+                c.rays.iter().filter(|r| first(&hb, r).is_some()).count() as f32
+            };
+            println!("{sex:?} {name}: target area new / old {:.3}", seen(&new) / seen(&old));
+        }
+    }
+    assert!([Archetype::Guard, Archetype::Civilian].iter().all(|a| hero(&a.proportions(Sex::Male)).is_none()));
 }
 
 /// Which box names the wrong region.

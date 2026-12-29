@@ -1,0 +1,110 @@
+{
+ "duration": 18,
+ "mission": 7,
+ "night": false,
+ "god": true,
+ "shot_every": 0,
+ "shots_at": [
+  4,
+  9,
+  13,
+  17
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "label": "stands in the bush",
+   "aim_at": "nearest_bot_chest"
+  },
+  {
+   "t": 3.0,
+   "label": "paces inside the bush",
+   "goto": [
+    -20.6,
+    0,
+    15.4
+   ],
+   "aim_at": "nearest_bot_chest"
+  },
+  {
+   "t": 4.5,
+   "label": "paces inside the bush",
+   "goto": [
+    -20.6,
+    0,
+    13.0
+   ],
+   "aim_at": "nearest_bot_chest"
+  },
+  {
+   "t": 6.0,
+   "label": "paces inside the bush",
+   "goto": [
+    -20.6,
+    0,
+    15.4
+   ],
+   "aim_at": "nearest_bot_chest"
+  },
+  {
+   "t": 7.5,
+   "label": "paces inside the bush",
+   "goto": [
+    -20.6,
+    0,
+    13.0
+   ],
+   "aim_at": "nearest_bot_chest"
+  },
+  {
+   "t": 9.0,
+   "label": "paces inside the bush",
+   "goto": [
+    -20.6,
+    0,
+    15.4
+   ],
+   "aim_at": "nearest_bot_chest"
+  },
+  {
+   "t": 10.5,
+   "label": "paces inside the bush",
+   "goto": [
+    -20.6,
+    0,
+    13.0
+   ],
+   "aim_at": "nearest_bot_chest"
+  },
+  {
+   "t": 12.0,
+   "label": "paces inside the bush",
+   "goto": [
+    -20.6,
+    0,
+    15.4
+   ],
+   "aim_at": "nearest_bot_chest"
+  },
+  {
+   "t": 13.5,
+   "label": "paces inside the bush",
+   "goto": [
+    -20.6,
+    0,
+    13.0
+   ],
+   "aim_at": "nearest_bot_chest"
+  },
+  {
+   "t": 15.0,
+   "label": "paces inside the bush",
+   "goto": [
+    -20.6,
+    0,
+    15.4
+   ],
+   "aim_at": "nearest_bot_chest"
+  }
+ ]
+}

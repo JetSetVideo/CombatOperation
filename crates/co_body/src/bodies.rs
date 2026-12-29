@@ -4,23 +4,28 @@
 //! A soldier is recognised by his `Proportions`, so every lane that already passes `Proportions` around gets the right
 //! body without a new argument. Body type changes shape and mass, never health, and the AI eye stays at 1.62 m.
 use crate::{Archetype, BodyDims, BodyFrame, Joint, Pose, PoseTwist, Proportions, Sex};
-use co_mesh::body::{BodyShape, Row, ALL};
+use co_mesh::body::{BodyShape, Row, ALL, HERO};
 pub use co_mesh::body::Morph;
 use glam::{Mat3, Quat, Vec3};
 use std::sync::OnceLock;
 
-/// The six shapes: LEAN, STOCKY, BIG, then the same as women (height x 0.93, shoulders x 0.85, hips x 1.06).
-pub fn shapes() -> &'static [BodyShape; 6] {
-    static S: OnceLock<[BodyShape; 6]> = OnceLock::new();
+/// How many bodies there are: six soldiers, then the player's agent as a man ([`HERO_MAN`]) and as a woman.
+pub const BODIES: usize = 8;
+pub const HERO_MAN: usize = 6;
+
+/// The shapes: LEAN, STOCKY, BIG, then the same as women (height x 0.93, shoulders x 0.85, hips x 1.06), then the two agents.
+pub fn shapes() -> &'static [BodyShape; BODIES] {
+    static S: OnceLock<[BodyShape; BODIES]> = OnceLock::new();
     S.get_or_init(|| {
         let [a, b, c] = ALL;
         let w = |s: BodyShape| s.resized(0.93, 0.85, 1.06);
-        [a, b, c, w(a), w(b), w(c)]
+        let [man, woman] = HERO;
+        [a, b, c, w(a), w(b), w(c), man, woman]
     })
 }
 
-fn six() -> &'static [Proportions; 6] {
-    static P: OnceLock<[Proportions; 6]> = OnceLock::new();
+fn all() -> &'static [Proportions; BODIES] {
+    static P: OnceLock<[Proportions; BODIES]> = OnceLock::new();
     P.get_or_init(|| {
         shapes().map(|s| {
             let [height, build, wide, leg_ratio, arm_ratio, head_scale, muscle] = s.props;
@@ -33,7 +38,13 @@ fn six() -> &'static [Proportions; 6] {
 
 /// Proportions of a soldier. `period` scales the height only, see [`period_height`].
 pub fn soldier(m: Morph, sex: Sex, period: f32) -> Proportions {
-    let p = six()[m as usize + if sex == Sex::Female { 3 } else { 0 }];
+    let i = match (m, sex) {
+        (Morph::Hero, Sex::Male) => HERO_MAN,
+        (Morph::Hero, Sex::Female) => HERO_MAN + 1,
+        (m, Sex::Male) => m as usize,
+        (m, Sex::Female) => m as usize + 3,
+    };
+    let p = all()[i];
     Proportions { height: p.height * period, ..p }
 }
 
@@ -48,15 +59,25 @@ pub fn period_height(year: u32) -> f32 {
 
 /// Proportions of `shapes()[i]`.
 pub fn props_of(i: usize) -> Proportions {
-    six()[i]
+    all()[i]
 }
 
-/// Is this one of the soldiers? Index into [`shapes`] and the scale of its table (period height). `None` = the agent and
-/// civilians, who keep the wave 5 body.
+/// The agent's proportions as the drawn body of wave 6: the same height, build and bones. (MOTION knows him by [`index_of`]
+/// from then on: the arms hold the gun round the new flesh and the head comes 2.5 cm lower at the sights.) Only `muscle`, which no bone length reads, tells the two bodies apart. `None` = not an agent as he is cast, or done already.
+pub fn hero(p: &Proportions) -> Option<Proportions> {
+    [Sex::Male, Sex::Female].into_iter().enumerate().find_map(|(n, sex)| {
+        let cast = Proportions { height: p.height, build: p.build, ..Archetype::Agent.proportions(sex) };
+        let new = Proportions { muscle: all()[HERO_MAN + n].muscle, ..*p };
+        (cast == *p && index_of(&new).is_some()).then_some(new)
+    })
+}
+
+/// Has this man a ring table? Index into [`shapes`] and the scale of its table (period height). `None` = civilians, and an agent
+/// who did not go through [`hero`]: they keep the wave 5 body.
 pub fn index_of(p: &Proportions) -> Option<(usize, f32)> {
     let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
-    let i = six().iter().position(|q| near(q.build, p.build) && near(q.leg_ratio, p.leg_ratio) && near(q.head_scale, p.head_scale) && near(q.shoulder_width, p.shoulder_width))?;
-    Some((i, p.height / six()[i].height))
+    let i = all().iter().position(|q| near(q.build, p.build) && near(q.leg_ratio, p.leg_ratio) && near(q.head_scale, p.head_scale) && near(q.shoulder_width, p.shoulder_width) && near(q.muscle, p.muscle))?;
+    Some((i, p.height / all()[i].height))
 }
 
 /// Shape and scale of a soldier.
@@ -72,7 +93,7 @@ const OFFICERS: [Morph; 13] = {
     [Big, Lean, Stocky, Big, Stocky, Big, Lean, Stocky, Big, Lean, Stocky, Big, Stocky]
 };
 
-/// Who gets which body: heavy = BIG, sniper = LEAN, guards by the level list, officers any. Agents and civilians: `None`.
+/// Who gets which body: heavy = BIG, sniper = LEAN, guards by the level list, officers any. Agents (see [`hero`]) and civilians: `None`.
 pub fn cast(mission: u32, a: Archetype, actor: u32) -> Option<Morph> {
     let m = (mission as usize).min(GUARDS.len() - 1);
     Some(match a {
@@ -282,7 +303,7 @@ pub fn bind_pose(p: &Proportions) -> Pose {
 /// from the table, the left side is its mirror image. Scale by `index_of(..).1` and place with [`bones`].
 pub fn drawn_pieces(i: usize) -> Vec<(Bone, co_mesh::figure::Piece, co_mesh::PMesh)> {
     use co_mesh::figure::Piece as P;
-    let frames = bones(&bind_pose(&six()[i]));
+    let frames = bones(&bind_pose(&all()[i]));
     let mut out = vec![];
     for (piece, m) in co_mesh::figure::pieces(&shapes()[i], 0.0) {
         let (l, r) = match piece {

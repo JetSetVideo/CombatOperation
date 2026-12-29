@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
 
 pub mod boats;
+pub mod foliage;
 pub mod ring;
 
 /// Vertex-coloured triangles, linear RGB. Draw with culling off and WITHOUT flipping back-face normals.

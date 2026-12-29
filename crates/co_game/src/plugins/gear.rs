@@ -307,10 +307,15 @@ fn part_for(m: &GunModel, i: usize) -> Option<Handle<Mesh>> {
     }
 }
 
-fn spawn_item(commands: &mut Commands, a: &GearAssets, mats: &mut Assets<StandardMaterial>, model: usize) -> Entity {
+/// Name of the root of a thing in somebody's hands. RENDER tells by it whose night rim the thing gets: the player's or the guards'.
+fn root_name(foe: bool) -> &'static str {
+    if foe { "GearItemFoe" } else { "GearItem" }
+}
+
+fn spawn_item(commands: &mut Commands, a: &GearAssets, mats: &mut Assets<StandardMaterial>, model: usize, foe: bool) -> Entity {
     let m = &a.models[model];
     let mut parts = [Entity::PLACEHOLDER; N_PARTS];
-    let root = commands.spawn((Name::new("GearItem"), Transform::default(), Visibility::Hidden)).id();
+    let root = commands.spawn((Name::new(root_name(foe)), Transform::default(), Visibility::Hidden)).id();
     for i in 0..N_PARTS {
         let mat = match i {
             0 => a.metal.clone(),
@@ -347,7 +352,7 @@ fn gun_rack(mut commands: Commands, assets: Option<Res<GearAssets>>, spawns: Opt
         // Weapon -Z (muzzle) -> world +Z; weapon +X (right side) -> world -X (toward the spawn).
         let rot = Quat::from_rotation_y(std::f32::consts::PI);
         let origin = sp.player + mid - rot * Vec3::new(0.0, 0.0, -m.spec.length * 0.5);
-        let e = spawn_item(&mut commands, &a, &mut mats, i);
+        let e = spawn_item(&mut commands, &a, &mut mats, i, false);
         commands.entity(e).insert((Transform { translation: origin, rotation: rot, ..default() }, Visibility::Inherited));
         eprintln!("[char3] rack col {col} row {row}: {} ({:?}, {:.2} m)", m.id, m.spec.family, m.spec.length);
     }
@@ -447,8 +452,8 @@ fn attach_gear(
             .collect();
         // Player starts on slot 2 (COMBAT's `loadout.active = 1`); bots on their only weapon.
         let current = loadout[if is_player { 1.min(loadout.len() - 1) } else { 0 }];
-        let hand = spawn_item(&mut commands, &a, &mut mats, current);
-        let carried: Vec<Entity> = if is_player { loadout.iter().map(|&m| spawn_item(&mut commands, &a, &mut mats, m)).collect() } else { Vec::new() };
+        let hand = spawn_item(&mut commands, &a, &mut mats, current, actor.team != 0);
+        let carried: Vec<Entity> = if is_player { loadout.iter().map(|&m| spawn_item(&mut commands, &a, &mut mats, m, false)).collect() } else { Vec::new() };
         let strap: Vec<Entity> = if is_player {
             (0..STRAP_SEGS)
                 .map(|_| commands.spawn((Name::new("GearStrap"), Mesh3d(a.strap_mesh.clone()), MeshMaterial3d(a.strap_mat.clone()), Transform::default(), Visibility::Hidden, StrapPiece)).id())

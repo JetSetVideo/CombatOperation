@@ -195,7 +195,8 @@ pub fn run(
             act.tired.push((id, h.left.max(0.0), 0.0));
             act.rest = EMPTY_HANDS_S;
             commands.entity(h.man).remove::<Puppet>();
-            o.ask(id, CondKind::Fine, me.id);
+            // He tore himself loose, or the agent let him go: a prisoner's thanks depend on it (BRAIN).
+            o.ask(id, CondKind::Fine, if h.left <= 0.0 && !ctx.hand_pressed { id } else { me.id });
             // The shove: he staggers and knows where the agent is (BRAIN's kick reaction, small impulse).
             o.kick.write(KickHit { by: me.id, target: KickTarget::Actor(id), pos: his_at + Vec3::Y, dir: yaw_fwd(k.body_yaw), impulse: SHOVE_NS });
             o.tel.add(if h.left <= 0.0 { "arms6_broke_free" } else { "arms6_let_go" }, 1.0);

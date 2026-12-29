@@ -12,6 +12,7 @@
 //! Hearing: loudness L (caliber scale, gunshot ~1) -> audible radius
 //! `70 m * L^1.3`, scaled by the acoustic transmission of the solids on the path;
 //! strength = `1 - d / radius_eff`.
+pub mod foliage;
 use crate::{acoustic_transmission, visual_transmission, Occluder};
 use co_core::Vec3;
 

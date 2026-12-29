@@ -179,6 +179,16 @@ impl Mind {
         self.set_state(Alert::Combat);
     }
 
+    /// He cannot or will not go beyond `top`, whatever he sees.
+    pub fn at_most(&mut self, top: Alert, p: &MindParams) {
+        if let Some(next) = p.enter.get(top.idx() + 1) {
+            self.level = self.level.min(next - 0.01);
+        }
+        if self.state > top {
+            self.set_state(top);
+        }
+    }
+
     /// 0..1 how much the bot trusts its last known position.
     pub fn memory_confidence(&self, p: &MindParams) -> f32 {
         if self.last_known.is_none() {

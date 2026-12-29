@@ -1,0 +1,93 @@
+--- a/crates/co_game/src/plugins/player.rs
++++ b/crates/co_game/src/plugins/player.rs
+@@ -427,6 +427,9 @@
+     })
+ }
+ 
++/// Highest step he walks down without leaving the ground (`collide` climbs 0.5 m, `ground_height` looks 0.55 m up).
++const STEP_DOWN_M: f32 = 0.55;
++
+ #[allow(clippy::type_complexity)]
+ fn move_player(
+     time: Res<Time>,
+@@ -672,6 +675,14 @@
+         }
+         let before = p;
+         p = collide(&solids, p, RADIUS, height);
++        // Feet stay on the stairs going down as they do going up: a step no higher than the one he climbs without a jump is
++        // a step, not a fall. (Each 0.4 m tread was a flight with a landing louder than a sprint; guards 24 m away heard it.)
++        if k.grounded {
++            let floor = solids.ground_height(p.x, p.z, p.y);
++            if (0.0..=STEP_DOWN_M).contains(&(p.y - floor)) {
++                p.y = floor;
++            }
++        }
+         push += Vec2::new(p.x - before.x, p.z - before.z).length();
+     }
+     tele.set("motion2.collide_push_cm", (push * 100.0) as f64);
+@@ -766,3 +777,65 @@
+     tele.set("motion.top_speed", top as f64);
+     tele.set("motion.stance", k.stance as u8 as f64);
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// (times his feet left the ground, hardest landing in m/s, where he stands) after walking -Z from `from` for `seconds`.
++    fn walk(boxes: &[co_core::Aabb], from: Vec3, seconds: f32, frame: f32, set: impl Fn(&mut PlayerIntent)) -> (u32, f32, Vec3) {
++        let mut w = World::new();
++        w.init_resource::<Time>();
++        w.init_resource::<Events<SimEvent>>();
++        w.init_resource::<Events<Launched>>();
++        w.init_resource::<Telemetry>();
++        w.insert_resource(SpawnPoints { player: from, player_yaw: 0.0, bots: vec![] });
++        let mut ws = WorldSolids::default();
++        ws.solids.extend(boxes.iter().map(|b| Solid { aabb: *b, material: co_core::MaterialId::Wood, chunk: u32::MAX, alive: true, entity: None, surface: co_core::Surface::Wood }));
++        w.insert_resource(ws);
++        let mut i = PlayerIntent { move_axis: Vec2::Y, ..default() };
++        set(&mut i);
++        w.insert_resource(i);
++        let mut start = Schedule::default();
++        start.add_systems(spawn_player);
++        start.run(&mut w);
++        let mut sys = Schedule::default();
++        sys.add_systems(move_player);
++        let (mut flights, mut hardest, mut was) = (0, 0.0f32, true);
++        for _ in 0..(seconds / frame) as u32 {
++            w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(frame));
++            sys.run(&mut w);
++            let k = w.query::<&Kinematics>().single(&w).unwrap();
++            flights += (was && !k.grounded) as u32;
++            was = k.grounded;
++            hardest = hardest.max(k.landing_speed);
++        }
++        (flights, hardest, w.query_filtered::<&Transform, With<Player>>().single(&w).unwrap().translation)
++    }
++
++    /// Five treads of 0.4 m from a deck 2 m up, going down along -Z.
++    fn stairs() -> Vec<co_core::Aabb> {
++        let b = |z1: f32, z0: f32, h: f32| co_core::Aabb::new(Vec3::new(-1.5, 0.0, z0), Vec3::new(1.5, h, z1));
++        let mut v = vec![b(4.0, 0.0, 2.0)];
++        v.extend((1..5).map(|i| b(-0.4 * (i - 1) as f32, -0.4 * i as f32, 2.0 - 0.4 * i as f32)));
++        v
++    }
++
++    #[test]
++    fn he_walks_down_stairs_instead_of_falling_down_them() {
++        for frame in [1.0 / 60.0, 0.12] {
++            for (name, sprint, sneak) in [("sneak", false, true), ("run", false, false), ("sprint", true, false)] {
++                let r = walk(&stairs(), Vec3::new(0.0, 2.0, 2.0), if sneak { 6.0 } else { 3.0 }, frame, |i| (i.sprint_held, i.sneak_held) = (sprint, sneak));
++                println!("STAIRS {name} at {frame:.3} s: {} flights, hardest landing {:.1} m/s, ends {:.1}", r.0, r.1, r.2);
++                assert!(r.0 == 0 && r.1 == 0.0 && r.2.y == 0.0 && r.2.z < -2.0, "{name}: {r:?}");
++            }
++        }
++    }
++
++    #[test]
++    fn a_ledge_is_still_a_fall() {
++        let deck = [co_core::Aabb::new(Vec3::new(-1.5, 0.0, 0.0), Vec3::new(1.5, 1.2, 4.0))];
++        let r = walk(&deck, Vec3::new(0.0, 1.2, 2.0), 3.0, 1.0 / 60.0, |_| {});
++        assert!(r.0 == 1 && (4.5..5.2).contains(&r.1) && r.2.y == 0.0, "{r:?}");
++    }
++}

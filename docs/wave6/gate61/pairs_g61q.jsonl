@@ -1,0 +1,6 @@
+{"m": 2, "cfg": "on", "rep": 0, "end": "completed", "t": 282, "grade": "C", "alarm": true, "dmg": 8, "env": {}, "ms50": 6.9, "load": 3.6}
+{"m": 2, "cfg": "off", "rep": 0, "end": "completed", "t": 282, "grade": "B", "alarm": true, "dmg": 0, "env": {"CO_W6_OFF": "ALL"}, "ms50": 7.0, "load": 8.5}
+{"m": 2, "cfg": "off", "rep": 1, "end": "completed", "t": 282, "grade": "C", "alarm": true, "dmg": 12, "env": {"CO_W6_OFF": "ALL"}, "ms50": 9.6, "load": 13.8}
+{"m": 2, "cfg": "on", "rep": 1, "end": "completed", "t": 283, "grade": "C", "alarm": true, "dmg": 16, "env": {}, "ms50": 7.4, "load": 4.7}
+{"m": 2, "cfg": "on", "rep": 2, "end": "completed", "t": 283, "grade": "C", "alarm": true, "dmg": 34, "env": {}, "ms50": 26.5, "load": 37.7}
+{"m": 2, "cfg": "off", "rep": 2, "end": "completed", "t": 282, "grade": "C", "alarm": true, "dmg": 24, "env": {"CO_W6_OFF": "ALL"}, "ms50": 7.6, "load": 9.4}

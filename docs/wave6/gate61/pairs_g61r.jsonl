@@ -1,0 +1,4 @@
+{"m": 8, "cfg": "on", "rep": 0, "end": "completed", "t": 344, "grade": "A", "alarm": false, "dmg": 0, "env": {}, "ms50": 9.2, "load": 12.9}
+{"m": 8, "cfg": "off", "rep": 0, "end": "completed", "t": 345, "grade": "A", "alarm": false, "dmg": 0, "env": {"CO_W6_OFF": "ALL"}, "ms50": 10.6, "load": 19.2}
+{"m": 11, "cfg": "on", "rep": 0, "end": "dead", "t": 166, "grade": "F", "alarm": true, "dmg": 102, "env": {}, "ms50": 13.5, "load": 18.4}
+{"m": 11, "cfg": "off", "rep": 0, "end": "dead", "t": 155, "grade": "F", "alarm": true, "dmg": 126, "env": {"CO_W6_OFF": "ALL"}, "ms50": 9.3, "load": 11.5}

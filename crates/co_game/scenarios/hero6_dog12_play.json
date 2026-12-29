@@ -1,0 +1,61 @@
+{
+"duration": 70,
+"mission": 5,
+"god": true,
+"shot_every": 1.0,
+"keys": [
+{
+"t": 0,
+"label": "M5: to the dog handler, on his path"
+},
+{
+"t": 2.0,
+"label": "walk",
+"goto": [
+-5.5,
+0,
+70
+],
+"wait": true,
+"wait_max": 15
+},
+{
+"t": 2.1,
+"label": "walk",
+"goto": [
+-4.2,
+0,
+58.5
+],
+"wait": true,
+"wait_max": 15
+},
+{
+"t": 2.2,
+"label": "walk",
+"goto": [
+10,
+0,
+55.5
+],
+"wait": true,
+"wait_max": 15
+},
+{
+"t": 2.3,
+"label": "walk",
+"goto": [
+16.5,
+0,
+56
+],
+"wait": true,
+"wait_max": 15
+},
+{
+"t": 2.6,
+"label": "stands",
+"aim_at": "nearest_bot_head"
+}
+]
+}

@@ -222,7 +222,7 @@ fn place(
     for (w, have) in stage.0.iter().zip(have) {
         for (lips, small) in [(false, w.show.hand.map(|h| h.0)), (true, w.show.lips.map(|_| Small::Cigarette))] {
             let (Some(small), false) = (small, have[lips as usize]) else { continue };
-            let root = commands.spawn((Name::new("GearItem"), Transform::default(), Visibility::Hidden)).id();
+            let root = commands.spawn((Name::new(super::root_name(true)), Transform::default(), Visibility::Hidden)).id();
             let mut last = root;
             for p in small.pieces() {
                 let mat = mats.add(StandardMaterial { base_color: Color::srgb(p.rgb[0], p.rgb[1], p.rgb[2]), unlit: p.printed, perceptual_roughness: 0.6, ..default() });

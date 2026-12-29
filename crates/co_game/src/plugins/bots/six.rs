@@ -19,6 +19,8 @@ pub struct Dis {
     /// He was on his knees once (whoever frees him, he does not give up again).
     pub sat: bool,
     pub freed: bool,
+    /// The agent let him go: seconds since then.
+    pub released: Option<f32>,
     /// Bare hands (`Plan::Melee`).
     pub blow: co_ai::disarm::Blow,
 }
@@ -43,7 +45,7 @@ pub enum Order {
 }
 
 /// Stings and lost guns -> the brains.
-pub fn incoming(mut stings: EventReader<Sedated>, mut lost: EventReader<Disarmed>, mut ai: ResMut<AiWorld>, player: Query<(&Actor, &Transform), With<Player>>, mut q: Query<(&Actor, &Transform, &mut Brain), (With<Bot>, Without<Player>)>) {
+pub fn incoming(mut stings: EventReader<Sedated>, mut lost: EventReader<Disarmed>, mut asks: EventReader<ConditionRequest>, mut ai: ResMut<AiWorld>, player: Query<(&Actor, &Transform), With<Player>>, mut q: Query<(&Actor, &Transform, &mut Brain), (With<Bot>, Without<Player>)>) {
     let from = |by: EntityId| player.iter().find(|p| p.0.id == by).map(|p| p.1.translation);
     for e in stings.read() {
         if let Some((_, t, mut b)) = q.iter_mut().find(|x| x.0.id == e.victim) {
@@ -52,11 +54,19 @@ pub fn incoming(mut stings: EventReader<Sedated>, mut lost: EventReader<Disarmed
             b.w6.sting = Some(t.translation + d * 6.0);
         }
     }
+    for r in asks.read().filter(|r| r.kind == CondKind::Fine && r.by.is_some_and(|b| player.iter().any(|p| p.0.id == b))) {
+        // Only one who had given up; `sat` stays with him, so a second grab ends the same way.
+        if let Some((_, _, mut b)) = q.iter_mut().find(|x| x.0.id == r.victim) {
+            if let Some(d) = b.w6.dis.as_mut().filter(|d| d.sat) {
+                d.released = Some(0.0);
+            }
+        }
+    }
     for e in lost.read() {
         if let Some((_, _, mut b)) = q.iter_mut().find(|x| x.0.id == e.victim).filter(|x| ai.rows.e4 && x.2.w6.dis.is_none()) {
             let roll = b.rng.f32();
             b.class = ArmClass::Unarmed;
-            b.w6.dis = Some(Dis { t: 0.0, roll, replan: 0.0, plan: None, work: 0.0, gun: None, unwatched: 0.0, sat: false, freed: false, blow: default() });
+            b.w6.dis = Some(Dis { t: 0.0, roll, replan: 0.0, plan: None, work: 0.0, gun: None, unwatched: 0.0, sat: false, freed: false, released: None, blow: default() });
             b.w6.know = from(e.by);
             ai.disarms += 1;
         }

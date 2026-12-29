@@ -1,0 +1,83 @@
+{
+ "duration": 40,
+ "mission": 0,
+ "night": false,
+ "god": true,
+ "shot_every": 0,
+ "shots_at": [
+  2.5,
+  3.6,
+  6.4,
+  8.6,
+  9.6,
+  11.6,
+  12.4,
+  13.5,
+  16,
+  24,
+  38
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "label": "rifle on his gun",
+   "weapon_key": 3,
+   "aim": true,
+   "aim_at": "nearest_bot_hand"
+  },
+  {
+   "t": 2.6,
+   "label": "ONE PRESS of fire",
+   "weapon_key": 3,
+   "aim": true,
+   "aim_at": "nearest_bot_hand",
+   "fire": true
+  },
+  {
+   "t": 2.7,
+   "label": "keeps him covered",
+   "weapon_key": 3,
+   "aim": true,
+   "aim_at": "nearest_bot_chest"
+  },
+  {
+   "t": 5.0,
+   "label": "walks up to him",
+   "weapon_key": 3,
+   "aim_at": "point:25,1.2,8.87",
+   "goto": [
+    36.05,
+    0,
+    6.8
+   ]
+  },
+  {
+   "t": 6.6,
+   "label": "stands",
+   "weapon_key": 3,
+   "aim_at": "point:25,1.2,8.87"
+  },
+  {
+   "t": 7.4,
+   "label": "F = takes hold",
+   "interact": true,
+   "aim_at": "point:25,1.2,8.87"
+  },
+  {
+   "t": 7.6,
+   "label": "holds",
+   "aim_at": "point:25,1.2,8.87"
+  },
+  {
+   "t": 10.0,
+   "label": "F = lets go",
+   "interact": true,
+   "aim_at": "point:25,1.2,8.87"
+  },
+  {
+   "t": 10.2,
+   "label": "watches him run",
+   "aim_at": "nearest_bot_chest"
+  }
+ ]
+}
