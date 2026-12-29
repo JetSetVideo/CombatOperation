@@ -5,7 +5,7 @@ use super::*;
 use co_core::{gust_at, gust_eta_s, wind_at, CueId, Surface, WindParams};
 
 /// The gate that is open: rows of later gates stay OFF until the parent raises this number.
-pub const OPEN_GATE: u32 = 61;
+pub const OPEN_GATE: u32 = 66;
 
 /// First gate (61 = 6.1) of each row, from `docs/wave6/PROMPT.md` section 5. Rows not listed are always on.
 pub fn row_gate(row: &str) -> u32 {
@@ -406,8 +406,9 @@ mod tests {
     #[test]
     fn later_gates_stay_closed_until_opened() {
         let l = |s: &str| s.split(',').map(str::to_string).collect::<Vec<_>>();
-        assert!(!row_is_off(&l(""), &l(""), "D2"), "gate 6.1 is open");
-        assert!(row_is_off(&l(""), &l(""), "F1"), "gate 6.6 is not");
+        for r in ["D2", "E1", "E2", "E6", "E7", "I4"] {
+            assert_eq!(row_is_off(&l(""), &l(""), r), row_gate(r) > OPEN_GATE, "{r}");
+        }
         assert!(!row_is_off(&l(""), &l("F1"), "f1"));
         assert!(row_is_off(&l("F1"), &l("ALL"), "F1"), "off wins");
         assert!(row_is_off(&l("ALL"), &l(""), "D2"));
