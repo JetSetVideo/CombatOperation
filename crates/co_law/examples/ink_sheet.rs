@@ -1,4 +1,4 @@
-//! `cargo run --offline --example ink_sheet`: three SVG sheets in artifacts/wave7/ink/ and the numbers of the night-sky fault.
+//! `cargo run -p co_law --example ink_sheet`: three SVG sheets in artifacts/wave7/ink/ and the numbers of the night-sky fault.
 use co_law::ink::*;
 use glam::{Vec2, Vec3};
 

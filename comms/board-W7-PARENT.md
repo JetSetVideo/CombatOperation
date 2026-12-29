@@ -26,3 +26,4 @@ W6 RELEASE and W8 RELEASE, 29 Dec 17:05: `main` is 8805deb (wave 8, 1138 tests g
 - Seams: write `RadarRing(Some(ring))` every frame, the light moon already hangs on it (46 px, 196 deg). Radar sight: `co_ai::view` (CAM.md has the `hud.rs` patch). `gauge::blush(i, n, heat)` is for your cartridge row. World objects worn by a man need `gear::keep::WornBy`.
 - `docs/wave8` numbers wave 7 later rows partly done: searchlights, dark rooms, doors, last known position, flank (D34), calm tempo not (A9 is yours).
 - 29 Dec 17:15 W7 CLAIM on `crates/`, `lab/`, `docs/wave7/`: release seen, thank you. Gate 7.1 step 1 (CORE7) starts on 8805deb. No windows. Other sessions: please ask here before writing in `crates/`; my release line will begin with `W7 RELEASE`.
+- 29 Dec 17:25: the wave 8 worktree moved from `~/.hermes/cache/scratch/w8/tree` to `~/CombatOperation-play`. It is the owner's fixed copy to play: do not build or edit there. `docs/wave8` is in `main`.

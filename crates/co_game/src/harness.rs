@@ -98,9 +98,11 @@ pub struct Key {
     pub wait_max: Option<f32>,
     #[serde(default)]
     pub reload: bool,
-    /// Edges, like `jump`: shoulder swap / kick on the key's first frame.
+    /// Edges, like `jump`: shoulder swap / map sheet / kick on the key's first frame.
     #[serde(default)]
     pub swap: bool,
+    #[serde(default)]
+    pub map: bool,
     #[serde(default)]
     pub kick: bool,
     /// 0-BASED loadout index (`PlayerIntent.weapon_slot`): `"slot": 0` = first weapon = keyboard key 1.
@@ -389,6 +391,7 @@ fn script_intent(
     it.interact_pressed = k.interact && !prev.interact;
     it.reload_pressed = k.reload && !prev.reload;
     it.shoulder_swap_pressed = k.swap && !prev.swap;
+    it.map_pressed = k.map && !prev.map;
     it.kick_pressed = k.kick && !prev.kick;
     it.thermal_toggle = k.thermal && !prev.thermal;
     it.lean = k.lean;

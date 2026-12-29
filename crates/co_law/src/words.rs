@@ -161,20 +161,13 @@ pub fn follow(prev: &Laid, half: f32) -> Vec3 {
 
 // ---------------------------------------------------------------- D2: brass, calibre x ground
 
-/// Names as in `co_core::Surface`, one to one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Ground { PackedSnow, FreshSnow, Ice, Stone, Wood, Metal, Gravel, Sand, Mud, Grass, Leaves, Carpet, Water, Glass }
+/// The ground under a casing.
+pub use co_core::Surface as Ground;
 
-impl Ground {
-    pub const ALL: [Ground; 14] = {
-        use Ground::*;
-        [PackedSnow, FreshSnow, Ice, Stone, Wood, Metal, Gravel, Sand, Mud, Grass, Leaves, Carpet, Water, Glass]
-    };
-    /// Share of the speed a casing keeps when it bounces, 0..0.5.
-    pub fn bounce(self) -> f32 {
-        use Ground::*;
-        match self { Metal => 0.45, Ice | Glass => 0.42, Stone => 0.38, Wood => 0.30, Gravel => 0.12, _ => 0.0 }
-    }
+/// Share of the speed a casing keeps when it bounces, 0..0.5.
+pub fn bounce(g: Ground) -> f32 {
+    use Ground::*;
+    match g { Metal => 0.45, Ice | Glass => 0.42, Stone => 0.38, Wood => 0.30, Gravel => 0.12, _ => 0.0 }
 }
 
 /// Voice of an empty case, from its length: a small one tinks, a long one clangs, a plastic shotgun hull knocks.
@@ -216,7 +209,7 @@ pub fn touches(h: f32, v_up: f32, g: Ground, law: &WordsLaw) -> Vec<Touch> {
     let mut v = (v0 * v0 + 2.0 * G * h).sqrt();
     let first = v.max(1e-3);
     let mut out = vec![Touch { t: ((v0 + v) / G).max(0.0), v, size: 1.0 }];
-    let e = (g.bounce() * law.k_bounce).clamp(0.0, 0.65);
+    let e = (bounce(g) * law.k_bounce).clamp(0.0, 0.65);
     while out.len() < 3 {
         let last = out[out.len() - 1];
         v *= e;

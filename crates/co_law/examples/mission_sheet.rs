@@ -1,4 +1,4 @@
-//! `cargo run --offline --example mission_sheet` -> artifacts/wave7/mission/{hostage,map}.svg and the table of all levels as text.
+//! `cargo run -p co_law --example mission_sheet` -> artifacts/wave7/mission/{hostage,map}.svg and the table of all levels as text.
 //! Curves, strokes and clocks come from `co_law::mission`; only the three little stories and the walk are invented here.
 use co_law::alert::Level;
 use co_law::mission::*;

@@ -24,15 +24,15 @@ Read: `DECISIONS.md` (wins), your spec, `docs/wave6/CONTRACT.md`. Each row has i
 5. `hud.rs` is 3600 lines: radar, detection marks, health card and weapon card move to `hud/{disc,know,cards}.rs` WITHOUT change of behaviour, proven by equal screenshots.
 6. `w7_off()`, `CONTRACT.md`, stubs. Tests, tour, commit.
 
-## Step 2, lanes in parallel (nobody shares a file)
+## Step 2, lanes in parallel (nobody shares a file; full table and seams: `CONTRACT.md`)
 | Lane | Files | Rows |
 |---|---|---|
-| ALERT7 | `plugins/bots.rs` (new system only), `co_law/alert.rs` | A1-A4: reports, pressure, latch. No change of guard behaviour yet |
-| DISC7 | `hud/disc.rs`, `co_law/radar.rs` | B1 B2 B5 B7 B8: paper, arcs, circles, shrink. ALERT and NOISE bars and the health card go |
-| KNOW7 | `hud/know.rs`, `co_net/server.rs::visible` | B3 B4, `detection_marks` leak |
-| VITALS7 | `co_combat/health.rs`, `plugins/combat.rs`, new `plugins/packs.rs` | C1 C2 C3, D6 |
-| CARDS7 | `hud/cards.rs`, `plugins/props.rs` (`AmmoPicked`) | C6, ammunition pick-up works |
-| SHEET7 | `plugins/mission.rs`, new `hud/sheet.rs` | B6; B9 on M6 only |
+| ALERT7 | `plugins/bots/alert.rs`, `crates/co_law/src/alert.rs` | A1-A4: reports, pressure, latch. No change of guard behaviour yet |
+| DISC7 | `plugins/hud/disc.rs`, `plugins/hud.rs`, `crates/co_law/src/radar.rs` | B1 B2 B5 B7 B8: paper, arcs, circles, shrink. ALERT and NOISE bars and the health card go |
+| KNOW7 | `plugins/hud/know.rs`, `co_net/server.rs::visible` | B3 B4, `detection_marks` leak |
+| VITALS7 | `co_combat/health.rs`, `plugins/combat.rs`, `plugins/packs.rs` | C1 C2 C3, D6 |
+| CARDS7 | `plugins/hud/cards.rs`, `plugins/props.rs` (`AmmoPicked`), `plugins/combat/ammo7.rs` | C6, ammunition pick-up works |
+| SHEET7 | `plugins/mission.rs`, `plugins/hud/sheet.rs` | B6; B9 on M6 only |
 | PLACES7 | `co_world/maps`, `missions.rs`, `palette.rs` | 29 packs, M4 crates, every place checked on the walk grid; paper and print per level (D20) |
 | WORDS7 | `co_ai/senses.rs`, `co_motion/footstep.rs`, `fx/ground.rs` | D5: no word for crouched steps, loudness factor 0.8 to 0.70 in both crates |
 | VERIFY7 | `tools/qa`, scenarios | the proofs below, on its own build |

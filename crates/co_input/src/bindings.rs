@@ -67,7 +67,7 @@ pub trait InputSource {
 }
 
 /// One frame of evaluated actions.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct ActionFrame {
     pub held: [bool; Action::ALL.len()],
     pub pressed: [bool; Action::ALL.len()],
@@ -82,6 +82,13 @@ pub struct ActionFrame {
     /// A pad control drove something this frame (for glyph switching).
     pub pad_used: bool,
     pub kbm_used: bool,
+}
+
+impl Default for ActionFrame {
+    fn default() -> Self {
+        const N: usize = Action::ALL.len();
+        Self { held: [false; N], pressed: [false; N], released: [false; N], pressed_pad: [false; N], digital: [0.0; N], analog: [0.0; N], pad_used: false, kbm_used: false }
+    }
 }
 
 impl ActionFrame {
@@ -154,7 +161,9 @@ impl Bindings {
             mk(Thermal, k(KeyT), None, p(B::DPadUp)),
             // Pad: the Thermal button cycles both goggles (`Intent::goggles_cycle`), which frees one button for STRIKE.
             mk(NightVision, k(KeyN), None, None),
-            mk(ShoulderSwap, k(Tab), Some(Binding::mouse(MouseBtn::Middle)), p(B::RightThumb)),
+            mk(ShoulderSwap, Some(Binding::mouse(MouseBtn::Middle)), k(KeyB), p(B::RightThumb)),
+            // Pad: HOME is the only button no action uses.
+            mk(Map, k(Tab), None, p(B::Mode)),
             mk(Kick, k(KeyG), None, p(B::DPadLeft)),
             mk(Pause, k(Escape), None, p(B::Start)),
             mk(Help, k(F1), None, None),
@@ -274,6 +283,32 @@ impl Bindings {
             self.clear(Action::NightVision, Slot::Pad(0));
             self.get_mut(Action::Kick).pad[0] = Some(left);
         }
+    }
+
+    /// Settings saved before version 3 have the shoulder swap on TAB (and the middle mouse button) and no map. A slot that still holds
+    /// its old default moves; a slot the player chose himself stays, and no control he uses elsewhere is taken from him.
+    pub fn migrate_v2(&mut self) {
+        let (tab, middle, b) = (Binding::key(Key::Tab), Binding::mouse(MouseBtn::Middle), Binding::key(Key::KeyB));
+        if self.slot(Action::ShoulderSwap, Slot::Kbm(0)) == Some(tab) {
+            self.clear(Action::ShoulderSwap, Slot::Kbm(0));
+            if self.slot(Action::ShoulderSwap, Slot::Kbm(1)) == Some(middle) {
+                self.clear(Action::ShoulderSwap, Slot::Kbm(1));
+            }
+            for (i, to) in [middle, b].into_iter().enumerate() {
+                if self.slot(Action::ShoulderSwap, Slot::Kbm(i)).is_none() && self.is_free(&to) {
+                    self.get_mut(Action::ShoulderSwap).kbm[i] = Some(to);
+                }
+            }
+        }
+        if self.get(Action::Map).is_none() {
+            let key = [tab, Binding::key(Key::KeyM)].into_iter().find(|k| self.is_free(k));
+            let pad = Some(Binding::pad(PadButton::Mode)).filter(|p| self.is_free(p));
+            self.actions.push(ActionBinds { action: Action::Map, kbm: [key, None], pad: [pad] });
+        }
+    }
+
+    fn is_free(&self, b: &Binding) -> bool {
+        !self.iter().any(|(_, _, o)| o.collides(b))
     }
 
     /// Evaluate every action against the devices. `prev` is last frame's result (edge
@@ -425,6 +460,57 @@ mod tests {
         own.migrate_v1();
         assert_eq!(own, before);
         assert!(Action::Kick.pad_required() && !Action::NightVision.pad_required());
+    }
+
+    /// The keys of a version 2 file: TAB and the middle button swap the shoulder, no action for the map.
+    fn v2() -> Bindings {
+        let mut old = Bindings::preset(Layout::Qwerty);
+        old.actions.retain(|x| x.action != Action::Map);
+        old.get_mut(Action::ShoulderSwap).kbm = [Some(Binding::key(Key::Tab)), Some(Binding::mouse(MouseBtn::Middle))];
+        old
+    }
+    fn moved(mut b: Bindings) -> Bindings {
+        b.migrate_v2();
+        b.fill_missing(Layout::Qwerty);
+        assert!(b.conflicts().is_empty(), "{:?}", b.conflicts());
+        b
+    }
+
+    #[test]
+    fn untouched_keys_give_tab_to_the_map() {
+        assert_eq!(moved(v2()), Bindings::preset(Layout::Qwerty));
+        assert_eq!(moved(moved(v2())), Bindings::preset(Layout::Qwerty), "a second run changes nothing");
+    }
+
+    #[test]
+    fn keys_the_player_chose_stay_where_they_are() {
+        let key = |k| Some(Binding::key(k));
+        let mid = Some(Binding::mouse(MouseBtn::Middle));
+        let swap = |b: &Bindings| b.get(Action::ShoulderSwap).unwrap().kbm;
+        let map = |b: &Bindings| b.get(Action::Map).unwrap().clone();
+        // His own second key stays; TAB was still the default and moves on.
+        let mut b = v2();
+        b.get_mut(Action::ShoulderSwap).kbm[1] = key(Key::KeyH);
+        let b = moved(b);
+        assert_eq!((swap(&b), map(&b).kbm[0]), ([mid, key(Key::KeyH)], key(Key::Tab)));
+        // His own first key stays, and so does the middle button beside it.
+        let mut b = v2();
+        b.get_mut(Action::ShoulderSwap).kbm[0] = key(Key::KeyH);
+        let b = moved(b);
+        assert_eq!((swap(&b), map(&b).kbm[0]), ([key(Key::KeyH), mid], key(Key::Tab)));
+        // B works for him elsewhere: it is not taken.
+        let mut b = v2();
+        b.get_mut(Action::Reload).kbm[1] = key(Key::KeyB);
+        let b = moved(b);
+        assert_eq!((swap(&b), b.slot(Action::Reload, Slot::Kbm(1))), ([mid, None], key(Key::KeyB)));
+        // TAB and HOME work for him elsewhere: the map gets M and no pad button.
+        let mut b = v2();
+        b.get_mut(Action::ShoulderSwap).kbm[0] = None;
+        b.get_mut(Action::Crouch).kbm[0] = key(Key::Tab);
+        b.get_mut(Action::Jump).pad[0] = Some(Binding::pad(PadButton::Mode));
+        let b = moved(b);
+        assert_eq!((swap(&b), map(&b).kbm[0], map(&b).pad[0]), ([None, mid], key(Key::KeyM), None));
+        assert_eq!(b.slot(Action::Crouch, Slot::Kbm(0)), key(Key::Tab));
     }
 
     #[test]

@@ -1,0 +1,10 @@
+- 17:08 CORE7 start on 6e223dc. `tools/co t all`: 1138 passed, 11 skipped.
+- 17:19 step 1: `tools/co t co_law` 144 passed (142, minus the text test of the port, plus 3 in tests/twins.rs).
+- 17:19 HUD recorded BEFORE the split: `CO_W7_RECORD=1 tools/co t co_game golden` -> hud/golden/{disc,know,cards,rest}.txt.
+- step 2: `state/wave7.rs`, `w7_off`, packs7.rs, `LoadoutView.mag_size/.cartridge`; co_law is a dependency of co_game, co_combat, co_world. Build green.
+- step 3: TAB = map, middle mouse + B = shoulder swap, pad HOME = map, settings version 3 with migration. Controls page: gap 3 -> 1 px, because of the 17th row.
+- step 4: `hud.rs` 3632 -> 2760 lines, moved to hud/{disc,know,cards}.rs. `tools/co t co_game golden` 5 passed against the values recorded BEFORE; 1 px moved in each file turned each red.
+- step 5: stubs bots/alert.rs, combat/ammo7.rs, packs.rs, hud/sheet.rs (toggles `Sheet.open`), `remember` in hud/know.rs.
+- step 6: `tools/co t co_game testing` 5 passed: 628 systems of the game, 207 of the menu, 5 frames of M6 and the menu. Planted conflict, circle and missing resource each turned it red.
+- step 7: docs/wave7/CONTRACT.md, paths in GATE71.
+- END: `tools/co b` ok, `tools/co t all`: 1303 passed, 11 skipped (1138 + 144 co_law + 21 new). Nothing committed. No window was opened.

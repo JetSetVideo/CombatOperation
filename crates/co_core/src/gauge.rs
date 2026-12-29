@@ -128,6 +128,14 @@ impl Ring {
         let s = fin(scale, 1.0).clamp(0.3, 1.0);
         Ring { c: Vec2::new(screen.x - 20.0 - 120.0 * s, 20.0 + 110.0 * s), r_disc: 110.0 * s, r_out: 117.0 * s, range_m: 45.0 }
     }
+    /// Wave 7's ring with his default numbers (`co_law/radar.rs`: Disc::new, arcs, centre). `size` 0.58 = open fire. A PORT for the tests of this
+    /// crate, tied to `co_law` in `co_game/src/ties7.rs`; the game builds its ring from `co_law` itself.
+    pub fn wave7(screen: Vec2, size: f32) -> Ring {
+        let ui = ui_scale(screen.y);
+        let r = (96.0 * ui * size).max(52.0 * ui);
+        let out = r + 4.0 + ((14.0 + 4.0 * (1.0 - size)) * ui).max(11.0);
+        Ring { c: Vec2::new(screen.x - 20.0 - out - 1.0, 20.0 + out + 1.0), r_disc: r, r_out: out, range_m: 45.0 * r / (96.0 * ui) }
+    }
     pub fn px_per_m(&self) -> f32 {
         self.r_disc / self.range_m.max(1.0)
     }
@@ -334,16 +342,8 @@ mod tests {
         [GaugeLaw::LOW, GaugeLaw::default(), GaugeLaw::HIGH]
     }
 
-    /// Wave 7's ring with his default numbers (`co_law/radar.rs`: Disc::new, arcs, centre). `size` 0.58 = open fire.
-    fn wave7(screen: Vec2, size: f32) -> Ring {
-        let ui = ui_scale(screen.y);
-        let r = (96.0 * ui * size).max(52.0 * ui);
-        let out = r + 4.0 + ((14.0 + 4.0 * (1.0 - size)) * ui).max(11.0);
-        Ring { c: Vec2::new(screen.x - 20.0 - out - 1.0, 20.0 + out + 1.0), r_disc: r, r_out: out, range_m: 45.0 * r / (96.0 * ui) }
-    }
-
     fn rings(s: Vec2) -> Vec<Ring> {
-        (0..=10).flat_map(|i| [wave7(s, 0.58 + 0.042 * i as f32), Ring::wave6(s, 0.5 + 0.05 * i as f32)]).collect()
+        (0..=10).flat_map(|i| [Ring::wave7(s, 0.58 + 0.042 * i as f32), Ring::wave6(s, 0.5 + 0.05 * i as f32)]).collect()
     }
 
     #[test]
@@ -482,7 +482,7 @@ mod tests {
 
     #[test]
     fn gauge_seen_ring_is_true_and_quiet_while_he_walks() {
-        let ring = wave7(Vec2::new(1600.0, 900.0), 1.0);
+        let ring = Ring::wave7(Vec2::new(1600.0, 900.0), 1.0);
         for law in laws() {
             assert_eq!(seen_ring(20.0, 2.0, false, &ring, 1.0, &law), None);
             let r = seen_ring(20.0, 0.0, false, &ring, 1.0, &law).unwrap();

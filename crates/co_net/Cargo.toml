@@ -5,6 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+co_ai.workspace = true
 co_core.workspace = true
 co_ballistics.workspace = true
 glam.workspace = true

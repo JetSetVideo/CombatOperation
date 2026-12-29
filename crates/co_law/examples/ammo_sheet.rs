@@ -1,4 +1,4 @@
-//! Draws the AMMO law: `cargo run --offline --example ammo_sheet` -> artifacts/wave7/vitals/ammo.svg
+//! Draws the AMMO law: `cargo run -p co_law --example ammo_sheet` -> artifacts/wave7/vitals/ammo.svg
 use co_law::ammo::*;
 use glam::Vec2;
 use std::fmt::Write;

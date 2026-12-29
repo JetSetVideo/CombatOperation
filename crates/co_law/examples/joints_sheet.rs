@@ -1,4 +1,4 @@
-//! Draws the joint laws: `cargo run --offline --example joints_sheet` -> artifacts/wave7/joints/joints.svg
+//! Draws the joint laws: `cargo run -p co_law --example joints_sheet` -> artifacts/wave7/joints/joints.svg
 use co_law::joints::{Dof::*, *};
 use co_law::alert::{GuardLaw, Rank, Role};
 use co_law::param::rand01;

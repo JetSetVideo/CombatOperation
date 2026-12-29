@@ -1,0 +1,11 @@
+[package]
+name = "co_law"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "Wave 7 laws of Combat Operation: pure, bounded, tested. May use co_core and co_ai; neither may use it."
+
+[dependencies]
+co_core.workspace = true
+co_ai.workspace = true
+glam.workspace = true

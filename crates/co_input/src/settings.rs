@@ -5,7 +5,7 @@ use crate::binding::Layout;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const SETTINGS_VERSION: u32 = 2;
+pub const SETTINGS_VERSION: u32 = 3;
 /// Radians of look per mouse count at sensitivity 1.0.
 pub const MOUSE_BASE_RAD_PER_COUNT: f32 = 0.0022;
 
@@ -203,6 +203,9 @@ impl Settings {
         if st.version < 2 {
             st.bindings.migrate_v1();
         }
+        if st.version < 3 {
+            st.bindings.migrate_v2();
+        }
         st.sanitize();
         Ok(st)
     }
@@ -306,6 +309,23 @@ mod tests {
         assert_eq!(back.layout, Layout::Azerty);
         assert_eq!(back.bindings, Bindings::preset(Layout::Azerty));
         assert!(!back.pad.aim_assist, "aim assist must default OFF");
+    }
+
+    /// A whole file as version 2 wrote it, then saved and read again.
+    #[test]
+    fn a_version_2_file_opens_with_the_map_on_tab() {
+        let mut v: serde_json::Value = serde_json::from_str(&Settings::default().to_json()).unwrap();
+        v["version"] = 2.into();
+        let acts = v["bindings"]["actions"].as_array_mut().unwrap();
+        acts.retain(|a| a["action"] != "Map");
+        let (tab, mid) = (serde_json::to_value(Binding::key(Key::Tab)).unwrap(), serde_json::to_value(Binding::mouse(MouseBtn::Middle)).unwrap());
+        acts.iter_mut().find(|a| a["action"] == "ShoulderSwap").unwrap()["kbm"] = serde_json::json!([tab, mid]);
+        let new = Settings::from_json(&v.to_string()).unwrap();
+        assert_eq!(new, Settings::default());
+        // Version 3 is never migrated: who puts the swap back on TAB keeps it.
+        let mut own = new.clone();
+        own.bindings.rebind(Action::ShoulderSwap, Slot::Kbm(0), Binding::key(Key::Tab)).unwrap();
+        assert_eq!(Settings::from_json(&own.to_json()).unwrap(), own);
     }
 
     #[test]

@@ -1181,7 +1181,8 @@ fn rebuild_screen(
                         Tab::Controls => {
                             let half = Action::ALL.len().div_ceil(2);
                             for (col, chunk) in Action::ALL.chunks(half).enumerate() {
-                                c.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(3.0), ..default() }).with_children(|cc| {
+                                // 1 px of air: 17 rows since the map key; `the_controls_page_fits_the_screen` measures it.
+                                c.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(1.0), ..default() }).with_children(|cc| {
                                     cc.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(6.0), ..default() }).with_children(|hr| {
                                         label(hr, "ACTION", &f.title, 22.0, BLUE, Some(200.0));
                                         for hd in ["KEY 1", "KEY 2", "PAD"] {
@@ -1465,6 +1466,39 @@ fn tour_inject(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A new action adds a row to a page that has no scroll bar. In the menu every button lies on a 720 px screen; inside a mission, where
+    /// the page is not scaled, it has run over the edge since wave 2 (32 px at 1280x720): that may not grow.
+    #[test]
+    fn the_controls_page_fits_the_screen() {
+        for (mode, most) in [(AppMode::Menu, 720.0), (AppMode::Mission, 752.0)] {
+            let mut app = crate::testing::headless(mode, 0);
+            app.update();
+            {
+                let mut ui = app.world_mut().resource_mut::<SettingsUi>();
+                (ui.open, ui.tab, ui.rebuild) = (true, Tab::Controls, true);
+            }
+            // The fonts load on other threads; without them every text is 0 px high.
+            let mut ready = 0;
+            for _ in 0..400 {
+                app.update();
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                let w = app.world_mut();
+                let lettered = w.query_filtered::<&ComputedNode, (With<Text>, With<ChildOf>)>().iter(w).filter(|n| n.size.y > 10.0).count();
+                ready += (lettered > 100) as u32;
+                if ready > 5 {
+                    break;
+                }
+            }
+            assert!(ready > 5, "{mode:?}: no font was loaded");
+            let w = app.world_mut();
+            assert_eq!(w.query::<&Window>().single(w).unwrap().height(), 720.0);
+            let ends: Vec<f32> = w.query_filtered::<(&ComputedNode, &GlobalTransform), With<ItemTag>>().iter(w).map(|(n, t)| t.translation().y + n.size.y * 0.5).collect();
+            let last = ends.iter().copied().fold(0.0, f32::max);
+            println!("PAGE {mode:?}: {} buttons, the last ends at {last}", ends.len());
+            assert!(ends.len() > Action::ALL.len() * 3 && last <= most, "{mode:?}: the last button ends at {last}, allowed {most}");
+        }
+    }
     use crate::plugins::hud::dev_string;
 
     const ALL_V: [V; 26] = [

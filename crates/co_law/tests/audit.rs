@@ -1,5 +1,5 @@
 //! VERIFY: every `tunable!` struct of every lane, audited in one place, plus a scan of the source for structs nobody registered.
-//! A new struct: add one line to `all()`. `cargo test --offline --test audit -- --nocapture` prints the table.
+//! A new struct: add one line to `all()`. `cargo test -p co_law --test audit -- --nocapture` prints the table.
 use co_law::param::{audit, Param, Tunable};
 use std::collections::{BTreeMap, BTreeSet};
 

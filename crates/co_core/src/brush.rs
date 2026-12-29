@@ -1,7 +1,7 @@
 //! Wave 8, lane PAINT. P1 P3: brush table, layer order, blend operators, colour script, rooms, beams, focus lines, impact grammar.
 //!
 //! Pure laws. The shaders in `assets/shaders/render` mirror them line by line; the name of the mirror stands in each doc comment.
-//! Lengths on the page are px at 1800 rows. Shape operators and the dry border come from wave 7 `lab/co_law/src/ink.rs` (`Op`,
+//! Lengths on the page are px at 1800 rows. Shape operators and the dry border come from wave 7 `crates/co_law/src/ink.rs` (`Op`,
 //! `combine`, `dry_brush`), the tone families per level from wave 7 `style.rs`: ported, not invented again.
 use glam::{Vec2, Vec3};
 

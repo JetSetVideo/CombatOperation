@@ -1,4 +1,4 @@
-//! `cargo run --offline --example style_sheet`: one swatch page per level (`L00.svg` .. `L12.svg`) and `radars.svg` (all discs side by side,
+//! `cargo run -p co_law --example style_sheet`: one swatch page per level (`L00.svg` .. `L12.svg`) and `radars.svg` (all discs side by side,
 //! no text) into `artifacts/wave7/style/`. Fonts are embedded from the game's own assets.
 use co_law::style::*;
 use std::fmt::Write;

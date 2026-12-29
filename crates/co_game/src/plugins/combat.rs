@@ -14,6 +14,8 @@ use co_core::events::NoiseKind;
 use co_core::{BodyPart, EntityId, GameEvent, Ray, Rng};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod ammo7;
+
 pub struct CombatPlugin;
 
 impl Plugin for CombatPlugin {
@@ -27,6 +29,7 @@ impl Plugin for CombatPlugin {
             .add_systems(PostStartup, equip_player)
             .add_systems(Update, (attach_body, weapons, fire, throws, weapon_prop).chain().in_set(CoSet::Combat))
             .add_systems(Update, (self_test, apply_damage, regen_and_stress).chain().in_set(CoSet::Damage));
+        ammo7::build(app);
     }
 }
 
@@ -130,6 +133,12 @@ fn stance_k(s: Stance) -> StanceK {
 #[derive(Component)]
 pub struct WeaponProp {
     meshes: Vec<Handle<Mesh>>,
+}
+
+/// The drawn round of a weapon: its calibre, or its own id where it has none (darts, 40 mm). Throwables have none.
+fn cartridge_of(def: &cc::WeaponDef) -> &'static str {
+    let id = def.caliber.map_or_else(|| def.id.to_string(), |c| format!("{c:?}"));
+    co_law::ammo::CARTRIDGES.iter().find(|c| c.id == id).map_or("", |c| c.id)
 }
 
 fn equip_player(
@@ -336,6 +345,7 @@ fn weapons(
     lo.ammo_reserve = w.loadout.reserve[a];
     if lo.weapon_name != def.name {
         lo.weapon_name = def.name.to_string();
+        (lo.mag_size, lo.cartridge) = (def.mag, cartridge_of(&def));
     }
     lo.speed_mult = mods.speed;
     lo.accel_mult = mods.accel;
@@ -823,6 +833,14 @@ mod tests {
         let mut w = World::new();
         macro_rules! ok { ($($s:expr),*) => { $( IntoSystem::into_system($s).initialize(&mut w); )* } }
         ok!(equip_player, weapons, fire, throws, apply_damage);
+    }
+
+    /// C6: every gun knows its drawn round; what is thrown has none.
+    #[test]
+    fn every_gun_has_its_cartridge() {
+        for def in cc::weapons::catalogue().into_iter().chain([cc::by_id("dart").unwrap()]) {
+            assert_eq!(cartridge_of(&def).is_empty(), def.throwable.is_some(), "{}", def.id);
+        }
     }
 
     /// The real `fire`: a standing agent with a pistol, sights on the hand of a guard `d` m away for `wait` seconds, one press.

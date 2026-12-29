@@ -133,20 +133,8 @@ impl Latch {
     }
 }
 
-/// Same variants as `co_core::Rank`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Rank { Recruit, #[default] Regular, Elite }
-
-/// Same variants as `co_ai::skill::Role`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Role { #[default] Guard, Sentry, Sniper, Officer, Heavy, Civilian, Dog }
-
-impl Rank {
-    pub const ALL: [Rank; 3] = [Rank::Recruit, Rank::Regular, Rank::Elite];
-}
-impl Role {
-    pub const ALL: [Role; 7] = [Role::Guard, Role::Sentry, Role::Sniper, Role::Officer, Role::Heavy, Role::Civilian, Role::Dog];
-}
+pub use co_ai::skill::Role;
+pub use co_core::Rank;
 
 /// `co_ai::MindParams::enter`: where a guard's OWN level changes state. `to_scene` maps it onto `ENTER`.
 pub const OWN_ENTER: [f32; 5] = [0.0, 0.25, 0.5, 0.8, 1.0];
@@ -635,15 +623,16 @@ mod tests {
         assert!(all.windows(2).all(|w| w[1] > w[0] * 1.02), "two roles see alike: {all:?}");
     }
 
-    /// Port of `VisionParams::distance_falloff` (co_ai/senses.rs, read 28 Dec): straight ahead nothing changes for a Regular guard.
+    /// Against the real `VisionParams`: straight ahead nothing changes for a Regular guard.
     #[test]
     fn straight_ahead_equals_wave_6() {
         let c = cone(Role::Guard, Rank::Regular, Posture::Walks, &ConeLaw::default());
         for light in [0.1, 0.45, 1.0] {
-            let range = 55.0 * (0.2 + 0.8 * light);
+            let eye = co_ai::VisionParams::default();
+            let range = eye.range(light);
             for d in 0..60 {
                 let d = d as f32;
-                let old = if d >= range { 0.0 } else { (1.0 - (d / range).powi(4)) / (1.0 + (d / (11.0 * (range / 55.0).max(0.5))).powi(2)) };
+                let old = eye.distance_falloff(d, range);
                 assert!((lobe(&c, 0.0, d, light) - old).abs() < 1e-5, "{light} {d}");
             }
         }

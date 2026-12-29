@@ -19,6 +19,10 @@ mod flow;
 mod harness;
 mod plugins;
 mod state;
+#[cfg(test)]
+mod testing;
+#[cfg(test)]
+mod ties7;
 
 use bevy::prelude::*;
 use bevy::window::{PresentMode, WindowResolution};
@@ -117,6 +121,16 @@ fn env_is(k: &str, v: &str) -> bool {
     std::env::var(k).map(|x| x == v).unwrap_or(false)
 }
 
+/// Everything that is not Bevy's. One list for the game and for `testing::headless`.
+fn add_ours(app: &mut App, mode: state::AppMode) {
+    app.add_plugins(state::StatePlugin);
+    if mode == state::AppMode::Menu {
+        app.add_plugins(plugins::MenuPlugins);
+    } else {
+        app.add_plugins(plugins::GamePlugins).add_plugins(harness::HarnessPlugin);
+    }
+}
+
 fn main() {
     let mut args = cli::Args::parse();
     // Scenario files may pin mission / night / stress; explicit CLI flags still win
@@ -185,13 +199,8 @@ fn main() {
                     ..default()
                 })
                 .set(AssetPlugin { file_path: format!("{}/assets", env!("CARGO_MANIFEST_DIR")), ..default() }),
-        )
-        .add_plugins(state::StatePlugin);
-    if mode == state::AppMode::Menu {
-        app.add_plugins(plugins::MenuPlugins);
-    } else {
-        app.add_plugins(plugins::GamePlugins).add_plugins(harness::HarnessPlugin);
-    }
+        );
+    add_ours(&mut app, mode);
     if let Some(cap) = std::env::var("CO_FPS_CAP").ok().and_then(|v| v.parse::<u32>().ok()).filter(|&c| c > 0) {
         app.insert_resource(FpsCap(cap)).add_systems(Last, fps_cap);
     }

@@ -17,6 +17,8 @@ pub mod kit_f;
 pub mod sets82;
 pub mod secrets8;
 pub mod switches8;
+/// Wave 7.
+pub mod packs7;
 pub mod palette;
 
 /// Wave 6: rank of every guard, and the M0 test bench (`CO_W6_BENCH=1`).

@@ -96,6 +96,8 @@ pub struct PlayerIntent {
     /// The one goggles button of the pad: off -> night vision -> thermal -> off.
     pub goggles_cycle: bool,
     pub shoulder_swap_pressed: bool,
+    /// B6: one press opens the map sheet, the next closes it.
+    pub map_pressed: bool,
     pub kick_pressed: bool,
     pub pause_pressed: bool,
     /// Seconds since this frame's input was sampled (for latency telemetry).
@@ -281,6 +283,10 @@ pub struct LoadoutView {
     pub switch_phase: u8,
     /// 0..1 progress within the current phase.
     pub switch_progress: f32,
+    /// C6: rounds a full magazine of the weapon in hand holds; 0 = not filled yet.
+    pub mag_size: u32,
+    /// C6: its drawn cartridge, an id of `co_law::ammo::CARTRIDGES`; empty = not filled yet.
+    pub cartridge: &'static str,
 }
 
 /// One static or destructible solid of the level. Ballistics, camera collision,
@@ -600,6 +606,9 @@ pub use wave6::*;
 /// Wave 8 contracts (gate 8.0), `state/wave8.rs`.
 pub mod wave8;
 pub use wave8::*;
+/// Wave 7 contracts (gate 7.1), `state/wave7.rs`.
+pub mod wave7;
+pub use wave7::*;
 
 #[allow(dead_code)]
 mod wave5 {
@@ -997,6 +1006,7 @@ impl Plugin for StatePlugin {
             .add_event::<Disarmed>()
             .add_event::<SoundCue>();
         wave8::register(app);
+        wave7::register(app);
         app.configure_sets(Update, (ContextSet::Submit, ContextSet::Pick).chain().in_set(CoSet::Script))
             .configure_sets(
                 Update,

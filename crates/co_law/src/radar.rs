@@ -104,17 +104,14 @@ pub fn disc_alpha(r01: f32, aim: f32, law: &RadarLaw) -> f32 {
     c01(a * (1.0 - law.aim_fade * c01(aim)))
 }
 
-/// B1. PORT of `co_ai::senses` (read 28 Dec). In the game call `co_ai::audible_radius` and `DIFFRACTION` and delete these;
-/// the test `the_port_matches_the_game` reads the real file and fails when it changes.
-pub const HEAR_M: f32 = 70.0;
-pub const HEAR_POW: f32 = 1.3;
-pub const DIFFRACTION: f32 = 0.4;
+/// B1. The guards' own hearing law, not a copy.
+pub use co_ai::senses::DIFFRACTION;
 /// Ear of a standing guard over his feet, metres.
 pub const EAR_M: f32 = 1.62;
 
 /// Metres at which a guard could just hear `loudness` (0..=10) with nothing between, measured in 3D from his ear.
 pub fn audible_radius(loudness: f32) -> f32 {
-    HEAR_M * pos(loudness).min(10.0).powf(HEAR_POW)
+    co_ai::audible_radius(pos(loudness).min(10.0))
 }
 
 /// The two true distances on the ground, metres.
@@ -409,15 +406,6 @@ mod tests {
     }
 
     #[test]
-    fn the_port_matches_the_game() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/co_ai/src/senses.rs");
-        let src = std::fs::read_to_string(path).expect("co_ai senses");
-        for s in ["70.0 * loudness.powf(1.3)", "DIFFRACTION: f32 = 0.4", "Stance::Stand => 1.62"] {
-            assert!(src.contains(s), "the hearing law changed: {s:?} is gone, update the port");
-        }
-    }
-
-    #[test]
     fn disc_shrinks_and_fades_only_one_way() {
         both(|law, who| {
             let (mut last, mut edge) = (1.0f32, 1.0f32);
@@ -437,7 +425,6 @@ mod tests {
 
     #[test]
     fn circles_tell_the_truth() {
-        let law = RadarLaw::default();
         for (l, d3) in [(0.04, 1.066), (0.15, 5.94), (0.42, 22.66), (1.0, 70.0)] {
             assert!((audible_radius(l) - d3).abs() < 0.02, "{l}: {}", audible_radius(l));
             let r = reach(l);

@@ -22,6 +22,7 @@ co_world = { path = "crates/co_world" }
 co_input = { path = "crates/co_input" }
 co_net = { path = "crates/co_net" }
 co_mesh = { path = "crates/co_mesh" }
+co_law = { path = "crates/co_law" }
 
 # Bevy-recommended: our crates fast to rebuild, dependencies fully optimised.
 [profile.dev]
@@ -43,6 +44,8 @@ opt-level = 3
 [profile.dev.package.co_ai]
 opt-level = 3
 [profile.dev.package.co_mesh]
+opt-level = 3
+[profile.dev.package.co_law]
 opt-level = 3
 
 [profile.release]

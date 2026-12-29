@@ -46,7 +46,7 @@ mod tests {
             ["Z", "Q", "S", "D"].map(String::from)
         );
         assert_eq!([lbl(Action::LeanLeft), lbl(Action::LeanRight)], ["A", "E"].map(String::from));
-        assert_eq!([lbl(Action::Prone), lbl(Action::ShoulderSwap)], ["X", "TAB"].map(String::from));
+        assert_eq!([lbl(Action::Prone), lbl(Action::Map), lbl(Action::ShoulderSwap)], ["X", "TAB", "MOUSE MID"].map(String::from));
         let shift_w = Binding::key(Key::KeyW).with_mods(Mods { shift: true, ..Mods::NONE });
         assert_eq!(shift_w.label(az, PadStyle::Xbox), "SHIFT+Z");
     }

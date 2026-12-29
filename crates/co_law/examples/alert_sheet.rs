@@ -1,4 +1,4 @@
-//! Draws the ALERT laws: `cargo run --offline --example alert_sheet` -> artifacts/wave7/alert/alert_sheet.svg
+//! Draws the ALERT laws: `cargo run -p co_law --example alert_sheet` -> artifacts/wave7/alert/alert_sheet.svg
 use co_law::alert::*;
 use std::fmt::Write;
 

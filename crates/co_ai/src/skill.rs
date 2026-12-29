@@ -24,6 +24,7 @@ pub enum Role {
 }
 
 impl Role {
+    pub const ALL: [Role; 7] = [Role::Guard, Role::Sentry, Role::Sniper, Role::Officer, Role::Heavy, Role::Civilian, Role::Dog];
     pub fn parse(s: &str) -> Role {
         match s.trim().to_ascii_lowercase().as_str() {
             "sentry" => Role::Sentry,

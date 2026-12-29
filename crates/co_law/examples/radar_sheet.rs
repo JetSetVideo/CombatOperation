@@ -1,4 +1,4 @@
-//! Draws the radar laws: `cargo run --offline --example radar_sheet` -> artifacts/wave7/radar/{radar,tab}.svg
+//! Draws the radar laws: `cargo run -p co_law --example radar_sheet` -> artifacts/wave7/radar/{radar,tab}.svg
 //! Everything on the sheet comes from `co_law::radar`; only the test yard and its men are invented here.
 use co_law::alert::{cone, lobe, ConeLaw, Level, Posture, Rank, Role, ENTER};
 use co_law::vitals::{segment_fill, shown_hp, VitalsLaw};

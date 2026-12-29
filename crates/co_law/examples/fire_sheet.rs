@@ -1,4 +1,4 @@
-//! Sheet of the FIRE laws: `cargo run --offline --example fire_sheet` -> artifacts/wave7/fire/fire_sheet.svg
+//! Sheet of the FIRE laws: `cargo run -p co_law --example fire_sheet` -> artifacts/wave7/fire/fire_sheet.svg
 use co_law::fire::*;
 use glam::Vec2;
 use std::fmt::Write;

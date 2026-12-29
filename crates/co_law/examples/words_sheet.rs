@@ -1,4 +1,4 @@
-//! Sheet of WORDS: `cargo run --offline --example words_sheet` -> artifacts/wave7/words/words_sheet.svg.
+//! Sheet of WORDS: `cargo run -p co_law --example words_sheet` -> artifacts/wave7/words/words_sheet.svg.
 //! Letters are a stroke font made here (the game uses its own atlas): every stroke is projected through the real camera.
 use co_law::fire::{fireball_heat, fireball_lift, fireball_radius, FlameLaw};
 use co_law::words::*;

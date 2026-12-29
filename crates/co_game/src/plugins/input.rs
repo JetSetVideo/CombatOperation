@@ -374,6 +374,7 @@ pub fn read_devices(
         night_vision_toggle: it.night_vision_toggle,
         goggles_cycle: it.goggles_cycle,
         shoulder_swap_pressed: it.shoulder_swap_pressed,
+        map_pressed: it.map_pressed,
         kick_pressed: it.kick_pressed,
         pause_pressed: it.pause_pressed,
         sampled_at: time.elapsed_secs_f64(),
@@ -490,6 +491,7 @@ pub fn help_text(cfg: &InputConfig) -> String {
         Action::Thermal,
         Action::NightVision,
         Action::ShoulderSwap,
+        Action::Map,
         Action::Kick,
         Action::Pause,
     ] {

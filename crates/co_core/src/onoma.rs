@@ -94,6 +94,10 @@ pub enum Surface {
 }
 
 impl Surface {
+    pub const ALL: [Surface; 14] = {
+        use Surface::*;
+        [PackedSnow, FreshSnow, Ice, Stone, Wood, Metal, Gravel, Sand, Mud, Grass, Leaves, Carpet, Water, Glass]
+    };
     /// From a solid's material and tag ("snow", "carpet", "ballast"... win over the material).
     pub fn of(material: MaterialId, tag: &str) -> Surface {
         use MaterialId as M;

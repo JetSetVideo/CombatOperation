@@ -34,6 +34,7 @@ pub enum Action {
     Thermal,
     NightVision,
     ShoulderSwap,
+    Map,
     Kick,
     Pause,
     Help,
@@ -51,7 +52,7 @@ pub enum Category {
 }
 
 impl Action {
-    pub const ALL: [Action; 32] = [
+    pub const ALL: [Action; 33] = [
         Action::MoveForward,
         Action::MoveBack,
         Action::MoveLeft,
@@ -81,6 +82,7 @@ impl Action {
         Action::Thermal,
         Action::NightVision,
         Action::ShoulderSwap,
+        Action::Map,
         Action::Kick,
         Action::Pause,
         Action::Help,
@@ -122,6 +124,7 @@ impl Action {
             Action::Thermal => "THERMAL",
             Action::NightVision => "NIGHT VISION",
             Action::ShoulderSwap => "SWAP SHOULDER",
+            Action::Map => "MAP",
             Action::Kick => "KICK",
             Action::Pause => "PAUSE / SETTINGS",
             Action::Help => "CONTROLS HELP",
@@ -135,7 +138,7 @@ impl Action {
             LookUp | LookDown | LookLeft | LookRight | ShoulderSwap => Category::Look,
             Fire | Aim | Reload | Kick | LeanLeft | LeanRight => Category::Combat,
             Slot1 | Slot2 | Slot3 | Slot4 | Slot5 | WeaponNext | WeaponPrev => Category::Weapons,
-            Interact | Thermal | NightVision => Category::Gear,
+            Interact | Thermal | NightVision | Map => Category::Gear,
             Pause | Help => Category::System,
         }
     }

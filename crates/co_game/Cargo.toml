@@ -22,3 +22,4 @@ co_ai.workspace = true
 co_world.workspace = true
 co_input.workspace = true
 co_net.workspace = true
+co_law.workspace = true

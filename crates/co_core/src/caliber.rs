@@ -55,6 +55,10 @@ impl CaliberProps {
 }
 
 impl Caliber {
+    pub const ALL: [Caliber; 12] = {
+        use Caliber::*;
+        [Lr22, Acp32, Para9, Acp45, Magnum357, Nato556, Soviet762x39, Nato762, Lapua338, Bmg50, Gauge12, Bolt]
+    };
     pub fn props(self) -> CaliberProps {
         use Caliber::*;
         let p = |mass_g: f32, d, v, k, pellets, loud| CaliberProps {

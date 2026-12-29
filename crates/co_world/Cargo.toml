@@ -5,6 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+co_law.workspace = true
 co_core.workspace = true
 glam.workspace = true
 serde.workspace = true

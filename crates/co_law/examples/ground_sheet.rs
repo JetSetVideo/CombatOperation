@@ -1,4 +1,4 @@
-//! Pictures of the GROUND laws: `cargo run --offline --example ground_sheet [raw-dir]` -> artifacts/wave7/ground/*.svg.
+//! Pictures of the GROUND laws: `cargo run -p co_law --example ground_sheet [raw-dir]` -> artifacts/wave7/ground/*.svg.
 //! With `raw-dir` it also writes 44 x 44 m of each pattern as bytes (880 x 880, 5 cm) for the full two-way repeat search.
 use co_law::ground::*;
 use glam::{Vec2, Vec3};

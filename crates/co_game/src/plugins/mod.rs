@@ -46,6 +46,8 @@ pub mod gauges; // GAUGE
 pub mod secrets; // SECRETS (gate 8.2)
 pub mod switches; // SWITCH
 pub mod water; // RAIN
+// wave 7 (gate 7.1): registered up front so no lane edits this file.
+pub mod packs; // VITALS7
 
 pub struct GamePlugins;
 
@@ -93,6 +95,8 @@ impl PluginGroup for GamePlugins {
             .add(water::WaterPlugin)
             .add(gauges::GaugesPlugin)
             .add(secrets::SecretsPlugin)
+            // wave 7
+            .add(packs::PacksPlugin)
     }
 }
 

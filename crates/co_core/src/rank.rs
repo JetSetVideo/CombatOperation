@@ -9,3 +9,7 @@ pub enum Rank {
     Regular,
     Elite,
 }
+
+impl Rank {
+    pub const ALL: [Rank; 3] = [Rank::Recruit, Rank::Regular, Rank::Elite];
+}

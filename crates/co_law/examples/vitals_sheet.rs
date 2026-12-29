@@ -1,4 +1,4 @@
-//! Draws the VITALS law: `cargo run --offline --example vitals_sheet` -> artifacts/wave7/vitals/vitals.svg
+//! Draws the VITALS law: `cargo run -p co_law --example vitals_sheet` -> artifacts/wave7/vitals/vitals.svg
 use co_law::vitals::*;
 use glam::{Quat, Vec3};
 use std::fmt::Write;

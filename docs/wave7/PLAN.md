@@ -35,3 +35,5 @@ Tests and build → 3 s start-up run → scenario of each row with its switch on
 - 29 Dec, second owner brief filed (`REQUEST-2.md`) by a third Hermes session. D32-D37 ruled. A9 was backwards: law corrected, 142 tests passed, 0 failed. D34 (flanking) joins 7.2, D33 (stakes meter) joins 7.6. Nothing in `crates/`.
 - 29 Dec 17:05, `W6 RELEASE and W8 RELEASE` seen: base 8805deb, wave 8 (light moon, doors, switches, searchlights, last known position) is in. My own runs before starting: 1138 game tests and 142 law tests pass.
   Owner's rule: no game windows. `GATE71.md` amended. **Gate 7.1 open, step 1 (CORE7) running.**
+- 29 Dec 17:40, gate 7.1 step 1 done (CORE7): `co_law` in the workspace, `hud.rs` split without change of behaviour, shared types, start-up test without a window, TAB = map, B or middle mouse = shoulder.
+  My own run: 1303 passed, 0 failed; `CO_W7_OFF=ALL` 357 of 357 in co_game. Not seen on a screen. Step 2 opens: eight builders, `LANES71.md`. VERIFY7 follows when they are done.
