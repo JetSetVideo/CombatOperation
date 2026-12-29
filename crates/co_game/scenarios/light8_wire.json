@@ -1,0 +1,110 @@
+{
+ "duration": 6.6,
+ "shot_every": 0,
+ "shots_at": [
+  1.6,
+  6.0
+ ],
+ "mission": 0,
+ "night": true,
+ "god": true,
+ "keys": [
+  {
+   "t": 0,
+   "label": "before",
+   "aim_at": "point:-9.8,1.4,-22.0",
+   "aim": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 2.0,
+   "label": "fire",
+   "aim_at": "point:-9.8,1.4,-22.0",
+   "aim": true,
+   "fire": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 2.3,
+   "label": "r",
+   "aim_at": "point:-9.8,1.4,-22.0",
+   "aim": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 2.5,
+   "label": "fire",
+   "aim_at": "point:-9.8,1.4,-22.0",
+   "aim": true,
+   "fire": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 2.8,
+   "label": "r",
+   "aim_at": "point:-9.8,1.4,-22.0",
+   "aim": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 3.0,
+   "label": "fire",
+   "aim_at": "point:-9.8,1.4,-22.0",
+   "aim": true,
+   "fire": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 3.3,
+   "label": "r",
+   "aim_at": "point:-9.8,1.4,-22.0",
+   "aim": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 3.5,
+   "label": "fire",
+   "aim_at": "point:-9.8,1.4,-22.0",
+   "aim": true,
+   "fire": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 3.8,
+   "label": "r",
+   "aim_at": "point:-9.8,1.4,-22.0",
+   "aim": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 4.0,
+   "label": "fire",
+   "aim_at": "point:-9.8,1.4,-22.0",
+   "aim": true,
+   "fire": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 4.3,
+   "label": "r",
+   "aim_at": "point:-9.8,1.4,-22.0",
+   "aim": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 4.5,
+   "label": "fire",
+   "aim_at": "point:-9.8,1.4,-22.0",
+   "aim": true,
+   "fire": true,
+   "weapon_key": 1
+  },
+  {
+   "t": 5,
+   "label": "after",
+   "aim_at": "point:-9.8,1.4,-22.0",
+   "aim": true,
+   "weapon_key": 1
+  }
+ ]
+}

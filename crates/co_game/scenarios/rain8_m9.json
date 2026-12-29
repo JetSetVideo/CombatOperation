@@ -1,0 +1,5 @@
+{"mission": 9, "duration": 8.5, "god": true, "shot_every": 0, "shots_at": [1.6, 3.6, 5.6, 7.6], "keys": [
+ {"t": 0.0, "cam": {"pos": [3.5, 1.6, 37.0], "look_at": [1.0, 3.9, 33.2], "fov": 52}, "label": "canopy from below"},
+ {"t": 2.0, "cam": {"pos": [1.0, 1.8, 36.6], "look_at": [0.5, 0.1, 33.3], "fov": 45}, "label": "drip line on the ground"},
+ {"t": 4.0, "cam": {"pos": [0.0, 1.7, 26.0], "look_at": [0.0, 1.6, 45.0], "fov": 60}, "label": "inside the doors looking out"},
+ {"t": 6.0, "cam": {"pos": [6.0, 1.5, 50.0], "look_at": [6.0, 0.0, 47.0], "fov": 50}, "label": "puddle"}]}

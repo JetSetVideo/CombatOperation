@@ -1,0 +1,1 @@
+{"_comment": "W8 PAINT: LIGHT's searchlight on the wall-walk, against sky and wall", "duration": 6.2, "shot_every": 0, "shots_at": [2.6, 5.7], "god": true, "keys": [{"t": 0, "label": "sky", "cam": {"pos": [14, 7.7, -28], "look_at": [31, 11, -60], "fov": 60}}, {"t": 3, "label": "wall", "cam": {"pos": [24, 16, -90], "look_at": [24, 8, -45], "fov": 60}}]}

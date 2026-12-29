@@ -72,6 +72,20 @@ struct Grade {
     clouds: vec4<f32>,
     // wave 6 (F2): a = 1: at night keep what was drawn in front of the empty sky (the camera then clears to black); rgb reserved
     clear: vec4<f32>,
+    // wave 8 (R1): volumes under a roof, min and max by turns; dry[0].w = how many
+    dry: array<vec4<f32>, 12>,
+    // wave 8 (P1): x camera inside 0..1, y light a corner loses, z its reach (m), w lean of lamp pools to warm light
+    room: vec4<f32>,
+    // rgb temperature of the page (luminance 1), a on
+    mood: vec4<f32>,
+    // rgb direction of the accent's hue, a danger 0..1
+    accent: vec4<f32>,
+    // x saturation the page loses in alarm, y the accent gains, z searchlights drawn, w reserved
+    script: vec4<f32>,
+    // wave 8 (P2): x core, y rim stroke, z strokes, w dust
+    beam_law: vec4<f32>,
+    // per searchlight: lens + length | axis + tan outer | inner share, strength, dwell, seed
+    beams: array<vec4<f32>, 12>,
 }
 @group(0) @binding(3) var<uniform> g: Grade;
 @group(0) @binding(4) var<uniform> view: View;
@@ -151,6 +165,37 @@ fn clouds(sky: vec3<f32>, dir: vec3<f32>, night: bool) -> vec3<f32> {
         c = mix(c, mix(sky, up, lift.z), rim);
     }
     return c;
+}
+
+// Wave 8 (P1): the colour script. One temperature, one accent, moving with danger. The LUMINANCE of every pixel stays, so a man
+// keeps his contrast. Mirror: co_core::brush::graded (tested there).
+fn mood(c_in: vec3<f32>) -> vec3<f32> {
+    let c = clamp(c_in, vec3<f32>(0.0), vec3<f32>(1.0));
+    let y = lum(c);
+    if (y < 1e-5) { return c_in; }
+    let e = c - y;
+    let near = smoothstep(0.6, 0.9, dot(e / max(length(e), 1e-6), g.accent.rgb)) * smoothstep(0.15, 0.5, length(e) / y);
+    let w = c * mix(g.mood.rgb, vec3<f32>(1.0), near);
+    let sat = 1.0 + g.accent.a * mix(-g.script.x, g.script.y, near);
+    let q = (w * (y / max(lum(w), 1e-6)) - y) * sat;
+    let hi = max(q.r, max(q.g, q.b));
+    let lo = min(q.r, min(q.g, q.b));
+    let k = clamp(min(select(1.0, (1.0 - y) / hi, hi > 1e-6), select(1.0, y / -lo, lo < -1e-6)), 0.0, 1.0);
+    return y + q * k;
+}
+
+// Wave 8 (P1): 0..1 share of a corner of a room at `p`: near two faces of the volume under a roof. Mirror: RoomLaw::corner_at.
+fn corner(p: vec3<f32>) -> f32 {
+    var c = 0.0;
+    for (var i = 0; i < i32(g.dry[0].w); i++) {
+        let lo = g.dry[2 * i].xyz;
+        let hi = g.dry[2 * i + 1].xyz;
+        if (any(p < lo - 0.4) || any(p > hi + 0.4)) { continue; }
+        let d = max(min(p - lo, hi - p), vec3<f32>(0.0));
+        c = max(c, 1.0 - smoothstep(0.25, 0.25 + g.room.z, max(min(d.x, d.y), min(d.z, max(d.x, d.y)))));
+    }
+    // two flat steps: a printed corner, not a gradient
+    return 0.5 * smoothstep(0.28, 0.32, c) + 0.5 * smoothstep(0.76, 0.80, c);
 }
 
 // Hard band edge with ~1 px AA.
@@ -457,6 +502,17 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
                 }
             }
         }
+        // ---------------- wave 8 (P1): inside, corners go dark and hatched, lamp pools lean to warm light ----------------
+        if (g.room.x > 0.01) {
+            let fig = step(0.15, src_a) * (1.0 - step(0.24, src_a));
+            let c = corner(wp) * (1.0 - fig);
+            col *= 1.0 - g.room.y * c;
+            // the ink pass hatches by the band: a corner counts as a quarter tone darker
+            if (src_a > 0.24) { out_a -= min(0.08 * c * g.room.x, src_a - 0.25); }
+            let pool = smoothstep(0.92, 0.98, src_a) * smoothstep(0.12, 0.35, lum(col)) * g.room.w;
+            let warm = col * vec3<f32>(1.25, 0.98, 0.55);
+            col = mix(col, warm * (lum(col) / max(lum(warm), 1e-5)), pool);
+        }
         // ---------------- muzzle spill (screen-space light of each flash, day and night) ----------------
         for (var i = 0; i < 4; i++) {
             let m = g.muzzles[i];
@@ -497,6 +553,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         }
     }
 
+    if (g.mood.a > 0.5) { col = mood(col); }
     col = dither(col, px, g.sky_hor.a);
     return vec4<f32>(col, out_a);
 }

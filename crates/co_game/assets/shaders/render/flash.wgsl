@@ -39,6 +39,27 @@ struct Grade {
     h6: vec4<f32>,
     // wave 6 seat (gate 6.0): spill colour per muzzle (rgb, a radius m); unread until lane LIGHT uses it
     muzzle_cols: array<vec4<f32>, 4>,
+    // layout mirror of grade.wgsl, unused here
+    ink_n: vec4<f32>,
+    ink_pairs: array<vec4<f32>, 12>,
+    ink_balls: array<vec4<f32>, 2>,
+    ink_caps: array<vec4<f32>, 128>,
+    clouds: vec4<f32>,
+    clear: vec4<f32>,
+    // wave 8 (R1): volumes under a roof, min and max by turns; dry[0].w = how many
+    dry: array<vec4<f32>, 12>,
+    // wave 8 (P1): x camera inside 0..1, y light a corner loses, z its reach (m), w lean of lamp pools to warm light
+    room: vec4<f32>,
+    // rgb temperature of the page (luminance 1), a on
+    mood: vec4<f32>,
+    // rgb direction of the accent's hue, a danger 0..1
+    accent: vec4<f32>,
+    // x saturation the page loses in alarm, y the accent gains, z searchlights drawn, w reserved
+    script: vec4<f32>,
+    // wave 8 (P2): x core, y rim stroke, z strokes, w dust
+    beam_law: vec4<f32>,
+    // per searchlight: lens + length | axis + tan outer | inner share, strength, dwell, seed
+    beams: array<vec4<f32>, 12>,
 }
 @group(0) @binding(3) var<uniform> g: Grade;
 @group(0) @binding(4) var<uniform> view: View;
@@ -74,6 +95,96 @@ fn soft_cap(l: f32, cap: f32) -> f32 {
 
 fn hash11(x: f32) -> f32 {
     return fract(sin(x * 127.1 + 311.7) * 43758.5453);
+}
+
+// Wave 8 (R1, lane RAIN): how deep the line of sight runs under roofs, in view depth: streaks and flakes start behind it.
+fn dry_exit(ro: vec3<f32>, rd: vec3<f32>) -> f32 {
+    var t = 0.0;
+    for (var pass_i = 0; pass_i < 2; pass_i++) {
+        for (var k = 0; k < i32(g.dry[0].w); k++) {
+            let a = (g.dry[2 * k].xyz - ro) / rd;
+            let b = (g.dry[2 * k + 1].xyz - ro) / rd;
+            let lo = min(a, b);
+            let hi = max(a, b);
+            let t0 = max(lo.x, max(lo.y, lo.z));
+            let t1 = min(hi.x, min(hi.y, hi.z));
+            if (t0 <= t + 0.05 && t1 > t) { t = t1; }
+        }
+    }
+    return t;
+}
+
+// Wave 8 (P2): a searchlight as a drawn wedge: hard core, hatched rim, a few dust marks. The sight line is cut with the cone and
+// with the surface behind it, so walls and men stand in the beam. `far` = metres to that surface. Mirror: co_core::brush beam_off,
+// beam_ink. Returns the light to screen over the page.
+fn beam_light(i: i32, cam: vec3<f32>, d: vec3<f32>, far: f32, focal: f32, scale: f32, time: f32) -> vec3<f32> {
+    let b0 = g.beams[i * 3];
+    let b1 = g.beams[i * 3 + 1];
+    let b2 = g.beams[i * 3 + 2];
+    let r0 = 0.30;
+    let o = cam - b0.xyz;
+    let z0 = dot(o, b1.xyz);
+    let dz = dot(d, b1.xyz);
+    let w0 = r0 + b1.w * z0;
+    let tz = b1.w * dz;
+    let a = 1.0 - dz * dz - tz * tz;
+    let b = dot(o, d) - z0 * dz - tz * w0;
+    let c = dot(o, o) - z0 * z0 - w0 * w0;
+    let q = b * b - a * c;
+    // the piece of the line between lens and end
+    var t0 = 0.0;
+    var t1 = far;
+    if (abs(dz) > 1e-4) {
+        let ta = -z0 / dz;
+        let tb = (b0.w - z0) / dz;
+        t0 = max(t0, min(ta, tb));
+        t1 = min(t1, max(ta, tb));
+    } else if (z0 < 0.0 || z0 > b0.w) { return vec3<f32>(0.0); }
+    if (abs(a) < 1e-5) { return vec3<f32>(0.0); }
+    if (a > 0.0) {
+        if (q <= 0.0) { return vec3<f32>(0.0); }
+        t0 = max(t0, (-b - sqrt(q)) / a);
+        t1 = min(t1, (-b + sqrt(q)) / a);
+    } else if (q > 0.0) {
+        // steeper than the cone: the line is inside before the first or after the last crossing
+        let s1 = (-b + sqrt(q)) / a;
+        let s2 = (-b - sqrt(q)) / a;
+        if (dz > 0.0) { t0 = max(t0, s2); } else { t1 = min(t1, s1); }
+    }
+    if (t1 <= t0) { return vec3<f32>(0.0); }
+    let tm = 0.5 * (t0 + t1);
+    let zm = z0 + tm * dz;
+    let rm = r0 + b1.w * zm;
+    let ch = clamp((t1 - t0) * max(sqrt(max(1.0 - dz * dz, 0.0)), 0.2) / max(2.0 * rm, 1e-3), 0.0, 1.0);
+    let off = sqrt(max(1.0 - ch * ch, 0.0));
+    let foot = max(tm, 0.3) / focal;
+    let aa = clamp(0.8 * foot / rm, 1e-4, 0.5);
+    let inner = b2.x;
+    let core = 1.0 - smoothstep(inner - aa, inner + aa, off);
+    let side = select(-1.0, 1.0, dot(cross(b1.xyz, d), o + d * tm) > 0.0);
+    // rim: strokes that run from the lamp outward, thinner and shorter toward the edge
+    var rim = 0.0;
+    let u = (off - inner) / (1.0 - inner);
+    if (u > 0.0 && u < 1.0) {
+        let n = g.beam_law.z;
+        let j = floor(u * n);
+        let h = hash21(vec2<f32>(j * 3.1 + side * 17.0, b2.w));
+        let run = fract(zm / (2.2 + 2.6 * h) + h * 5.3);
+        let ends = smoothstep(0.0, 0.10, run) * (1.0 - smoothstep(0.72 + 0.2 * h, 0.90 + 0.1 * h, run));
+        let w = 0.36 * (1.0 - u) * ends;
+        let ab = min(n * aa / (1.0 - inner), 0.5);
+        rim = (1.0 - smoothstep(w - ab, w + ab, abs(fract(u * n) - 0.5))) * smoothstep(0.0, 0.05, 1.0 - u) * step(0.01, ends);
+    }
+    // dust: drawn specks that drift through the core
+    let dq = vec2<f32>(zm * 0.8 + time * 0.05, side * off * rm * 1.6 + time * 0.03 + b2.w);
+    let dc = floor(dq);
+    let dh = hash22(dc + vec2<f32>(4.1, 9.7));
+    let dp = length((fract(dq) - 0.2 - 0.6 * dh) / vec2<f32>(0.8, 1.6)) / foot;
+    let mote = (1.0 - smoothstep(1.4 * scale, 2.6 * scale, dp)) * step(hash21(dc + b2.w), g.beam_law.w) * step(off, 0.9);
+    // paler with the way, paler when one looks along it, warmer when its operator is sure
+    let k = b2.y * mix(1.0, 0.45, clamp(zm / max(b0.w, 1.0), 0.0, 1.0)) * mix(1.0, 0.55, smoothstep(0.85, 0.99, abs(dz)));
+    let tone = mix(vec3<f32>(1.0, 0.95, 0.80), vec3<f32>(1.0, 0.52, 0.26), 0.7 * b2.z);
+    return tone * min(k * (g.beam_law.x * core + g.beam_law.y * rim) + 0.5 * mote * b2.y, 0.8);
 }
 
 @fragment
@@ -142,6 +253,18 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         }
     }
 
+    // the line of sight, scaled so that its parameter is view depth
+    let pn = view.world_from_clip * vec4<f32>(ndc, 1.0, 1.0);
+    let sight = normalize(pn.xyz / pn.w - cam);
+    let cosv = max(dot(sight, fwd), 1e-3);
+    // ---------------- wave 8 (P2): searchlights, laid as light: 1 - (1 - page) (1 - light) ----------------
+    for (var i = 0; i < i32(g.script.z + 0.5); i++) {
+        let l = beam_light(i, cam, sight, vdepth / cosv, focal, scale, time);
+        col = vec3<f32>(1.0) - (vec3<f32>(1.0) - min(col, vec3<f32>(1.0))) * (vec3<f32>(1.0) - l);
+    }
+    var roofs = 0.0;
+    if (g.dry[0].w > 0.5 && (g.snow.x > 0.0 || g.stars.w > 0.0)) { roofs = dry_exit(cam, sight / cosv); }
+
     // ---------------- falling snow (3 parallax layers, depth-tested) ----------------
     if (g.snow.x > 0.0) {
         let yaw = atan2(fwd.x, fwd.z);
@@ -149,7 +272,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         for (var l = 0; l < 3; l++) {
             let fl = f32(l);
             let ld = 2.5 * pow(2.6, fl);
-            if (vdepth < ld) { continue; }
+            if (vdepth < roofs + ld) { continue; }
             let size = g.snow.z * scale * (1.7 - 0.5 * fl);
             let cellpx = size * 11.0;
             let fall = g.snow.y * focal / ld;
@@ -174,7 +297,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         for (var l = 0; l < 2; l++) {
             let fl = f32(l);
             let ld = 3.0 * pow(3.0, fl);
-            if (vdepth < ld) { continue; }
+            if (vdepth < roofs + ld) { continue; }
             let cell = vec2<f32>(46.0, 110.0) * scale * (1.0 - 0.35 * fl);
             let fall = 9.0 * focal / ld;
             let off = vec2<f32>(-yaw * focal + time * fall * 0.18, pitch * focal - time * fall);

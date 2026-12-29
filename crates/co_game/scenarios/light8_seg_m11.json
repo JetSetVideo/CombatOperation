@@ -1,0 +1,186 @@
+{
+ "duration": 42,
+ "shot_every": 1.0,
+ "mission": 11,
+ "keys": [
+  {
+   "goto": [
+    -23.4,
+    2.4,
+    -4
+   ],
+   "sprint": true,
+   "wait": true,
+   "t": 0.2,
+   "label": "detour befor",
+   "wait_max": 12.5
+  },
+  {
+   "goto": [
+    -25,
+    2.4,
+    -15
+   ],
+   "sprint": true,
+   "wait": true,
+   "t": 0.35,
+   "label": "detour befor",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -25,
+    2.4,
+    -16.3
+   ],
+   "wait": true,
+   "t": 0.5,
+   "label": "detour befor",
+   "wait_max": 9.1
+  },
+  {
+   "goto": [
+    -25,
+    1.2,
+    -17.5
+   ],
+   "wait": true,
+   "t": 0.65,
+   "label": "detour befor",
+   "wait_max": 9.4
+  },
+  {
+   "goto": [
+    -25,
+    0,
+    -19
+   ],
+   "wait": true,
+   "t": 0.8,
+   "label": "detour befor",
+   "wait_max": 9.6
+  },
+  {
+   "goto": [
+    -23.4,
+    0,
+    -21.5
+   ],
+   "sprint": true,
+   "wait": true,
+   "t": 0.95,
+   "label": "detour befor",
+   "wait_max": 10.5
+  },
+  {
+   "goto": [
+    -23.4,
+    0,
+    -47
+   ],
+   "sprint": true,
+   "wait": true,
+   "t": 1.1,
+   "label": "detour befor",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -23,
+    0,
+    -53.4
+   ],
+   "sprint": true,
+   "wait": true,
+   "t": 1.25,
+   "label": "detour befor",
+   "wait_max": 13.3
+  },
+  {
+   "goto": [
+    -19.6,
+    0,
+    -55.2
+   ],
+   "sprint": true,
+   "wait": true,
+   "t": 1.4,
+   "label": "detour befor",
+   "wait_max": 11.2
+  },
+  {
+   "goto": [
+    -15,
+    0,
+    -57.6
+   ],
+   "sprint": true,
+   "wait": true,
+   "t": 1.55,
+   "label": "detour befor",
+   "wait_max": 12.3
+  },
+  {
+   "goto": [
+    -3,
+    0,
+    -57.4
+   ],
+   "sprint": true,
+   "wait": true,
+   "t": 1.7,
+   "label": "detour befor",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -0.6,
+    0,
+    -59
+   ],
+   "sprint": true,
+   "wait": true,
+   "t": 1.85,
+   "label": "detour befor",
+   "wait_max": 10.4
+  },
+  {
+   "goto": [
+    2.25,
+    0.0,
+    -62.25
+   ],
+   "sprint": true,
+   "wait": true,
+   "t": 2.0,
+   "label": "wp64->end sp",
+   "wait_max": 11.6
+  },
+  {
+   "goto": [
+    0.75,
+    0.0,
+    -64.25
+   ],
+   "wait": true,
+   "t": 2.15,
+   "label": "wp65->end sp",
+   "wait_max": 10.1
+  },
+  {
+   "goto": [
+    0.25,
+    0.0,
+    -65.75
+   ],
+   "wait": true,
+   "t": 2.3,
+   "label": "wp66->end sp",
+   "wait_max": 9.3
+  },
+  {
+   "t": 2.45,
+   "label": "ARRIVED"
+  }
+ ]
+}

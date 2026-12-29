@@ -14,6 +14,7 @@ use crate::state::*;
 use bevy::prelude::*;
 use bevy::render::render_asset::RenderAssetUsages;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use co_core::brush::{self, Beat, BlowLaw};
 
 pub fn env_on(k: &str) -> bool {
     std::env::var(k).is_ok_and(|v| v == "1")
@@ -441,6 +442,40 @@ pub fn focus_line(i: usize, n: usize, c: Vec2, scr: Vec2, r0: f32, j: f32) -> (V
 
 // ---------------------------------------------------------------- ECS: overlay
 
+/// A blow on the page (wave 8, P3). Law: `co_core::brush`: anticipation (lines gather at the rim), contact (one or two pictures in
+/// negative, lines run to the contact and leave it free), follow-through. `CO_W8_OFF=P3` = the wave-5 impact frames.
+#[derive(Clone, Copy, Debug)]
+pub struct Blow {
+    pub kind: ImpactKind,
+    pub strength: f32,
+    /// Real ms since the contact.
+    pub ms: f32,
+    /// The flash limiter allowed the negative.
+    pub flash: bool,
+    pub pos: Option<Vec3>,
+}
+
+/// Impulse a kind of blow stands for, N s.
+pub fn impulse_of(kind: ImpactKind, strength: f32) -> f32 {
+    let full = match kind {
+        ImpactKind::Kick => 120.0,
+        ImpactKind::Headshot => 60.0,
+        ImpactKind::BigHit => 90.0,
+        ImpactKind::RobotPart => 160.0,
+        ImpactKind::Explosion => 250.0,
+    };
+    full * strength.clamp(0.0, 1.0)
+}
+
+/// Focus line `i` of a blow at `c` (px): (centre, angle, length, thickness). It starts off the page and ends at the tip `brush::focus`
+/// gives, so the contact stays free.
+pub fn blow_line(i: usize, c: Vec2, scr: Vec2, j: f32, u: f32, law: &BlowLaw) -> (Vec2, f32, f32, f32) {
+    let (d, r) = brush::focus(i, N_FOCUS, j, u, law);
+    let inner = r * scr.y;
+    let len = (scr.length() - inner).max(10.0);
+    (c + d * (inner + len * 0.5), d.y.atan2(d.x), len, (scr.y * (0.006 + 0.012 * j) * (0.35 + 0.65 * u)).max(1.5))
+}
+
 /// FX6 overlay state (one writer: FX6). `impact` = active impact frame (kind, strength, ms since its first picture, pictures n, world point).
 #[derive(Resource, Default)]
 pub struct ComicFx {
@@ -452,6 +487,13 @@ pub struct ComicFx {
     /// QA: multiply the time of each picture (review captures only; 1 = default).
     pub hold: u8,
     pub impact: Option<(ImpactKind, f32, f32, u8, Option<Vec3>)>,
+    pub blow: Option<Blow>,
+    pub blow_law: BlowLaw,
+    /// 0..1 how far lines have gathered before a kick lands, and where it will land.
+    pub gather: f32,
+    pub gather_at: Option<Vec3>,
+    /// 1 at the contact .. 0: the panel breathes out.
+    pub breath: f32,
     /// Real length of the last impact frame on screen, ms.
     pub impact_ms_last: f32,
     pub last_impact_real: f32,
@@ -726,6 +768,41 @@ pub fn comic_overlay(
             cx.impact = Some((kind, s, ms + real.delta_secs() * 1000.0, n, pos));
         }
     }
+    // ---- P3: the blow, in real ms (the hit-stop must not stretch it)
+    let mut blow_lines: Option<(f32, f32)> = None; // (share of the lines, follow 0..1)
+    cx.breath = 0.0;
+    if let Some(b) = cx.blow {
+        let (dt, hold) = (real.delta_secs() * 1000.0, cx.hold.max(1) as f32);
+        // as `impact_picture_in`: the picture due in the middle of this frame, but the first frame always shows the contact
+        let at = if b.ms <= 0.0 { 0.0 } else { (b.ms + 0.5 * dt) / hold };
+        let beat = brush::beat(at, b.strength, b.flash, &cx.blow_law);
+        if hidden || beat == Beat::Over {
+            cx.impact_ms_last = b.ms;
+            cx.blow = None;
+        } else {
+            let neg = beat == Beat::Contact;
+            let u = if let Beat::Follow(u) = beat { u } else { 1.0 };
+            blow_lines = Some((brush::density(impulse_of(b.kind, b.strength), &cx.blow_law), u));
+            cx.breath = u;
+            lines_c = Some(b.pos.and_then(to_screen).unwrap_or(reticle).clamp(scr * 0.1, scr * 0.9));
+            line_paper = neg;
+            cx.post_invert = neg as u8 as f32;
+            if neg && !cx.true_invert {
+                if let Ok((mut node, mut bg, mut v)) = fill.single_mut() {
+                    set_box(&mut node, 0.0, 0.0, scr.x, scr.y);
+                    bg.0 = palette.ink.with_alpha(0.78);
+                    vis(&mut v, true);
+                }
+            }
+            drew_impact = neg;
+            cx.impact_drawn += neg as u64;
+            cx.blow = Some(Blow { ms: b.ms + dt, ..b });
+        }
+    } else if cx.gather > 0.02 && !hidden && settings.comic_panels && !cx.impact_off {
+        // anticipation: few thin lines wait at the rim of the page
+        lines_c = Some(cx.gather_at.and_then(to_screen).unwrap_or(reticle).clamp(scr * 0.1, scr * 0.9));
+        blow_lines = Some((0.45, 0.45 * cx.gather));
+    }
     if !drew_impact {
         cx.post_invert = 0.0;
         if let Ok((_, _, mut v)) = fill.single_mut() {
@@ -758,7 +835,15 @@ pub fn comic_overlay(
             continue;
         };
         let j = hash(f.0 as u32, *frame / 2);
-        let (mid, ang, len, th) = focus_line(f.0, N_FOCUS, c, scr, scr.y * 0.16, j);
+        let (mid, ang, len, th) = match blow_lines {
+            // the lines a light blow lacks are missing here and there, not on one side
+            Some((share, _)) if hash(f.0 as u32, 77) > share => {
+                vis(&mut v, false);
+                continue;
+            }
+            Some((_, u)) => blow_line(f.0, c, scr, j, u, &cx.blow_law),
+            None => focus_line(f.0, N_FOCUS, c, scr, scr.y * 0.16, j),
+        };
         set_box(&mut node, mid.x - len * 0.5, mid.y - th * 0.5, len, th);
         let r = Quat::from_rotation_z(ang);
         if tf.rotation != r {
@@ -844,7 +929,7 @@ pub fn comic_overlay(
     }
     // ---- panel border: the screen IS a panel (cream gutter + ink rule); follows the "comic panels" setting
     let border_on = !cx.border_off && settings.comic_panels && !mission.briefing_open;
-    let (g, rule) = ((scr.y * 0.008).max(4.0), (scr.y * 0.0035).max(2.0));
+    let (g, rule) = ((scr.y * 0.008).max(4.0) * (1.0 + 1.6 * cx.breath), (scr.y * 0.0035).max(2.0));
     for (b, mut node, mut bg, mut v) in border.iter_mut() {
         if !border_on {
             vis(&mut v, false);
@@ -942,14 +1027,20 @@ pub fn begin_impact(cx: &mut ComicFx, budget: &mut FlashBudget, now_real: f32, k
     }
     cx.last_impact_real = now_real;
     let s = strength.clamp(0.0, 1.0);
-    if budget.ask(co_combat::flash::FlashKind::Impact, 1.0, now_real) > 0.0 {
+    let flash = budget.ask(co_combat::flash::FlashKind::Impact, 1.0, now_real) > 0.0;
+    if !w8_off("P3") {
+        // without the flash the lines and the pause still tell the blow
+        cx.blow = Some(Blow { kind, strength: s, ms: 0.0, flash, pos });
+        cx.impact_frames += flash as u64;
+        cx.impact_by_kind[impact_kind_index(kind)] += flash as u64;
+    } else if flash {
         cx.impact = Some((kind, s, 0.0, impact_frames(s), pos));
         cx.impact_frames += 1;
         cx.impact_by_kind[impact_kind_index(kind)] += 1;
     }
     if !cx.hitstop_off && !cx.hitstop_active && now_real - cx.last_hitstop_real >= HITSTOP_COOLDOWN_S {
         cx.last_hitstop_real = now_real;
-        cx.hitstop_left = hitstop_s(s);
+        cx.hitstop_left = if w8_off("P3") { hitstop_s(s) } else { brush::pause_ms(s, &cx.blow_law) / 1000.0 };
     }
     Some(ImpactFrame { kind, strength: s, pos })
 }
@@ -964,7 +1055,9 @@ pub fn comic_telemetry(cx: Res<ComicFx>, mut tel: ResMut<Telemetry>) {
     tel.set("fx_impact_robot", cx.impact_by_kind[4] as f64);
     tel.set("fx_impact_drawn", cx.impact_drawn as f64);
     tel.set("fx_impact_ms", cx.impact_ms_last as f64);
-    tel.set("fx_impact_on", cx.impact.is_some() as u8 as f64);
+    tel.set("fx_impact_on", (cx.impact.is_some() || cx.blow.is_some()) as u8 as f64);
+    tel.set("paint8_gather", cx.gather as f64);
+    tel.set("paint8_breath", cx.breath as f64);
     tel.set("fx_hitstops", cx.hitstops as f64);
     tel.set("fx_hitstop_ms", cx.hitstop_ms_last as f64);
     tel.set("fx_hitstop_ms_total", cx.hitstop_ms_total);
@@ -1109,6 +1202,38 @@ mod tests {
             let inner = mid - d * len * 0.5;
             assert!(inner.distance(c) >= 140.0 * 0.85 - 1.0, "{i}: {}", inner.distance(c));
         }
+    }
+
+    #[test]
+    fn paint8_blow_lines_end_before_the_contact_and_start_off_the_page() {
+        let (scr, law) = (Vec2::new(1600.0, 900.0), BlowLaw::default());
+        for c in [Vec2::new(800.0, 450.0), Vec2::new(160.0, 810.0)] {
+            for i in 0..N_FOCUS {
+                for (j, u) in [(0.0, 1.0), (1.0, 1.0), (0.4, 0.2), (0.0, 0.0)] {
+                    let (mid, ang, len, th) = blow_line(i, c, scr, j, u, &law);
+                    let d = Vec2::new(ang.cos(), ang.sin());
+                    assert!((mid - d * len * 0.5).distance(c) >= 0.12 * scr.y, "line {i} touches the contact");
+                    let out = mid + d * len * 0.5;
+                    assert!(out.x < 0.0 || out.y < 0.0 || out.x > scr.x || out.y > scr.y, "line {i} starts on the page: {out}");
+                    assert!((1.0..30.0).contains(&th));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn paint8_two_blows_in_half_a_second_flash_once_but_both_draw_lines() {
+        let mut cx = ComicFx { hold: 1, ..default() };
+        let mut b = FlashBudget::default();
+        begin_impact(&mut cx, &mut b, 1.0, ImpactKind::Kick, 0.75, None, true);
+        assert!(cx.blow.unwrap().flash && (0.05..=0.11).contains(&cx.hitstop_left));
+        begin_impact(&mut cx, &mut b, 1.5, ImpactKind::Kick, 0.75, None, true);
+        assert!(!cx.blow.unwrap().flash);
+        // REDUCE FLASHES: never a negative, always the lines
+        let (mut cx, mut b) = (ComicFx { hold: 1, ..default() }, FlashBudget::default());
+        b.reduce = true;
+        begin_impact(&mut cx, &mut b, 1.0, ImpactKind::Explosion, 1.0, None, true);
+        assert!(!cx.blow.unwrap().flash && cx.impact_frames == 0);
     }
 
     #[test]

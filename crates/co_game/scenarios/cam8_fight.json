@@ -1,0 +1,36 @@
+{
+ "duration": 14,
+ "mission": 1,
+ "god": true,
+ "shot_every": 100,
+ "shots_at": [
+  2.0,
+  4.5,
+  6.0,
+  7.5,
+  9.0,
+  11.0,
+  13.0
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "start beside two guards"
+  },
+  {
+   "t": 2.5,
+   "aim_at": "nearest_bot_chest",
+   "fire": true,
+   "label": "shot wakes both"
+  },
+  {
+   "t": 2.8,
+   "aim_at": "nearest_bot_chest",
+   "label": "hold"
+  },
+  {
+   "t": 5.0,
+   "label": "stand, two hunters near"
+  }
+ ]
+}

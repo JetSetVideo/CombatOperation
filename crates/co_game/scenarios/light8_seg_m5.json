@@ -1,0 +1,121 @@
+{
+ "duration": 38,
+ "shot_every": 1.0,
+ "mission": 5,
+ "keys": [
+  {
+   "goto": [
+    -20.75,
+    0.0,
+    -72.25
+   ],
+   "sneak": true,
+   "wait": true,
+   "t": 0.2,
+   "label": "wp122->end s",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -15.25,
+    0.0,
+    -72.25
+   ],
+   "sneak": true,
+   "wait": true,
+   "t": 0.35,
+   "label": "wp123->end s",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -13.25,
+    0.0,
+    -74.25
+   ],
+   "sneak": true,
+   "crouch": true,
+   "wait": true,
+   "t": 0.5,
+   "label": "wp124->end s",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -4.25,
+    0.0,
+    -74.25
+   ],
+   "sneak": true,
+   "wait": true,
+   "t": 0.65,
+   "label": "wp125->end s",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -1.25,
+    0.0,
+    -74.25
+   ],
+   "sneak": true,
+   "wait": true,
+   "t": 0.8,
+   "label": "wp126->end s",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -1.25,
+    0.0,
+    -75.75
+   ],
+   "sneak": true,
+   "wait": true,
+   "t": 0.95,
+   "label": "wp127->end s",
+   "wait_max": 14.0
+  },
+  {
+   "goto": [
+    -2.25,
+    0.0,
+    -77.25
+   ],
+   "sneak": true,
+   "crouch": true,
+   "wait": true,
+   "t": 1.1,
+   "label": "wp128->end s",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -2.25,
+    0.0,
+    -81.25
+   ],
+   "sneak": true,
+   "wait": true,
+   "t": 1.25,
+   "label": "wp129->end s",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    0.25,
+    0.0,
+    -83.75
+   ],
+   "sneak": true,
+   "wait": true,
+   "t": 1.4,
+   "label": "wp130->end s",
+   "wait_max": 15
+  },
+  {
+   "t": 1.55,
+   "label": "ARRIVED"
+  }
+ ]
+}

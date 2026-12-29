@@ -1,0 +1,54 @@
+{
+ "duration": 7.2,
+ "shot_every": 1000,
+ "shots_at": [
+  3.8,
+  6.6
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "label": "briefing",
+   "god": true,
+   "aim_at": "point:-12.00,1.40,22.00"
+  },
+  {
+   "t": 1.6,
+   "label": "left",
+   "god": true,
+   "aim_at": "point:-12.00,1.40,22.00",
+   "cam": {
+    "pos": [
+     -0.6,
+     1.45,
+     20.85
+    ],
+    "look_at": [
+     3,
+     1.45,
+     21.15
+    ],
+    "fov": 52
+   }
+  },
+  {
+   "t": 4.4,
+   "label": "right",
+   "god": true,
+   "aim_at": "point:-12.00,1.40,22.00",
+   "cam": {
+    "pos": [
+     -0.6,
+     1.45,
+     23.2
+    ],
+    "look_at": [
+     3,
+     1.45,
+     22.9
+    ],
+    "fov": 52
+   }
+  }
+ ]
+}

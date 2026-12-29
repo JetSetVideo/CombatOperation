@@ -48,6 +48,10 @@ struct InkSettings {
     i: vec4<f32>,
     // wave 6 seat (LETTER-16): x hand-drawn accidents (row I4, lane FX) 0 clean, 1 hand, 1.4 lavish; yzw reserved
     j: vec4<f32>,
+    // wave 8 (P1): brush of the level: x half width of a shadow border px @1800 (0 = none), y taper, z dryness, w opacity
+    k: vec4<f32>,
+    // x wobble px, y half tone (0 dots, 1 hatch, 2 wash, 3 empty), z 1 = sky without a sun, w 1 = the negative is a blow
+    l: vec4<f32>,
 }
 @group(0) @binding(4) var<uniform> s: InkSettings;
 @group(0) @binding(5) var<uniform> view: View;
@@ -453,6 +457,36 @@ fn lines(px: vec2<f32>, wob: vec2<f32>, sky: bool, scale: f32, dims: vec2<i32>, 
     return o;
 }
 
+// Phase 2b (wave 8, P1): the drawn border of a CAST shadow, laid inside the shadow. cast NOT form: a flat face whose cel band
+// changes was cut by a shadow; where the normal turns, the band step is form and gets no border. Reach = co_core::brush
+// `border_px`: heavy near the eye, swelling along its way, eaten by bristles from the outer side, its core never breaks.
+fn on_page(c: vec2<f32>, fdims: vec2<f32>) -> f32 {
+    let a = textureSampleLevel(screen_texture, texture_sampler, c / fdims, 0.0).a;
+    return clamp((select(a, a - 2.0, a > 1.5) - 0.25) / 0.75, 0.0, 1.0);
+}
+fn cast_border(px: vec2<f32>, ip: vec2<i32>, dc: f32, wob: vec2<f32>, scale: f32, dims: vec2<i32>, fdims: vec2<f32>) -> f32 {
+    let wp = wpos(ip, dc, fdims);
+    let q = vec2<f32>(dot(wp, vec3<f32>(0.83, 0.31, 0.47)), dot(wp, vec3<f32>(-0.41, 0.38, 0.83)));
+    let press = 1.0 - s.k.y * (1.0 - vnoise(q * 1.7));
+    var eaten = 0.0;
+    // bristles: about 3 px apart at any distance
+    if (s.k.z > 0.0) { eaten = s.k.z * vnoise(q * exp2(floor(log2(400.0 / max(lin(dc), 0.5))))); }
+    let r = min(s.k.x * taper(lin(dc)) * press * (1.0 - eaten), 6.0) * scale;
+    let c = px + wob * s.l.x * 2.0 * scale;
+    let g = r * 0.7071;
+    let here = on_page(c, fdims);
+    let lit = max(max(max(on_page(c + vec2<f32>(r, 0.0), fdims), on_page(c - vec2<f32>(r, 0.0), fdims)), max(on_page(c + vec2<f32>(0.0, r), fdims), on_page(c - vec2<f32>(0.0, r), fdims))),
+        max(max(on_page(c + vec2<f32>(g, g), fdims), on_page(c - vec2<f32>(g, g), fdims)), max(on_page(c + vec2<f32>(g, -g), fdims), on_page(c + vec2<f32>(-g, g), fdims))));
+    // by day the soft edge of a shadow map steps twice (lit, half, shadow): only the border to full light is drawn. Under a
+    // rain sky nothing is fully lit (l.z = 1)
+    let edge = smoothstep(0.10, 0.20, lit - here) * mix(smoothstep(0.78, 0.9, lit), 1.0, max(NIGHT_K, s.l.z));
+    if (edge <= 0.0) { return 0.0; }
+    let n = nrm(ip, dims);
+    let i = i32(ceil(r)) + 1;
+    let turn = min(min(dot(n, nrm(ip + vec2<i32>(i, 0), dims)), dot(n, nrm(ip - vec2<i32>(i, 0), dims))), min(dot(n, nrm(ip + vec2<i32>(0, i), dims)), dot(n, nrm(ip - vec2<i32>(0, i), dims))));
+    return edge * smoothstep(0.985, 0.996, turn) * s.k.w;
+}
+
 // Phase 3a — the sky as a printed page. INK4 (H5, J21 #2): not a flat fill — a low-frequency wash (pigment pooling),
 // horizontal dry-brush strokes with bristle breaks, and on DAY skies a few drawn cloud shapes (lighter fill + a thin
 // broken contour). All anchored to the view ray (world) and low-frequency so the neighbour step stays small (J22 grain
@@ -530,8 +564,11 @@ fn tones(wp: vec3<f32>, w3: vec3<f32>, gdir: vec2<f32>, per: f32, foot: f32, cov
     return sum;
 }
 fn tone_plane(uv: vec2<f32>, dir: vec2<f32>, ca: f32, aa: f32, fr: f32, cov: f32, w1: f32, w2: f32) -> vec2<f32> {
-    var d = dots(uv, ca, cov, aa);
-    if (fr > 0.0) { d = mix(d, dots(uv, ca * 2.0, cov, aa * 0.5), fr); }
+    var d = 0.0;
+    if (cov > 0.0) {
+        d = dots(uv, ca, cov, aa);
+        if (fr > 0.0) { d = mix(d, dots(uv, ca * 2.0, cov, aa * 0.5), fr); }
+    }
     var h = 0.0;
     if (w1 > 0.0) {
         h = hatch_oct(uv, dir, ca, w1, aa, fr, 1.0);
@@ -670,6 +707,8 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let do_half = mode == 0 || mode == 2 || dbg6;
     let do_hatch = mode == 0 || mode == 3 || dbg6;
     let do_paper = mode == 0 || dbg6;
+    var border = 0.0;
+    if (busy.x && !sky && s.k.x > 0.0 && src.a > 0.24 && foli < 0.5 && shade < 0.9) { border = cast_border(px, ip, dc, wob, scale, dims, fdims); }
     if (do_paper) {
         // colour bleed: ink-wash spreading a couple of px along the paper fibre
         if (busy.y) {
@@ -730,6 +769,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         let formk = mix(0.6, 1.3, mix(0.5, 1.0 - form, clamp(s.f.w, 0.0, 1.0))) + 0.25 * (1.0 - ndv);
         let cov = select(0.0, smoothstep(0.2, 0.62, dk) * 0.42 * formk * (1.0 - 0.55 * smoothstep(0.5, 0.72, dk))
             * amt * (1.0 - dg) * (1.0 - foli * 0.5), do_half);
+        // wave 8 (P1): the half tone is printed the way of the level: dots, a light hatch, a watered wash, or nothing
         // single directional hatch from dk 0.5 (darker half of the mid band, shadow band), cross-hatch from dk 0.74
         // (deep band / very dark night values)
         let dark_v = (1.0 - smoothstep(0.16, 0.24, L)) * NIGHT_K;
@@ -737,8 +777,20 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         // a rich page (row I4, j.x above 1) crosses its shadows too
         let w2 = (smoothstep(0.74, 0.92, dk) * 0.30 + dark_v * 0.25 + max(s.j.x - 1.0, 0.0) * 0.55 * smoothstep(0.5, 0.72, dk)) * amt * (1.0 - dg);
         var tone_ink = 0.0;
-        if (cov + w1 > 0.0) {
-            let t = tones(wp, w3, gdir, tone_px, foot, cov, w1, w2);
+        let kind = i32(s.l.y + 0.5);
+        let thin = select(0.0, 0.62 * cov, kind == 1);
+        if (kind == 2 && cov > 0.0) {
+            // two flat pools of watered ink with a drying edge, fixed to the world
+            let pool = vnoise(vec2<f32>(dot(wp, vec3<f32>(0.71, 0.53, 0.64)), dot(wp, vec3<f32>(-0.62, 0.37, 0.77))) * 1.3);
+            let rim = 1.0 - smoothstep(0.0, 0.035, abs(pool - 0.5));
+            // by night the men are paler than their ground: the wash keeps the full value of the dots it replaces
+            let body = mix(0.55, 0.72, NIGHT_K) + 0.55 * smoothstep(0.48, 0.52, pool) + 0.5 * rim;
+            col = mix(col, col * 0.45 + ink * 0.05, min(cov * body, 1.0));
+        }
+        // clean paper by night: no strokes, but the value the dots gave
+        if (kind == 3) { col = mix(col, col * 0.45 + ink * 0.05, cov * NIGHT_K); }
+        if (select(0.0, cov, kind == 0) + w1 + thin > 0.0) {
+            let t = tones(wp, w3, gdir, tone_px, foot, select(0.0, cov, kind == 0), w1 + thin, w2);
             col = mix(col, col * 0.45 + ink * 0.05, t.x);
             col = mix(col, ink, clamp(t.y, 0.0, 1.0) * 0.8);
             tone_ink = max(t.x, clamp(t.y, 0.0, 1.0));
@@ -782,6 +834,8 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     if (debug) { return vec4<f32>(0.0, 0.0, foli, 1.0); }
     if (dbg6) { return vec4<f32>(0.0, shade, 1.0, 1.0); }
 
+    // the border lies over the tone and under the contour
+    col = mix(col, ink, border);
     if (do_paper) {
         // paper grain: fibres (low freq) + tooth (high freq), multiplied in (the paper is screen-fixed)
         let tooth = hash21(floor(px / scale)) - 0.5;
@@ -808,7 +862,10 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let fl = s.b.x;
     // FX6 E2: impact frames drive the same negative phase (inverted ink, paper lines) for their first frame(s)
     let neg = max(smoothstep(0.08, 0.30, fl) * (1.0 - smoothstep(0.40, 0.75, fl)), clamp(s.i.x, 0.0, 1.0));
-    col = mix(col, vec3<f32>(1.0) - col, neg * 0.85);
+    // wave 8 (P3): a blow turns the page as a printer does, by printed value: sand goes night, ink goes paper
+    let page = sqrt(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)));
+    let printed = (vec3<f32>(1.0) - page) * (vec3<f32>(1.0) - page);
+    col = mix(col, select(vec3<f32>(1.0) - col, printed, s.l.w > 0.5), neg * 0.85);
     // white page only at the very peak, so RENDER2's BD star burst reads during the recovery (RENDER2-7)
     let white = smoothstep(0.75, 0.95, fl);
     col = mix(col, paper * 1.15, white);

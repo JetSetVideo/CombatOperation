@@ -58,6 +58,8 @@ pub struct Controller {
     pub roll_wait: f32,
     /// MOTION7 (B3): thrown by a blast or a drum and not down yet.
     pub flight: Option<Flight>,
+    /// Wave 8 (A2): weight of the gun in his hands, kg.
+    pub gun_kg: f32,
 }
 
 impl Controller {
@@ -170,6 +172,8 @@ fn drive_actions(
         cat.1 = co_combat::catalogue().into_iter().find(|w| w.name == lo.weapon_name);
     }
     let def = cat.1.clone();
+    ctl.gun_kg = def.as_ref().filter(|d| d.throwable.is_none()).map_or(0.0, |d| d.mass_kg);
+    let d = &mut ctl.driver;
     let test_reload = timers.2.due("CO_MOTION6_TEST_RELOAD", *clock);
     if let Some(def) = def.as_ref() {
         let want = intent.reload_pressed || (intent.fire_pressed && lo.ammo_in_mag == 0) || test_reload;
@@ -442,6 +446,7 @@ fn move_player(
     mut water: Local<(Option<u32>, Vec<co_core::Aabb>)>,
     mut thrown: EventReader<Launched>,
     bitten: Query<&super::animation::DogHold, With<Player>>,
+    hand_work: Option<Res<HandWork>>,
 ) {
     if time.delta_secs() <= 0.0 {
         return; // sim paused (briefing / pause menu): no drift
@@ -610,10 +615,20 @@ fn move_player(
     let top = prm.top_speed(if moving { mgait } else { MGait::Walk }, mstance) * dir_mult * limp * wade * if aim.ads > 0.5 { 0.6 } else { 1.0 } * act_mult;
     // MOTION7 (E7): with a dog on his arm he drags himself along.
     let top = if bitten.single().is_ok_and(|d| d.age < 0.12 && matches!(d.hold, co_motion::dogfolk::Hold::Bitten { .. })) { top.min(co_motion::dogfolk::BITTEN_MS) } else { top };
+    // Wave 8 (A2): nobody runs with an anti-materiel rifle as with a carbine.
+    let top = if matches!(mgait, MGait::Run | MGait::Sprint) && !w8_off("A2") { top * super::animation::hands8::law().slow(ctl.gun_kg) } else { top };
+    // Wave 8 (A1): the thing his hand works on, while he stands to it.
+    let work = hand_work.as_deref().copied().filter(|w| w.act != HandAct::None && !moving && k.grounded && k.stance != Stance::Prone && rolling.is_none() && flying.is_none() && !w8_off("A1"));
     let (sy, cy) = aim.yaw.sin_cos();
     let fwd = Vec3::new(-sy, 0.0, -cy);
     let right = Vec3::new(cy, 0.0, -sy);
     let wish = (fwd * mv.y + right * mv.x).normalize_or_zero() * top * mv.length().min(1.0);
+    // Out of reach he steps up to it before the hand arrives; the arm does not grow.
+    let step_to = work.filter(|w| w.t01 < 0.5).and_then(|w| co_motion::interact::want_root(tf.translation, w.at, props.0.height / 1.8));
+    let wish = step_to.map_or(wish, |p| ((p - tf.translation).with_y(0.0) * 9.0).clamp_length_max(1.7));
+    if step_to.is_some() {
+        tele.add("gait8.step_frames", 1.0);
+    }
     let accel = if k.grounded { prm.accel } else { prm.air_accel };
     let horiz = Vec3::new(k.velocity.x, 0.0, k.velocity.z);
     let new_h = if flying.is_some() { horiz } else { horiz + (wish - horiz) * (accel * dt).min(1.0) };
@@ -723,6 +738,10 @@ fn move_player(
     // Body turns toward movement, snaps to aim when aiming/firing/strafing slowly.
     let target_yaw = if ctl.driver.kick.is_some() {
         ctl.kick_yaw // the kick goes out where the agent looked when it was pressed
+    } else if let Some(w) = work.filter(|w| w.t01 < 0.85) {
+        // He faces what he works on, as far as his neck lets him keep his eyes on the aim.
+        let d = w.at - tf.translation;
+        aim.yaw + co_motion::ang_diff((-d.x).atan2(-d.z), aim.yaw).clamp(-1.0, 1.0)
     } else if !old_strafe() {
         // MOTION7 (ANIM-1): with a gun in the hands the hips follow the travel only as far as the spine can turn.
         let blade = grip.filter(|g| g.held && g.length_m > 0.0).map(|g| if long_gun(g) { co_motion::turn::BLADE_LONG } else { 0.0 });

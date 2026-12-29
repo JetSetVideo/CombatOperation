@@ -1,0 +1,189 @@
+{
+ "duration": 14.6,
+ "god": true,
+ "mission": 8,
+ "shot_every": 0,
+ "keys": [
+  {
+   "t": 0.0,
+   "label": "H8 spawn",
+   "cam": {
+    "pos": [
+     8.4,
+     1.45,
+     32.4
+    ],
+    "look_at": [
+     7.3,
+     1.0,
+     37.1
+    ],
+    "fov": 60
+   }
+  },
+  {
+   "t": 2.4,
+   "fire": true,
+   "label": "H8 alarm shot",
+   "cam": {
+    "pos": [
+     8.4,
+     1.45,
+     32.4
+    ],
+    "look_at": [
+     7.3,
+     1.0,
+     37.1
+    ],
+    "fov": 60
+   }
+  },
+  {
+   "t": 2.7,
+   "label": "H8 hold",
+   "cam": {
+    "pos": [
+     8.4,
+     1.45,
+     32.4
+    ],
+    "look_at": [
+     7.3,
+     1.0,
+     37.1
+    ],
+    "fov": 60
+   }
+  },
+  {
+   "t": 3.0,
+   "fire": true,
+   "label": "H8 alarm shot 2",
+   "cam": {
+    "pos": [
+     8.4,
+     1.45,
+     32.4
+    ],
+    "look_at": [
+     7.3,
+     1.0,
+     37.1
+    ],
+    "fov": 60
+   }
+  },
+  {
+   "t": 3.3,
+   "goto": [
+    0.0,
+    0.0,
+    44.0
+   ],
+   "wait": true,
+   "wait_max": 8,
+   "label": "H8 advance 1",
+   "cam": {
+    "pos": [
+     8.4,
+     1.45,
+     32.4
+    ],
+    "look_at": [
+     7.3,
+     1.0,
+     37.1
+    ],
+    "fov": 60
+   }
+  },
+  {
+   "t": 3.6,
+   "goto": [
+    0.0,
+    0.0,
+    38.0
+   ],
+   "wait": true,
+   "wait_max": 8,
+   "label": "H8 advance 2",
+   "cam": {
+    "pos": [
+     8.4,
+     1.45,
+     32.4
+    ],
+    "look_at": [
+     7.3,
+     1.0,
+     37.1
+    ],
+    "fov": 60
+   }
+  },
+  {
+   "t": 3.9,
+   "label": "H8 hold facing forward (no engage)",
+   "cam": {
+    "pos": [
+     8.4,
+     1.45,
+     32.4
+    ],
+    "look_at": [
+     7.3,
+     1.0,
+     37.1
+    ],
+    "fov": 60
+   }
+  },
+  {
+   "t": 20.0,
+   "engage": 45,
+   "label": "H8 engage",
+   "cam": {
+    "pos": [
+     8.4,
+     1.45,
+     32.4
+    ],
+    "look_at": [
+     7.3,
+     1.0,
+     37.1
+    ],
+    "fov": 60
+   }
+  },
+  {
+   "t": 40.5,
+   "label": "H8 end",
+   "cam": {
+    "pos": [
+     8.4,
+     1.45,
+     32.4
+    ],
+    "look_at": [
+     7.3,
+     1.0,
+     37.1
+    ],
+    "fov": 60
+   }
+  }
+ ],
+ "_comment": "GAIT: an alarmed guard runs past a side camera",
+ "shots_at": [
+  11.6,
+  12.0,
+  12.4,
+  12.8,
+  13.1,
+  13.4,
+  13.7,
+  14.1
+ ]
+}

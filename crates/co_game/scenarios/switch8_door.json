@@ -1,0 +1,13 @@
+{"duration": 16, "shot_every": 0, "mission": 0, "god": true,
+ "shots_at": [3.5, 4.7, 5.0, 5.3, 5.8, 7.2, 8.4, 9.0, 9.2, 9.4, 10.2, 11.5, 12.0, 13.0],
+ "keys": [
+ {"t": 0, "goto": [-9.0, 0, 13.0], "wait": true, "wait_max": 14, "sprint": true, "label": "walk"},
+ {"t": 0.3, "aim_at": "point:-8.6,1.0,12", "cam": {"pos": [-7.9, 1.9, 16.2], "look_at": [-8.8, 1.0, 12.0], "fov": 46}, "label": "tag"},
+ {"t": 1.5, "interact": true, "aim_at": "point:-8.6,1.0,12", "cam": {"pos": [-7.9, 1.9, 16.2], "look_at": [-8.8, 1.0, 12.0], "fov": 46}, "label": "open"},
+ {"t": 1.8, "aim_at": "point:-8.6,1.0,12", "cam": {"pos": [-7.9, 1.9, 16.2], "look_at": [-8.8, 1.0, 12.0], "fov": 46}, "label": "opening"},
+ {"t": 4.0, "aim_at": "point:-9.4,1.0,11", "cam": {"pos": [-7.9, 1.9, 16.2], "look_at": [-8.8, 1.0, 12.0], "fov": 46}, "label": "open leaf"},
+ {"t": 5.0, "interact": true, "aim_at": "point:-9.4,1.0,11", "cam": {"pos": [-7.9, 1.9, 16.2], "look_at": [-8.8, 1.0, 12.0], "fov": 46}, "label": "close"},
+ {"t": 5.3, "aim_at": "point:-9.0,1.0,12", "cam": {"pos": [-7.9, 1.9, 16.2], "look_at": [-8.8, 1.0, 12.0], "fov": 46}, "label": "closing"},
+ {"t": 7.5, "kick": true, "aim_at": "point:-9.0,1.0,12", "cam": {"pos": [-7.9, 1.9, 16.2], "look_at": [-8.8, 1.0, 12.0], "fov": 46}, "label": "kick"},
+ {"t": 7.8, "aim_at": "point:-9.0,1.0,12", "cam": {"pos": [-7.9, 1.9, 16.2], "look_at": [-8.8, 1.0, 12.0], "fov": 46}, "label": "kicked"}
+ ]}

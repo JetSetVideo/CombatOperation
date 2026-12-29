@@ -1,0 +1,3 @@
+{"mission": 9, "duration": 19.0, "god": true, "shot_every": 0.5, "keys": [
+ {"t": 0.0, "goto": [0.0, 0.0, 22.0], "label": "in through the doors"},
+ {"t": 5.0, "label": "standing inside, rain on the roof"}]}

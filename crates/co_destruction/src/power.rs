@@ -11,6 +11,10 @@
 //! powered while alive): map lights without power topology keep working.
 //! Water touching a live cable or switch shorts it: the node blows (stays
 //! non-conducting) and everything downstream goes dark.
+//!
+//! Wave 8 (S1): a `Breaker` (fuse box, wall switch, siren cut-off) is no part of the wire. Its `links` are what it
+//! COMMANDS: while it is open or shot, those nodes are dead, on a generator or on the mains. A hand may also open any
+//! other node (`closed`): stop a generator, silence an alarm.
 use co_core::Aabb;
 use std::collections::{HashMap, VecDeque};
 
@@ -24,6 +28,8 @@ pub enum PowerKind {
     Lamp,
     Alarm,
     Other,
+    /// Commands its `links`, carries nothing (wave 8).
+    Breaker,
 }
 
 impl PowerKind {
@@ -42,7 +48,7 @@ pub struct PowerNode {
     pub conductivity: f32,
     pub hp: f32,
     pub alive: bool,
-    /// Switch position (ignored for other kinds).
+    /// Position of its switch. Everything is closed until a hand opens it.
     pub closed: bool,
     pub shorted: bool,
     pub wet: bool,
@@ -58,11 +64,12 @@ impl PowerNode {
             PowerKind::Lamp => 60.0,
             PowerKind::Alarm => 150.0,
             PowerKind::Other => 200.0,
+            PowerKind::Breaker => 120.0,
         };
         Self { id, kind, links, aabb, conductivity: 1.0, hp, alive: true, closed: true, shorted: false, wet: false, powered: false }
     }
     fn conducts(&self) -> bool {
-        self.alive && !self.shorted && self.conductivity >= MIN_CONDUCTIVITY && (self.kind != PowerKind::Switch || self.closed)
+        self.alive && !self.shorted && self.conductivity >= MIN_CONDUCTIVITY && self.closed
     }
 }
 
@@ -100,9 +107,12 @@ impl PowerGraph {
         let n = self.nodes.len();
         self.adj = vec![Vec::new(); n];
         for i in 0..n {
+            if self.nodes[i].kind == PowerKind::Breaker {
+                continue;
+            }
             for l in self.nodes[i].links.clone() {
                 if let Some(&j) = self.index.get(&l) {
-                    if i != j && !self.adj[i].contains(&j) {
+                    if i != j && self.nodes[j].kind != PowerKind::Breaker && !self.adj[i].contains(&j) {
                         self.adj[i].push(j);
                         self.adj[j].push(i);
                     }
@@ -169,12 +179,24 @@ impl PowerGraph {
         }
     }
 
+    /// Nodes an open or shot breaker keeps dead.
+    fn barred(&self) -> Vec<bool> {
+        let mut bar = vec![false; self.nodes.len()];
+        for b in self.nodes.iter().filter(|b| b.kind == PowerKind::Breaker && !(b.alive && b.closed)) {
+            for j in b.links.iter().filter_map(|l| self.index.get(l)) {
+                bar[*j] = true;
+            }
+        }
+        bar
+    }
+
     fn flood(&self) -> Vec<bool> {
         let n = self.nodes.len();
+        let bar = self.barred();
         let mut on = vec![false; n];
         let mut q = VecDeque::new();
         for i in 0..n {
-            if self.nodes[i].kind == PowerKind::Generator && self.nodes[i].conducts() {
+            if self.nodes[i].kind == PowerKind::Generator && self.nodes[i].conducts() && !bar[i] {
                 on[i] = true;
                 q.push_back(i);
             }
@@ -185,10 +207,10 @@ impl PowerGraph {
             }
             for &j in &self.adj[i] {
                 let nj = &self.nodes[j];
-                if on[j] {
+                if on[j] || bar[j] {
                     continue;
                 }
-                let receives = if nj.kind.passes() { nj.conducts() } else { nj.alive };
+                let receives = if nj.kind.passes() { nj.conducts() } else { nj.alive && nj.closed };
                 if receives {
                     on[j] = true;
                     q.push_back(j);
@@ -198,7 +220,7 @@ impl PowerGraph {
         // Mains: sinks never wired to a generator stay on while alive.
         for i in 0..n {
             let nd = &self.nodes[i];
-            if !self.wired[i] && !nd.kind.passes() && nd.alive {
+            if !self.wired[i] && !nd.kind.passes() && nd.alive && nd.closed && !bar[i] {
                 on[i] = true;
             }
         }
@@ -229,5 +251,55 @@ impl PowerGraph {
 
     pub fn powered_count(&self, kind: PowerKind) -> usize {
         self.nodes.iter().filter(|n| n.kind == kind && n.powered).count()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use co_core::Vec3;
+
+    /// 1 generator - 2 switch - 3 lamp, 4 alarm; 5 a lamp on the mains; 6 fuse box over 3 4 5; 7 wall switch over 5.
+    fn house() -> PowerGraph {
+        let b = Aabb::from_center_half(Vec3::ZERO, Vec3::splat(0.1));
+        let mut g = PowerGraph::new();
+        use PowerKind::*;
+        for (id, k, l) in [(1, Generator, vec![2, 4]), (2, Switch, vec![3]), (3, Lamp, vec![]), (4, Alarm, vec![]), (5, Lamp, vec![]), (6, Breaker, vec![3, 4, 5]), (7, Breaker, vec![5])] {
+            g.add(PowerNode::new(id, k, b, l));
+        }
+        g.recompute();
+        g
+    }
+    fn lit(g: &mut PowerGraph) -> [bool; 3] {
+        g.recompute();
+        [3, 4, 5].map(|i| g.is_powered(i))
+    }
+
+    #[test]
+    fn a_breaker_commands_and_carries_nothing() {
+        let mut g = house();
+        assert_eq!(lit(&mut g), [true; 3], "a breaker that is closed changes nothing, lamp 5 stays on the mains");
+        g.set_switch(6, false);
+        assert_eq!(lit(&mut g), [false; 3]);
+        g.set_switch(6, true);
+        g.set_switch(7, false);
+        assert_eq!(lit(&mut g), [true, true, false]);
+        g.set_switch(6, false);
+        g.set_switch(6, true);
+        assert_eq!(lit(&mut g), [true, true, false], "the wall switch stays where the hand left it");
+        g.cut(6);
+        assert_eq!(lit(&mut g), [false; 3], "a shot fuse box is dark for good");
+    }
+
+    #[test]
+    fn a_hand_may_stop_a_generator_and_silence_an_alarm() {
+        let mut g = house();
+        g.set_switch(4, false);
+        assert_eq!(lit(&mut g), [true, false, true]);
+        g.set_switch(4, true);
+        g.set_switch(1, false);
+        assert_eq!(lit(&mut g), [false, false, true]);
+        g.set_switch(1, true);
+        assert_eq!(lit(&mut g), [true; 3]);
     }
 }

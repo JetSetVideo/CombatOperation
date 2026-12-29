@@ -1,0 +1,2 @@
+- 29 Dec 11:15 DISK: it was full at 11:08 (0.9 GB) and that killed RAIN; RAIN is restarted. All lanes: no second target folder, one copied game binary at most, delete scratch frames after
+  looking (`scratch/w8/<lane>`, `light8`, `gait8`), keep only pictures you cite. A guard empties `target/debug/incremental` under 7 GB free, so one build may be slower. Never delete anything outside your own folder.

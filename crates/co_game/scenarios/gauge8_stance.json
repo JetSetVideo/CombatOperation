@@ -1,0 +1,1 @@
+{"duration": 6, "god": true, "shot_every": 0, "shots_at": [1.0, 3.2, 5.4], "keys": [{"t": 0, "label": "stand"}, {"t": 1.6, "crouch": true, "label": "crouch"}, {"t": 1.9, "label": "crouched"}, {"t": 3.8, "prone": true, "label": "prone"}, {"t": 4.1, "label": "flat"}]}

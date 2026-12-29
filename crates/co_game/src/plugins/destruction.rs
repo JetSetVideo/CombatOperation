@@ -69,6 +69,20 @@ pub struct DWorld {
     interactive_dirty: bool,
 }
 
+impl DWorld {
+    /// Wave 8 (S1): a hand moves the switch of this node; lamps, sirens and lights follow in this frame's `CoSet::Destruction`.
+    pub fn throw_switch(&mut self, id: u32, closed: bool) {
+        self.w.set_switch(id, closed);
+        self.interactive_dirty = true;
+    }
+}
+
+/// Size of a box of `switches8` in the world's axes.
+fn box_size(b: &co_world::maps::switches8::Box8) -> Vec3 {
+    let [w, h, d] = b.kind.size();
+    if b.out.x.abs() > 0.5 { Vec3::new(d, h, w) } else { Vec3::new(w, h, d) }
+}
+
 #[derive(Resource)]
 struct DAssets {
     cube: Handle<Mesh>,
@@ -194,7 +208,11 @@ fn build_world(mut commands: Commands, args: Res<crate::cli::Args>, solids: Res<
     let body = if w6_off("F2") {
         HashMap::new()
     } else {
-        co_world::maps::level(args.mission).or_else(|| co_world::maps::level(0)).map(|l| l.interactives.iter().map(|i| (i.id, (i.size, i.material))).collect()).unwrap_or_default()
+        co_world::maps::level(args.mission).or_else(|| co_world::maps::level(0)).map(|l| {
+            // S1: the boxes of `switches.rs` can be shot like the switches of the level.
+            let hung = if w8_off("S1") { vec![] } else { co_world::maps::switches8::boxes(&l) };
+            l.interactives.iter().map(|i| (i.id, (i.size, i.material))).chain(hung.iter().map(|b| (b.id, (box_size(b), MaterialId::SheetMetal)))).collect()
+        }).unwrap_or_default()
     };
     commands.insert_resource(DWorld {
         body,
@@ -250,6 +268,7 @@ fn register_interactives(
         let pk = match ic.kind {
             InteractiveKind::Generator => Some(PowerKind::Generator),
             InteractiveKind::ElectricCable => Some(PowerKind::Cable),
+            InteractiveKind::LightSwitch if super::switches::is_box(ic.id) => Some(PowerKind::Breaker),
             InteractiveKind::LightSwitch => Some(PowerKind::Switch),
             InteractiveKind::Lamp => Some(PowerKind::Lamp),
             InteractiveKind::Alarm => Some(PowerKind::Alarm),
@@ -258,7 +277,7 @@ fn register_interactives(
         };
         if let Some(kind) = pk {
             let mut n = PowerNode::new(ic.id, kind, aabb, ic.links.clone());
-            n.closed = ic.on || kind != PowerKind::Switch;
+            n.closed = ic.on || !matches!(kind, PowerKind::Switch | PowerKind::Breaker);
             dw.w.add_power_node(n);
             dw.nodes.insert(ic.id, e);
             if let Some(s) = solid {
@@ -663,7 +682,7 @@ fn sync_power(
     for (&id, &e) in dw.nodes.iter() {
         let Ok(mut ic) = ics.get_mut(e) else { continue };
         if let Some(n) = dw.w.power.get(id) {
-            let on = if n.kind == PowerKind::Switch { n.closed && n.alive } else { n.powered };
+            let on = if matches!(n.kind, PowerKind::Switch | PowerKind::Breaker) { n.closed && n.alive } else { n.powered };
             if ic.on != on {
                 ic.on = on;
             }
@@ -810,4 +829,17 @@ mod tests {
         let bangs = w.resource_mut::<Events<SimEvent>>().drain().filter(|e| matches!(e.0, GameEvent::Noise { kind: NoiseKind::Explosion, .. })).count();
         assert_eq!(bangs, 1, "and it is heard once");
     }
+}
+
+/// Power only, for the tests of `switches.rs`: the real graph, the real `sync_power`, nothing to break.
+#[cfg(test)]
+pub(super) fn power_bench(w: &mut World, s: &mut Schedule, nodes: Vec<(Entity, PowerNode)>) {
+    let mut d = DWorld { w: DestructionWorld::new(&[]), piece_to_ws: vec![], parent_mat: HashMap::new(), nodes: HashMap::new(), body: HashMap::new(), node_solid: HashMap::new(), explosive_of: HashMap::new(), registered: HashSet::new(), dead_nodes: HashSet::new(), interactive_dirty: true };
+    for (e, n) in nodes {
+        d.nodes.insert(n.id, e);
+        d.w.add_power_node(n);
+    }
+    w.insert_resource(d);
+    w.init_resource::<Pools>();
+    s.add_systems((|mut d: ResMut<DWorld>| { d.w.step(0.016); }, sync_power).chain().in_set(CoSet::Destruction));
 }

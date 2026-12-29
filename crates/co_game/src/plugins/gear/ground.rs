@@ -42,7 +42,7 @@ pub fn plugin(app: &mut App) {
 
 /// Bent twin of every gun mesh group, by model index.
 #[derive(Resource)]
-struct Broken(Vec<[Option<Handle<Mesh>>; 3]>);
+struct Broken(Vec<[Option<Handle<Mesh>>; 3]>, Vec<Handle<Mesh>>);
 
 fn build_broken(mut commands: Commands, a: Option<Res<GearAssets>>, mut meshes: ResMut<Assets<Mesh>>) {
     let Some(a) = a else { return };
@@ -51,12 +51,14 @@ fn build_broken(mut commands: Commands, a: Option<Res<GearAssets>>, mut meshes: 
         [PartMat::Metal, PartMat::Furniture, PartMat::Accent].map(|g| group_mesh(&spec, g).map(|x| meshes.add(x)))
     });
     let v = v.collect();
-    commands.insert_resource(Broken(v));
+    // Wave 8 (G1): the drawn gun, cut through.
+    let v8 = a.models.iter().filter(|m| !m.looks.is_empty()).map(|m| meshes.add(super::work::broken(&m.spec))).collect();
+    commands.insert_resource(Broken(v, v8));
 }
 
 /// Put gun `model` into the world. `place` = butt and rotation, as everywhere in GEAR.
 #[allow(clippy::too_many_arguments)]
-fn throw(commands: &mut Commands, a: &GearAssets, bent: &Broken, model: usize, broken: bool, place: (Vec3, Quat), vel: Vec3, spin: Vec3) {
+fn throw(commands: &mut Commands, a: &GearAssets, bent: &Broken, model: usize, look: usize, broken: bool, place: (Vec3, Quat), vel: Vec3, spin: Vec3) {
     let m = &a.models[model];
     let half = Vec3::new(0.0, 0.0, -m.spec.length * 0.5);
     let centre = place.0 + place.1 * half;
@@ -65,6 +67,11 @@ fn throw(commands: &mut Commands, a: &GearAssets, bent: &Broken, model: usize, b
     let root = commands
         .spawn((Name::new("GroundWeapon"), gun, Falling(DropBody::new(centre, place.1, vel, spin)), Transform::from_translation(centre).with_rotation(place.1), Visibility::Visible))
         .id();
+    if let Some(l) = m.looks.get(look) {
+        let mesh = if broken { bent.1[model].clone() } else { l.whole.clone() };
+        commands.spawn((Mesh3d(mesh), MeshMaterial3d(a.paint.clone()), Transform::from_translation(-half), ChildOf(root)));
+        return;
+    }
     let groups = if broken { &bent.0[model] } else { &m.meshes };
     for (g, mat) in [(0, a.metal.clone()), (1, a.furn[m.furn].clone()), (2, a.accent.clone())] {
         if let Some(mesh) = &groups[g] {
@@ -95,7 +102,7 @@ fn take_guns(
         let flat = Vec3::new(d.dir.x, 0.0, d.dir.z).normalize_or(Vec3::NEG_Z);
         let side = flat.cross(Vec3::Y);
         let k = (d.victim.0 as f32 * 1.7).sin();
-        throw(&mut commands, &a, &bent, gear.current, d.broken, place, flat * 2.3 + side * 0.9 * k + Vec3::Y * 2.6, Vec3::Y * 9.0 + side * 5.0);
+        throw(&mut commands, &a, &bent, gear.current, super::work::look_of(d.victim.0, false), d.broken, place, flat * 2.3 + side * 0.9 * k + Vec3::Y * 2.6, Vec3::Y * 9.0 + side * 5.0);
         grip.name.clear();
         grip.held = false;
         commands.entity(e).insert(EmptyHands);
@@ -115,12 +122,12 @@ fn rearm(mut commands: Commands, q: Query<(Entity, &WeaponGrip, &Health), With<E
 
 /// The gun of a dead man: `place_gear` starts the fall; from then on it is a `GroundWeapon` and his hand item is hidden.
 #[allow(clippy::type_complexity)]
-fn dead_mens_guns(mut commands: Commands, a: Option<Res<GearAssets>>, bent: Option<Res<Broken>>, q: Query<(Entity, &Gear, &Health), (Without<EmptyHands>, Without<Player>)>, items: Query<&Transform, With<GearItem>>) {
+fn dead_mens_guns(mut commands: Commands, a: Option<Res<GearAssets>>, bent: Option<Res<Broken>>, q: Query<(Entity, &Actor, &Gear, &Health), (Without<EmptyHands>, Without<Player>)>, items: Query<&Transform, With<GearItem>>) {
     let (Some(a), Some(bent)) = (a, bent) else { return };
-    for (e, gear, hp) in &q {
+    for (e, actor, gear, hp) in &q {
         let (false, Some(d)) = (hp.alive, &gear.drop) else { continue };
         let Ok(t) = items.get(gear.hand) else { continue };
-        throw(&mut commands, &a, &bent, gear.current, false, (t.translation, t.rotation), d.vel, d.spin);
+        throw(&mut commands, &a, &bent, gear.current, super::work::look_of(actor.id.0, false), false, (t.translation, t.rotation), d.vel, d.spin);
         commands.entity(e).insert(EmptyHands);
     }
 }

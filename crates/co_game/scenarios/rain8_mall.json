@@ -1,0 +1,4 @@
+{"mission": 9, "duration": 6.5, "god": true, "shot_every": 0, "shots_at": [1.6, 3.6, 5.6], "keys": [
+ {"t": 0.0, "cam": {"pos": [1.0, 1.8, 25.0], "look_at": [0.0, 2.0, -20.0], "fov": 65}, "label": "deep hall, no rain in it"},
+ {"t": 2.0, "cam": {"pos": [1.0, 1.8, 25.0], "look_at": [28.0, 2.0, 0.0], "fov": 65}, "label": "along the shops"},
+ {"t": 4.0, "cam": {"pos": [0.0, 1.8, 8.0], "look_at": [0.0, 1.8, 45.0], "fov": 65}, "label": "from the hall out of the doors"}]}

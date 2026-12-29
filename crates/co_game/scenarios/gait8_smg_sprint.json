@@ -1,0 +1,66 @@
+{
+ "duration": 11.0,
+ "mission": 0,
+ "god": true,
+ "shot_every": 0.07,
+ "shots_at": [],
+ "keys": [
+  {
+   "t": 0.0,
+   "slot": 1,
+   "goto": [
+    0.0,
+    0,
+    22.0
+   ],
+   "wait": true,
+   "wait_max": 10,
+   "aim_at": "point:0,1.45,-40",
+   "label": "ready"
+  },
+  {
+   "t": 1.4,
+   "slot": 1,
+   "goto": [
+    0.0,
+    0.0,
+    6.0
+   ],
+   "sprint": true,
+   "wait": true,
+   "wait_max": 12,
+   "cam": {
+    "pos": [
+     4.0,
+     1.35,
+     14.0
+    ],
+    "look_at": [
+     0.0,
+     0.98,
+     14.0
+    ],
+    "fov": 44
+   },
+   "label": "smg_sprint"
+  },
+  {
+   "t": 2.4,
+   "slot": 1,
+   "cam": {
+    "pos": [
+     4.0,
+     1.35,
+     14.0
+    ],
+    "look_at": [
+     0.0,
+     0.98,
+     14.0
+    ],
+    "fov": 44
+   },
+   "label": "stop"
+  }
+ ]
+}

@@ -33,6 +33,10 @@ struct InkSettings {
     i: vec4<f32>,
     // wave 6 seat (LETTER-16): x hand-drawn accidents 0 clean, 1 hand, 1.4 lavish; yzw reserved; unread until lane FX draws them
     j: vec4<f32>,
+    // wave 8 (P1): brush of the level: x half width of a shadow border px @1800 (0 = none), y taper, z dryness, w opacity
+    k: vec4<f32>,
+    // x wobble px, y half tone (0 dots, 1 hatch, 2 wash, 3 empty)
+    l: vec4<f32>,
 }
 @group(0) @binding(4) var<uniform> s: InkSettings;
 @group(0) @binding(5) var<uniform> view: View;

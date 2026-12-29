@@ -1,0 +1,198 @@
+{
+ "duration": 73,
+ "shot_every": 1.0,
+ "mission": 7,
+ "keys": [
+  {
+   "goto": [
+    -7.25,
+    0.0,
+    -16.25
+   ],
+   "wait": true,
+   "t": 0.2,
+   "label": "wp39->73",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -11.25,
+    0.0,
+    -20.25
+   ],
+   "wait": true,
+   "t": 0.35,
+   "label": "wp40->73",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -12.25,
+    0.0,
+    -22.25
+   ],
+   "wait": true,
+   "t": 0.5,
+   "label": "wp41->73",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -12.25,
+    0.0,
+    -29.25
+   ],
+   "wait": true,
+   "t": 0.65,
+   "label": "wp42->73",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -18.25,
+    0.0,
+    -35.25
+   ],
+   "wait": true,
+   "t": 0.8,
+   "label": "wp43->73",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -19.25,
+    0.0,
+    -35.75
+   ],
+   "wait": true,
+   "t": 0.95,
+   "label": "wp44->73",
+   "wait_max": 12.5
+  },
+  {
+   "goto": [
+    -28.25,
+    0.0,
+    -35.75
+   ],
+   "sneak": true,
+   "wait": true,
+   "t": 1.1,
+   "label": "wp45->73 sne",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -37.25,
+    0.0,
+    -35.75
+   ],
+   "sneak": true,
+   "wait": true,
+   "t": 1.25,
+   "label": "wp46->73 sne",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -45.25,
+    0.0,
+    -35.75
+   ],
+   "sneak": true,
+   "wait": true,
+   "t": 1.4,
+   "label": "wp47->73 sne",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -45.75,
+    0.0,
+    -34.75
+   ],
+   "sneak": true,
+   "wait": true,
+   "t": 1.55,
+   "label": "wp48->73 sne",
+   "wait_max": 12.5
+  },
+  {
+   "goto": [
+    -45.75,
+    0.0,
+    -27.25
+   ],
+   "sneak": true,
+   "wait": true,
+   "t": 1.7,
+   "label": "wp49->73 sne",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -46.25,
+    0.0,
+    -26.25
+   ],
+   "sneak": true,
+   "wait": true,
+   "t": 1.85,
+   "label": "wp50->73 sne",
+   "wait_max": 12.5
+  },
+  {
+   "goto": [
+    -46.25,
+    0.0,
+    -24.25
+   ],
+   "sneak": true,
+   "wait": true,
+   "t": 2.0,
+   "label": "wp51->73 sne",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -47.25,
+    0.0,
+    -24.25
+   ],
+   "sneak": true,
+   "crouch": true,
+   "wait": true,
+   "t": 2.15,
+   "label": "wp52->73 sne",
+   "wait_max": 12.0
+  },
+  {
+   "goto": [
+    -47.25,
+    0.0,
+    -21.25
+   ],
+   "sneak": true,
+   "wait": true,
+   "t": 2.3,
+   "label": "wp53->73 sne",
+   "wait_max": 15
+  },
+  {
+   "goto": [
+    -46.25,
+    0.0,
+    -21.25
+   ],
+   "sneak": true,
+   "wait": true,
+   "t": 2.45,
+   "label": "wp54->73 sne",
+   "wait_max": 12.0
+  },
+  {
+   "t": 2.6,
+   "label": "ARRIVED"
+  }
+ ]
+}

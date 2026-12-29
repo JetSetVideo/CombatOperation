@@ -1,0 +1,117 @@
+{
+ "_comment": "N1. CO_AI_TEST_ALARM=5 CO_AI_PASSIVE=1 [CO_AI_DEBUG=1]: the alarm names the place where the agent stands at 5 s; he walks off behind the wall; the guards search that place, not him.",
+ "duration": 46,
+ "shot_every": 2.0,
+ "mission": 0,
+ "god": true,
+ "keys": [
+  {
+   "t": 0,
+   "goto": [
+    0,
+    0,
+    -1
+   ],
+   "sprint": true,
+   "label": "walks in"
+  },
+  {
+   "t": 5.3,
+   "goto": [
+    18,
+    0,
+    24
+   ],
+   "sprint": true,
+   "label": "alarm, off he goes"
+  },
+  {
+   "t": 12,
+   "goto": [
+    18,
+    0,
+    24
+   ],
+   "cam": {
+    "pos": [
+     -29,
+     12,
+     -12
+    ],
+    "look_at": [
+     -12.5,
+     0,
+     -24
+    ],
+    "fov": 58
+   },
+   "label": "search"
+  },
+  {
+   "t": 24,
+   "goto": [
+    18,
+    0,
+    24
+   ],
+   "cam": {
+    "pos": [
+     -29,
+     12,
+     -12
+    ],
+    "look_at": [
+     -12.5,
+     0,
+     -24
+    ],
+    "fov": 58
+   },
+   "label": "search"
+  },
+  {
+   "t": 36,
+   "goto": [
+    18,
+    0,
+    24
+   ],
+   "cam": {
+    "pos": [
+     -29,
+     12,
+     -12
+    ],
+    "look_at": [
+     -12.5,
+     0,
+     -24
+    ],
+    "fov": 58
+   },
+   "label": "search"
+  },
+  {
+   "t": 45,
+   "goto": [
+    18,
+    0,
+    24
+   ],
+   "cam": {
+    "pos": [
+     -29,
+     12,
+     -12
+    ],
+    "look_at": [
+     -12.5,
+     0,
+     -24
+    ],
+    "fov": 58
+   },
+   "label": "search"
+  }
+ ]
+}

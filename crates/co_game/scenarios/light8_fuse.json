@@ -1,0 +1,30 @@
+{
+ "duration": 5,
+ "shot_every": 0,
+ "shots_at": [
+  1.2,
+  4.4
+ ],
+ "mission": 0,
+ "night": true,
+ "god": true,
+ "keys": [
+  {
+   "t": 0,
+   "label": "before"
+  },
+  {
+   "t": 1.6,
+   "label": "hand",
+   "interact": true
+  },
+  {
+   "t": 1.9,
+   "label": "release"
+  },
+  {
+   "t": 3.6,
+   "label": "after"
+  }
+ ]
+}

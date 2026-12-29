@@ -18,6 +18,7 @@ use crate::state::*;
 use bevy::prelude::*;
 
 mod falls;
+pub mod hands8;
 use co_core::events::NoiseKind;
 use co_core::{Aabb, GameEvent, MaterialId};
 use co_motion::{FootfallKind, Gait as MGait, GripInput, LoadMults, MotionExtra, MotionInput, MotionState, Ragdoll, Stance as MStance};
@@ -27,6 +28,12 @@ pub struct AnimationPlugin;
 impl Plugin for AnimationPlugin {
     fn build(&self, app: &mut App) {
         app.add_event::<DogGrip>().add_systems(Update, (attach_motion, falls::falls, falls::dog_grips, animate).chain().in_set(CoSet::Animation));
+        if !w8_off("A1") {
+            app.add_systems(Update, hands8::turn_palms.after(super::rig::update_rigs).in_set(CoSet::Rig));
+            if hands8::wanted_test() {
+                app.add_systems(Update, hands8::play_test.after(CoSet::Script).before(CoSet::Movement));
+            }
+        }
     }
 }
 
@@ -259,7 +266,7 @@ fn animate(
         (Option<&mut PoseTwistC>, Option<&mut DogHold>),
     )>,
     mut m6_clock: Local<f32>,
-    (mut test_raise, mut joints, mut floors): (Local<Option<Option<[f32; 3]>>>, Local<Option<bool>>, Local<Vec<Aabb>>),
+    (mut test_raise, mut joints, mut floors, hand_work, mut weights, mut touched): (Local<Option<Option<[f32; 3]>>>, Local<Option<bool>>, Local<Vec<Aabb>>, Res<HandWork>, Local<hands8::Weights>, Local<bool>),
 ) {
     let t0 = std::time::Instant::now();
     *frame_no += 1;
@@ -557,6 +564,10 @@ fn animate(
             Some(g) => Some(super::player::grip_input(g)),
             None => fake,
         };
+        // Wave 8: A2 the arms of a run by the weapon, A1 the agent's working hand.
+        let gun_kg = gun_key.map_or(0.0, |k| weights.kg(k));
+        let knife = is_player && (hands8::forced_free() || tele.counters.get("arms6_knife01").is_some_and(|v| *v > 0.5));
+        let work = if is_player { hands8::work_in(&hand_work, grip_in.is_some_and(|g| g.held && g.length_m > 0.0) && !knife) } else { None };
         let input = MotionInput {
             position: root,
             velocity: k.velocity,
@@ -573,7 +584,7 @@ fn animate(
             loadout_bulk: lo.map_or(0.0, |l| l.bulk),
             landing_speed: k.landing_speed,
             ground: &ground,
-            extra: MotionExtra { mults, limp, grip: grip_in, npc: !is_player, rank, old_twist: super::player::old_strafe(), joints: *joints.get_or_insert_with(|| !w6_off("B1")), ..Default::default() },
+            extra: MotionExtra { mults, limp, grip: grip_in, npc: !is_player, rank, old_twist: super::player::old_strafe(), joints: *joints.get_or_insert_with(|| !w6_off("B1")), carry8: !w8_off("A2"), gun_kg, free_hands: knife, work, ..Default::default() },
         };
         // Long frames (load): substeps of <= 0.05 s with the root interpolated along the frame's
         // motion, so the gait clock keeps pace with the controller (BUG-011) and every foot plant
@@ -766,6 +777,7 @@ fn animate(
             tele.set("motion3.recoil", st.recoil.x as f64);
             tele.set("motion3.flinch", st.hits.flinch as f64);
             tele.set("motion3.sprint", st.sprint as f64);
+            hands8::publish(&mut tele, st, &hand_work, &mut touched);
             // MOTION5 (H1) sprint carry: 0 not sprinting, 1 port arms (rifles: muzzle up across the chest),
             // 2 two-hand low ready (SMGs / carbines / handguns), 3 weapon away (switching).
             tele.set("motion5.sprint_carry", match grip_in {

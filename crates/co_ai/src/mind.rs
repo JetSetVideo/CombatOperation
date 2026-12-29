@@ -59,6 +59,12 @@ pub enum Cause {
     Shadow,
     /// A dart: a direction, no position.
     Sting,
+    /// Wave 8 (N2): a searchlight held him; a room went dark; a door is not as it was left; a siren died; a friend is not at his post.
+    Beam,
+    Dark,
+    Door,
+    Siren,
+    Missing,
 }
 
 impl Cause {
@@ -74,6 +80,11 @@ impl Cause {
             Cause::Ally => "ally",
             Cause::Shadow => "shadow",
             Cause::Sting => "sting",
+            Cause::Beam => "beam",
+            Cause::Dark => "dark",
+            Cause::Door => "door",
+            Cause::Siren => "siren",
+            Cause::Missing => "missing",
         }
     }
 }
@@ -148,6 +159,12 @@ pub struct Stimuli {
     pub sting: Option<Vec3>,
     /// A man lies there (noticed, not checked yet).
     pub body: Option<Vec3>,
+    /// N2: something is not as it should be: at least this level, there, why.
+    pub odd: Option<(f32, Vec3, Cause)>,
+    /// N1: a friend who searches too told him a better place and how old it is. Changes no level.
+    pub word: Option<(Vec3, f32)>,
+    /// N1: this place is only a guess, and this is how sure he is. Counts for whatever stimulus names exactly this place.
+    pub guess: Option<(Vec3, f32)>,
 }
 
 /// A shadow alone never raises the level past this: Searching, not Alerted.
@@ -170,9 +187,25 @@ pub struct Mind {
     pub seeing: bool,
     /// He was hit, found a body or was called by the alarm since he last calmed down: no more challenges.
     pub provoked: bool,
+    /// N1: what told him `last_known`; the last place he SAW the agent, how he moved there, how long ago.
+    pub known_by: Cause,
+    pub seen_at: Option<Vec3>,
+    pub seen_v: Vec3,
+    pub seen_age: f32,
+    /// Where the last footstep he heard fell.
+    pub step_at: Option<Vec3>,
+    /// `last_known` is a guess: never surer than this.
+    pub known_cap: Option<f32>,
 }
 
 impl Mind {
+    fn learn(&mut self, pos: Vec3, by: Cause) {
+        self.last_known = Some(pos);
+        self.last_known_age = 0.0;
+        self.known_by = by;
+        self.known_cap = None;
+    }
+
     /// The challenge is over (or was broken): Combat now.
     pub fn fight(&mut self) {
         self.level = 1.0;
@@ -208,14 +241,19 @@ impl Mind {
     pub fn step(&mut self, dt: f32, s: &Stimuli, p: &MindParams) {
         self.state_time += dt;
         self.last_known_age += dt;
+        self.seen_age += dt;
         self.since_stimulus += dt;
         self.seeing = s.sight > p.sight_floor;
         if self.seeing {
             let mult = if self.state >= Alert::Searching { p.alert_sight_mult } else { 1.0 };
             self.level += p.sight_gain * mult * s.sight * dt;
             if let Some(pos) = s.sight_pos {
-                self.last_known = Some(pos);
-                self.last_known_age = 0.0;
+                self.learn(pos, Cause::Sight);
+                match self.seen_at {
+                    Some(p) if self.seen_age < 0.3 && dt > 0.0 => self.seen_v += ((pos - p) / self.seen_age.max(dt) - self.seen_v) * (1.0 - (-dt / 0.25).exp()),
+                    _ => self.seen_v = Vec3::ZERO,
+                }
+                (self.seen_at, self.seen_age) = (Some(pos), 0.0);
             }
             self.since_stimulus = 0.0;
             self.cause = Cause::Sight;
@@ -232,8 +270,7 @@ impl Mind {
             }
             if let Some(pos) = s.hear_pos {
                 if !self.seeing {
-                    self.last_known = Some(pos);
-                    self.last_known_age = 0.0;
+                    self.learn(pos, Cause::Hearing);
                     self.cause = Cause::Hearing;
                 }
             }
@@ -246,8 +283,7 @@ impl Mind {
             }
             if self.state <= Alert::Searching {
                 if let Some(pos) = s.shadow_pos {
-                    self.last_known = Some(pos);
-                    self.last_known_age = 0.0;
+                    self.learn(pos, Cause::Shadow);
                 }
                 self.cause = Cause::Shadow;
             }
@@ -257,19 +293,30 @@ impl Mind {
             if let Some(pos) = ev {
                 self.level = self.level.max(lvl);
                 if !self.seeing {
-                    self.last_known = Some(pos);
-                    self.last_known_age = 0.0;
+                    self.learn(pos, cause);
                     self.cause = cause;
                 }
                 self.since_stimulus = 0.0;
             }
         }
+        if let Some((lvl, pos, cause)) = s.odd {
+            self.level = self.level.max(lvl);
+            // Whoever fights or hunts already has better things to go by, except a searchlight.
+            if !self.seeing && (self.state <= Alert::Suspicious || cause == Cause::Beam) {
+                self.learn(pos, cause);
+                self.cause = cause;
+            }
+            self.since_stimulus = 0.0;
+        }
+        if let (Some((pos, age)), false) = (s.word, self.seeing) {
+            self.learn(pos, Cause::Ally);
+            self.last_known_age = age;
+        }
         for (ev, cause) in [(s.corpse, Cause::Corpse), (s.alarm, Cause::Alarm)] {
             if let Some(pos) = ev {
                 self.level = self.level.max(0.82);
                 if !self.seeing {
-                    self.last_known = Some(pos);
-                    self.last_known_age = 0.0;
+                    self.learn(pos, cause);
                 }
                 self.cause = cause;
                 self.since_stimulus = 0.0;
@@ -281,8 +328,7 @@ impl Mind {
             if lvl > self.level {
                 self.level = lvl;
                 if !self.seeing {
-                    self.last_known = Some(pos);
-                    self.last_known_age = 0.0;
+                    self.learn(pos, Cause::Ally);
                 }
                 self.cause = Cause::Ally;
                 self.since_stimulus = 0.0;
@@ -290,13 +336,17 @@ impl Mind {
         }
         if let Some(pos) = s.hit {
             self.level = 1.0;
-            self.last_known = Some(pos);
-            self.last_known_age = 0.0;
+            self.learn(pos, Cause::Hit);
             self.cause = Cause::Hit;
             self.since_stimulus = 0.0;
             self.unseen_time = 0.0;
             self.provoked = true;
             self.set_state(Alert::Combat);
+        }
+        if let Some((pos, sure)) = s.guess {
+            if self.last_known == Some(pos) && self.last_known_age == 0.0 {
+                self.known_cap = Some(sure);
+            }
         }
         let searching = self.state == Alert::Searching && self.state_time < p.search_hold_s;
         if !self.seeing && self.since_stimulus > p.memory_hold && !searching {
@@ -339,6 +389,7 @@ impl Mind {
         }
         if self.state == Alert::Unaware && self.level < 0.05 {
             self.last_known = None;
+            (self.known_by, self.seen_at, self.seen_v) = (Cause::None, None, Vec3::ZERO);
             self.cause = Cause::None;
             self.provoked = false;
         }

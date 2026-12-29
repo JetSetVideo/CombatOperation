@@ -1,0 +1,4 @@
+{"mission": 7, "duration": 6.5, "god": true, "shot_every": 0, "shots_at": [1.8, 3.2, 3.6, 4.0, 5.5], "keys": [
+ {"t": 0.0, "look": [0.0, -0.75], "cam": {"pos": [2.6, 2.0, 62.2], "look_at": [0.6, 0.0, 59.8], "fov": 50}, "label": "before"},
+ {"t": 2.6, "look": [0.0, -0.75], "fire": true, "cam": {"pos": [2.6, 2.0, 62.2], "look_at": [0.6, 0.0, 59.8], "fov": 50}, "label": "bullets in the puddle"},
+ {"t": 4.2, "cam": {"pos": [2.6, 2.0, 62.2], "look_at": [0.6, 0.0, 59.8], "fov": 50}, "label": "after"}]}

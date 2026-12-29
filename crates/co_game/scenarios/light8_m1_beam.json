@@ -1,0 +1,29 @@
+{
+ "duration": 3.0,
+ "shot_every": 0,
+ "shots_at": [
+  2.2
+ ],
+ "mission": 1,
+ "night": false,
+ "god": true,
+ "keys": [
+  {
+   "t": 0,
+   "label": "m1_beam",
+   "cam": {
+    "pos": [
+     23.5,
+     8.4,
+     -28
+    ],
+    "look_at": [
+     27,
+     7.0,
+     -33
+    ],
+    "fov": 50
+   }
+  }
+ ]
+}

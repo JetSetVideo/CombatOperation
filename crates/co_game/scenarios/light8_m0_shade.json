@@ -1,0 +1,29 @@
+{
+ "duration": 3.0,
+ "shot_every": 0,
+ "shots_at": [
+  2.2
+ ],
+ "mission": 0,
+ "night": true,
+ "god": true,
+ "keys": [
+  {
+   "t": 0,
+   "label": "m0_shade",
+   "cam": {
+    "pos": [
+     -16.8,
+     2.0,
+     6.6
+    ],
+    "look_at": [
+     -20,
+     1.0,
+     2
+    ],
+    "fov": 50
+   }
+  }
+ ]
+}

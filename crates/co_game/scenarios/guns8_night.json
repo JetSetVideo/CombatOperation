@@ -1,0 +1,23 @@
+{
+ "duration": 6,
+ "shot_every": 1000,
+ "shots_at": [
+  3.0,
+  5.6
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "label": "low ready",
+   "slot": 2,
+   "god": true
+  },
+  {
+   "t": 3.4,
+   "label": "aim",
+   "slot": 2,
+   "god": true,
+   "aim": true
+  }
+ ]
+}

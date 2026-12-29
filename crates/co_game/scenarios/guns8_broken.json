@@ -1,0 +1,28 @@
+{
+ "duration": 6.6,
+ "shot_every": 1000,
+ "shots_at": [
+  6.2
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "label": "ground",
+   "slot": 0,
+   "god": true,
+   "cam": {
+    "pos": [
+     -1.5,
+     2.6,
+     -11.6
+    ],
+    "look_at": [
+     -1.6,
+     0.0,
+     -12.8
+    ],
+    "fov": 60
+   }
+  }
+ ]
+}

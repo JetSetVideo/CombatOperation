@@ -1,0 +1,43 @@
+{
+ "_comment": "N2. CO_HUNT8_TEST=5,18 CO_AI_PASSIVE=1: a hand puts out the light over a guard of M0; he goes to the switch.",
+ "duration": 24,
+ "shot_every": 1.0,
+ "mission": 0,
+ "god": true,
+ "keys": [
+  {
+   "t": 0,
+   "cam": {
+    "pos": [
+     -3.5,
+     2.6,
+     -28.5
+    ],
+    "look_at": [
+     -9.6,
+     1.1,
+     -24.4
+    ],
+    "fov": 60
+   },
+   "label": "watch"
+  },
+  {
+   "t": 23,
+   "cam": {
+    "pos": [
+     -3.5,
+     2.6,
+     -28.5
+    ],
+    "look_at": [
+     -9.6,
+     1.1,
+     -24.4
+    ],
+    "fov": 60
+   },
+   "label": "end"
+  }
+ ]
+}

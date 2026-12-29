@@ -1,0 +1,7 @@
+{"mission": 7, "duration": 12.5, "god": true, "shot_every": 0, "shots_at": [1.6, 3.6, 5.6, 7.6, 9.6, 11.6], "keys": [
+ {"t": 0.0, "cam": {"pos": [26.0, 1.5, -13.6], "look_at": [28.5, 2.7, -16.6], "fov": 52}, "label": "eave from below"},
+ {"t": 2.0, "cam": {"pos": [27.0, 1.9, -13.4], "look_at": [28.2, 0.1, -16.2], "fov": 45}, "label": "drip line on the ground"},
+ {"t": 4.0, "cam": {"pos": [31.0, 1.7, -21.4], "look_at": [30.0, 1.4, -10.0], "fov": 60}, "label": "under the shed looking out"},
+ {"t": 6.0, "cam": {"pos": [0.5, 1.7, -43.5], "look_at": [0.0, 1.5, -30.0], "fov": 60}, "label": "inside the command hut, doorway"},
+ {"t": 8.0, "cam": {"pos": [0.6, 1.6, 62.3], "look_at": [0.6, 0.0, 59.8], "fov": 50}, "label": "puddle with rings"},
+ {"t": 10.0, "cam": {"pos": [-34.0, 2.2, -1.0], "look_at": [-30.0, 7.8, -5.0], "fov": 50}, "label": "tower thatch"}]}

@@ -1,0 +1,11 @@
+{"duration": 10.4, "mission": 8, "god": true, "shot_every": 0, "shots_at": [3.40, 4.20, 5.00, 5.80, 6.60, 7.40, 8.20, 9.00, 9.80],
+ "keys": [
+  {"t": 2.0, "label": "door outside 0", "cam": {"pos": [-7.10, 1.40, -2.25], "look_at": [-8.00, 1.15, -5.15], "fov": 58}},
+  {"t": 2.8, "label": "door outside 1", "cam": {"pos": [-7.10, 1.40, -8.05], "look_at": [-8.00, 1.15, -5.15], "fov": 58}},
+  {"t": 3.6, "label": "door inside 0", "cam": {"pos": [8.90, 1.40, -22.10], "look_at": [8.00, 1.15, -25.00], "fov": 58}},
+  {"t": 4.4, "label": "door inside 1", "cam": {"pos": [8.90, 1.40, -27.90], "look_at": [8.00, 1.15, -25.00], "fov": 58}},
+  {"t": 5.2, "label": "window outside 0", "cam": {"pos": [-9.10, 1.80, -47.75], "look_at": [-10.00, 1.55, -44.85], "fov": 58}},
+  {"t": 6.0, "label": "window outside 1", "cam": {"pos": [10.90, 1.80, -47.75], "look_at": [10.00, 1.55, -44.85], "fov": 58}},
+  {"t": 6.8, "label": "window inside 0", "cam": {"pos": [-9.10, 1.80, -41.95], "look_at": [-10.00, 1.55, -44.85], "fov": 58}},
+  {"t": 7.6, "label": "window inside 1", "cam": {"pos": [10.90, 1.80, -41.95], "look_at": [10.00, 1.55, -44.85], "fov": 58}},
+  {"t": 8.4, "label": "ceiling corner", "cam": {"pos": [-8.80, 2.10, -42.70], "look_at": [-8.00, 3.20, -44.70], "fov": 58}}]}

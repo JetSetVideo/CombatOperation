@@ -134,6 +134,98 @@ pub fn suppress_point(chest: Vec3, right: Vec3, rng: &mut Rng) -> AimPick {
     AimPick { point: chest + right * (side * lateral) + Vec3::Y * up, warning: true, spread_mult: 0.35 }
 }
 
+// ---------------------------------------------------------------- C2 (wave 8): one sight answer
+
+/// What stopped a look, or let it through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Why {
+    Clear,
+    /// Through panes or water, still seen.
+    Glass,
+    /// Walls, ground, shut doors, or too many panes.
+    Solid,
+    Smoke,
+    Leaves,
+}
+
+/// Answer to "does A see B": share of sight that arrives (0..1) and why.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seen {
+    pub pass: f32,
+    pub why: Why,
+}
+
+/// From this share on he is seen. Same number for lens, guard and radar.
+pub const SEEN_MIN: f32 = 0.5;
+
+impl Seen {
+    pub fn yes(&self) -> bool {
+        self.pass >= SEEN_MIN
+    }
+}
+
+/// What hangs in the air of the level now.
+#[derive(Clone, Copy)]
+pub struct Air<'a> {
+    pub smoke: &'a crate::SmokeField,
+    pub leaves: &'a crate::senses::foliage::Foliage,
+    /// s, the clock of the smoke.
+    pub now: f32,
+}
+
+/// Who looks. Only a guard in combat has a rule of his own: he keeps his eyes on the bush the agent went into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Eye {
+    Lens,
+    Guard { combat: bool },
+    /// The agent's own eye: who may stand on his radar.
+    Radar,
+}
+
+/// `visual_transmission` without its hole: that one goes on BEHIND a pane, so a wall that starts inside the pane's thickness was
+/// skipped, and one man saw another through a wall who could not see him. This one goes on just behind the pane's front.
+/// Goes away when `lib.rs` has the same line (asked on `comms/board-W8-CAM.md`).
+pub fn through<O: Occluder + ?Sized>(occ: &O, a: Vec3, b: Vec3) -> f32 {
+    const EPS: f32 = 1e-3;
+    let len = a.distance(b);
+    let dir = (b - a).normalize_or_zero();
+    let (mut at, mut t) = (0.0, 1.0);
+    for _ in 0..4 * crate::MAX_CROSSINGS {
+        let Some((m, h)) = occ.first_hit(&co_core::Ray { origin: a + dir * at, dir }, len - at) else { return t };
+        t *= m.props().transparency;
+        at += h.t_enter + EPS;
+        if t < 0.02 {
+            return 0.0;
+        }
+        if at >= len {
+            return t;
+        }
+    }
+    0.0
+}
+
+/// The one answer, on the law of the guards (solids, smoke, leaves from 3 m on).
+pub fn sight<O: Occluder + ?Sized>(who: Eye, occ: &O, air: Option<&Air>, a: Vec3, b: Vec3) -> Seen {
+    let solid = through(occ, a, b);
+    if solid < SEEN_MIN {
+        return Seen { pass: solid, why: Why::Solid };
+    }
+    let mut s = Seen { pass: solid, why: if solid < 0.999 { Why::Glass } else { Why::Clear } };
+    let Some(air) = air else { return s };
+    s.pass *= air.smoke.transmission(a, b, air.now);
+    if !s.yes() {
+        s.why = Why::Smoke;
+        return s;
+    }
+    if air.leaves.hides(a.distance(b), who == (Eye::Guard { combat: true })) {
+        s.pass *= air.leaves.transmission(a, b);
+        if !s.yes() {
+            s.why = Why::Leaves;
+        }
+    }
+    s
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -226,6 +318,43 @@ mod tests {
             let d = aim_dir(muzzle, pick.point, 6.0 * pick.spread_mult, &mut rng);
             let d = keep_off_body(muzzle, d, &pick, chest, head, 0.6);
             assert!(ray_miss(muzzle, d, chest) >= 0.6 && ray_miss(muzzle, d, head) >= 0.6, "shot {i} too close");
+        }
+    }
+
+    #[test]
+    fn a_wall_that_begins_inside_a_pane_hides_from_both_sides() {
+        let pane = (Aabb::new(Vec3::new(-1.0, 0.0, -0.05), Vec3::new(1.0, 3.0, 0.05)), MaterialId::Glass);
+        let wall = (Aabb::new(Vec3::new(-1.0, 0.0, 0.0), Vec3::new(1.0, 3.0, 0.4)), MaterialId::Concrete);
+        let occ = SolidList(vec![pane, wall]);
+        let (a, b) = (Vec3::new(0.0, 1.0, -5.0), Vec3::new(0.0, 1.0, 5.0));
+        assert_eq!((through(&occ, a, b), through(&occ, b, a)), (0.0, 0.0));
+        let clean = SolidList(vec![pane]);
+        assert_eq!(through(&clean, a, b), visual_transmission(&clean, a, b));
+    }
+
+    #[test]
+    fn one_look_through_wall_pane_smoke_and_leaves() {
+        use crate::senses::foliage::{Clump, Foliage};
+        let (a, b) = (Vec3::new(0.0, 1.6, 10.0), Vec3::new(0.0, 1.2, -10.0));
+        let wall = |m| SolidList(vec![(Aabb::from_center_half(Vec3::Y, Vec3::new(4.0, 2.0, 0.05)), m)]);
+        let (none, leaves0) = (crate::SmokeField::default(), Foliage::default());
+        let bush = Foliage(vec![Clump { center: Vec3::new(0.0, 1.0, -8.0), half: Vec3::splat(1.5), rot: co_core::Quat::IDENTITY }]);
+        let mut cloud = crate::SmokeField::default();
+        cloud.add(Vec3::new(0.0, 0.0, 3.0), 2.0, 20.0, 0.0);
+        let all = [Eye::Lens, Eye::Radar, Eye::Guard { combat: false }, Eye::Guard { combat: true }];
+        for who in all {
+            let look = |occ: &SolidList, smoke, leaves, p, q| sight(who, occ, Some(&Air { smoke, leaves, now: 5.0 }), p, q);
+            for (p, q) in [(a, b), (b, a)] {
+                let empty = SolidList::default();
+                assert_eq!(look(&empty, &none, &leaves0, p, q).why, Why::Clear);
+                assert_eq!(look(&wall(MaterialId::Concrete), &none, &leaves0, p, q).why, Why::Solid);
+                let g = look(&wall(MaterialId::Glass), &none, &leaves0, p, q);
+                assert!(g.yes() && g.why == Why::Glass);
+                let s = look(&empty, &cloud, &leaves0, p, q);
+                assert!(!s.yes() && s.why == Why::Smoke);
+                let l = look(&empty, &none, &bush, p, q);
+                assert_eq!(l.yes(), who == Eye::Guard { combat: true }, "{who:?}");
+            }
         }
     }
 }

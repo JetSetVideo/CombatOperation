@@ -1,0 +1,1 @@
+{"_comment": "W8 PAINT, static cameras outside / inside", "duration": 6.2, "shot_every": 0, "shots_at": [2.6, 5.7], "god": true, "keys": [{"t": 0.0, "label": "out", "cam": {"pos": [-14.6, 1.65, 10.96], "look_at": [-12, 1.05, 13.15], "fov": 60}}, {"t": 3.0, "label": "in", "cam": {"pos": [8.8, 1.7, -49], "look_at": [-5, 1.0, -39.5], "fov": 60}}]}

@@ -39,7 +39,8 @@ struct CelParams {
     // w = RENDER4 (H8) enemy distance-contrast strength
     p3: vec4<f32>,
     // wave 6 (F1): x breakup of the specular stamp (0 = off; wet stone, metal, ice only), y wet film 0..1 on faces that
-    // look up, z night sky dome 0..1 (walls darker than slopes and roofs; 0 = off), w reserved
+    // look up, z night sky dome 0..1 (walls darker than slopes and roofs; 0 = off), w half tone of the level (wave 8, P1):
+    // 0 dots, 1 hatch, 2 wash, 3 empty
     p4: vec4<f32>,
 }
 
@@ -238,14 +239,16 @@ fn fragment(
             }
             let uv = vec2<f32>(q.x + q.y, q.y - q.x) * 0.70710678 / (cel.p3.z * 0.01);
             let f = fract(uv) - vec2<f32>(0.5);
-            let dd = length(f);
-            let rr = sqrt(cov / PI);
+            // wave 8 (P1): the edge of a pool is printed the way of the level: dots, strokes, or two flat steps
+            let strokes = cel.p4.w > 0.5 && cel.p4.w < 1.5;
+            let dd = select(length(f), abs(f.y), strokes);
+            let rr = select(sqrt(cov / PI), 0.5 * cov, strokes);
             let aa = max(fwidth(dd), 1e-4);
             let dotm = 1.0 - smoothstep(rr - aa, rr + aa, dd);
             // cells under ~4 px (no moire in the distance) become ONE flat step half-way through the edge band
             // (H6, J25 #6: the wave-3 mean-tone fade was a smooth radial gradient at distance)
             let cpx = 1.0 / max(length(fwidth(uv)), 1e-4);
-            let m = mix(hard(cov, 0.5), dotm, smoothstep(3.0, 6.0, cpx));
+            let m = mix(hard(cov, 0.5), dotm, smoothstep(3.0, 6.0, cpx) * step(cel.p4.w, 1.5));
             col = mix(col, col * 1.8, m); // ring 2 / ring 1 = 3.6 / 2.0
         }
     }

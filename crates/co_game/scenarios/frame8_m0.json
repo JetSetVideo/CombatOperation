@@ -1,0 +1,6 @@
+{"duration": 6.4, "mission": 0, "god": true, "shot_every": 0, "shots_at": [3.40, 4.20, 5.00, 5.80],
+ "keys": [
+  {"t": 2.0, "label": "door outside 0", "cam": {"pos": [-7.10, 1.40, -21.10], "look_at": [-10.00, 1.15, -22.00], "fov": 58}},
+  {"t": 2.8, "label": "door inside 0", "cam": {"pos": [-12.90, 1.40, -21.10], "look_at": [-10.00, 1.15, -22.00], "fov": 58}},
+  {"t": 3.6, "label": "ceiling corner", "cam": {"pos": [-12.10, 1.40, -21.35], "look_at": [-10.10, 2.50, -20.55], "fov": 58}},
+  {"t": 4.4, "label": "eave 0", "cam": {"pos": [6.70, 6.65, -50.70], "look_at": [5.10, 7.85, -47.70], "fov": 58}}]}

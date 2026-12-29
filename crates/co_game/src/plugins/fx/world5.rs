@@ -27,6 +27,27 @@ pub fn level_weather(mission_id: u32) -> Weather {
     co_world::CANON.iter().find(|c| c.0 == mission_id).map(|c| c.7).unwrap_or(Weather::Clear)
 }
 
+/// R1: what falls from the sky at (x, z) lands on the topmost thing there. None = the camera would not see it: that is a roof
+/// over its head. Row off: the wave 6 ground under the camera.
+fn sky_floor(solids: &WorldSolids, x: f32, z: f32, eye: Vec3) -> Option<f32> {
+    if w8_off("R1") {
+        return Some(solids.ground_height(x, z, eye.y + 3.0));
+    }
+    let g = solids.ground_height(x, z, 1.0e4);
+    (g < eye.y + 0.4).then_some(g)
+}
+
+/// R1: breath shows out of doors, and in a building only under bare sheet metal: a shed, a wagon, nothing with a stove.
+fn breath_shows(solids: &WorldSolids, mouth: Vec3) -> bool {
+    if w8_off("R1") {
+        return true;
+    }
+    let law = co_core::enclosure::EnclosureLaw::default();
+    let mut p = co_core::enclosure::Probe::default();
+    let level = p.step(&law, mouth, co_core::enclosure::RAYS, 0.0, |o, d, m| solids.raycast(&co_core::Ray { origin: o, dir: d }, m).map(|h| h.1.t_enter));
+    level < 0.6 || solids.raycast(&co_core::Ray { origin: mouth, dir: Vec3::Y }, 25.0).is_some_and(|(i, _)| solids.solids[i].material == co_core::MaterialId::SheetMetal)
+}
+
 pub fn is_wet(w: Weather) -> bool {
     matches!(w, Weather::Rain | Weather::Storm)
 }
@@ -414,6 +435,10 @@ pub fn fx_w5_events(
             }
             GameEvent::Noise { pos, kind: NoiseKind::Explosion, loudness, .. } => blasts.push((*pos, 2.0 + loudness * 2.0)),
             GameEvent::Noise { pos, kind: NoiseKind::Footstep, loudness, .. } if pos.distance(cam_pos) < 22.0 && *loudness > 0.15 => {
+                // R1: a dry floor under a roof throws neither water nor snow nor street dust
+                if !w8_off("R1") && solids.raycast(&co_core::Ray { origin: *pos + Vec3::Y * 0.3, dir: Vec3::Y }, 25.0).is_some() {
+                    continue;
+                }
                 let hot_dry = w.ambient_c >= HOT_MIN_C && !is_wet(wx);
                 let (ink_k, n) = if is_wet(wx) {
                     (FxInk::Rain, 3)
@@ -581,7 +606,7 @@ pub fn fx_conditions(
     mut rng: ResMut<FxRng>,
     mut cx: ResMut<ComicFx>,
     mut w: ResMut<FxWorld5>,
-    res: (Res<WorldSolids>, Res<Palette>, Res<Time<Virtual>>),
+    res: (Res<WorldSolids>, Res<Palette>, Res<Time<Virtual>>, Res<crate::plugins::water::Wet>),
     cam: Query<&GlobalTransform, With<MainCamera>>,
     actors: Query<(&Actor, &GlobalTransform, Option<&Kinematics>, Option<&Health>, Option<&HitboxSet>, Option<&Player>)>,
     guns: Query<(&Actor, &WeaponGrip, Option<&WeaponHeat>, Option<&Player>)>,
@@ -589,7 +614,7 @@ pub fn fx_conditions(
     mut tel: ResMut<Telemetry>,
 ) {
     let t0 = Instant::now();
-    let (solids, palette, virt) = res;
+    let (solids, palette, virt, water) = res;
     let (st, rng, cx, w) = (&mut *st, &mut rng.0, &mut *cx, &mut *w);
     if cx.off || !w.init || virt.is_paused() {
         return;
@@ -665,8 +690,11 @@ pub fn fx_conditions(
         let a = yaw + rng.range(-0.9, 0.9);
         let d = rng.range(2.0, 16.0);
         let (x, z) = (cam_pos.x + a.sin() * d, cam_pos.z + a.cos() * d);
-        let g = solids.ground_height(x, z, cam_pos.y + 3.0);
+        let Some(g) = sky_floor(&solids, x, z, cam_pos) else { continue };
         let p = Vec3::new(x, g + 0.02, z);
+        if water.on_sheet(p) {
+            continue; // a river answers with a ring (R3)
+        }
         for k in 0..3 {
             let roll = (k as f32 - 1.0) * 0.55 + rng.range(-0.15, 0.15);
             st.emit(Particle { shape: FxShape::Quad, ink: FxInk::Rain, pos: p, vel: Vec3::new(-roll.sin(), 1.0, 0.0) * 0.6, grav: 0.6, life: 0.22, size: 0.018 + d * 0.0012, stretch: 3.5, roll, grow: 0.6, ..default() });
@@ -684,7 +712,7 @@ pub fn fx_conditions(
             let a = yaw + rng.range(-1.0, 1.0);
             let d = rng.range(3.0, 14.0);
             let (x, z) = (cam_pos.x + a.sin() * d, cam_pos.z + a.cos() * d);
-            let g = solids.ground_height(x, z, cam_pos.y + 3.0);
+            let Some(g) = sky_floor(&solids, x, z, cam_pos) else { continue };
             st.emit(Particle { shape: FxShape::Disc, ink: FxInk::Dust, pos: Vec3::new(x, g + rng.range(0.1, 1.4), z), vel: Vec3::new(0.6, 0.05, 0.25) + rand_dir(rng) * 0.15, drag: 0.3, life: rng.range(1.8, 2.6), size: rng.range(0.025, 0.045), ..default() });
             w.dust_motes += 1;
         }
@@ -716,8 +744,10 @@ pub fn fx_conditions(
             next.1 = clock + period * rng.range(0.85, 1.15);
             let head = hb.and_then(|h| h.parts.iter().find(|(b, _)| *b == co_core::BodyPart::Head).map(|(_, c)| (c.a + c.b) * 0.5)).unwrap_or(pos + Vec3::Y * if is_pl.is_some() { 1.6 } else { 1.62 });
             let f = kin.map(|k| Vec3::new(-k.body_yaw.sin(), 0.0, -k.body_yaw.cos())).unwrap_or(Vec3::NEG_Z);
-            breath(st, rng, head - Vec3::Y * 0.06 + f * 0.12, f, big);
-            w.breath_puffs += 1;
+            if breath_shows(&solids, head) {
+                breath(st, rng, head - Vec3::Y * 0.06 + f * 0.12, f, big);
+                w.breath_puffs += 1;
+            }
         }
     }
     // ---- barrel smoke from WeaponHeat (ARMS), + era HISS on over-heat
@@ -836,6 +866,28 @@ pub fn fx_conditions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rain_and_breath_know_a_roof() {
+        let slab = |a: [f32; 3], b: [f32; 3], m| Solid { aabb: co_core::Aabb::new(a.into(), b.into()), material: m, chunk: 0, alive: true, entity: None, surface: co_core::Surface::Stone };
+        use co_core::MaterialId as M;
+        let house = |m| {
+            let mut w = WorldSolids::default();
+            w.solids.push(slab([-4.0, 3.0, -4.0], [4.0, 3.2, 4.0], m));
+            for (a, b) in [([-4.0, 0.0, -4.0], [4.0, 3.0, -3.8]), ([-4.0, 0.0, 3.8], [4.0, 3.0, 4.0]), ([-4.0, 0.0, -4.0], [-3.8, 3.0, 4.0]), ([3.8, 0.0, -4.0], [4.0, 3.0, 4.0])] {
+                w.solids.push(slab(a, b, M::Brick));
+            }
+            w
+        };
+        let (eye, w) = (Vec3::new(0.0, 1.6, 0.0), house(M::Concrete));
+        // the camera stands in the room: no crown on its floor, one in the yard outside
+        assert_eq!(sky_floor(&w, 1.0, 1.0, eye), None);
+        assert_eq!(sky_floor(&w, 9.0, 1.0, eye), Some(0.0));
+        // from a tower the same roof is what the rain falls on
+        assert_eq!(sky_floor(&w, 1.0, 1.0, eye + Vec3::Y * 9.0), Some(3.2));
+        assert!(!breath_shows(&w, eye) && breath_shows(&w, Vec3::new(9.0, 1.6, 0.0)));
+        assert!(breath_shows(&house(M::SheetMetal), eye), "a tin shed has no stove");
+    }
 
     #[test]
     fn weather_and_climate_drive_the_conditions() {

@@ -1,0 +1,41 @@
+{
+ "duration": 6.5,
+ "mission": 0,
+ "god": true,
+ "shot_every": 0.05,
+ "shots_at": [],
+ "keys": [
+  {
+   "t": 0.0,
+   "slot": 2,
+   "aim_at": "point:-8.6,1.0,12",
+   "label": "wait"
+  },
+  {
+   "t": 3.0,
+   "slot": 2,
+   "interact": true,
+   "aim_at": "point:-8.6,1.0,12",
+   "label": "open"
+  },
+  {
+   "t": 3.12,
+   "slot": 2,
+   "aim_at": "point:-8.6,1.0,12",
+   "cam": {
+    "pos": [
+     -6.7,
+     1.5,
+     13.5
+    ],
+    "look_at": [
+     -8.75,
+     1.05,
+     12.5
+    ],
+    "fov": 46
+   },
+   "label": "opening"
+  }
+ ]
+}

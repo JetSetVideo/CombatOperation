@@ -1,0 +1,3 @@
+{"mission": 1, "duration": 4.5, "god": true, "shot_every": 0, "shots_at": [1.6, 3.6], "keys": [
+ {"t": 0.0, "cam": {"pos": [19.0, 1.7, 61.8], "look_at": [17.6, 3.0, 58.8], "fov": 50}, "label": "meltwater at the eave"},
+ {"t": 2.0, "cam": {"pos": [18.4, 1.9, 60.8], "look_at": [17.8, 0.0, 58.8], "fov": 50}, "label": "where it lands"}]}

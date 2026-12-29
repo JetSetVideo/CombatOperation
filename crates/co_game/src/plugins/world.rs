@@ -13,6 +13,8 @@ use co_core::{Aabb, MaterialId};
 use co_world::{InteractiveKind, LevelDef, TimeOfDay, CANON};
 use std::collections::HashMap;
 
+mod trim;
+
 pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
@@ -328,6 +330,7 @@ fn build_level(
     // --- solids (cached meshes per size, materials per (material, colour))
     let mut mesh_cache: HashMap<[i32; 3], Handle<Mesh>> = HashMap::new();
     let mut mat_cache: HashMap<(u8, [u32; 3]), Handle<StandardMaterial>> = HashMap::new();
+    let first_solid = solids.solids.len();
     {
         let mut b = Builder { commands: &mut commands, meshes: &mut meshes, mats: &mut mats, solids: &mut solids };
         for s in &def.solids {
@@ -358,6 +361,10 @@ fn build_level(
         solids.solids.push(Solid { aabb, material: p.material, chunk: u32::MAX, alive: false, entity: None, surface: co_core::Surface::of(p.material, "") });
     }
 
+    let rows = trim::rows();
+    if rows.f1 {
+        telemetry.set("world_stripes_cut", co_world::maps::kit_f::cut_at_doors(&mut def) as f64);
+    }
     // --- props: decorative set dressing (no collider). One unit mesh per shape, scaled per prop.
     {
         use co_world::PropShape;
@@ -406,6 +413,10 @@ fn build_level(
         }
         telemetry.set("world_props", def.props.len() as f64);
     }
+
+    // --- frames, junctions, crate boards (wave 8, F1 F2 F3)
+    let mut finishes = trim::Finishes::default();
+    trim::spawn(&mut def, rows, first_solid, &solids, &mut commands, &mut meshes, &mut mats, &mut finishes, &mut telemetry);
 
     // --- grown things (wave 6, I1 far ring, I2 boats, I3 plants): one mesh per kind, one white material, colours in the vertices
     if !def.grown.is_empty() {
@@ -460,7 +471,12 @@ fn build_level(
             })
             .clone();
         let key = [(sz.x * 1000.0) as i32, (sz.y * 1000.0) as i32, (sz.z * 1000.0) as i32];
-        let mesh = mesh_cache.entry(key).or_insert_with(|| meshes.add(Cuboid::new(sz.x, sz.y, sz.z))).clone();
+        let (mesh, mat) = if i.kind == InteractiveKind::Door && rows.f1 {
+            // F1: the leaf sits on the door's own entity, so whoever turns the door turns all of it
+            (meshes.add(trim::leaf_mesh(&co_world::maps::kit_f::leaf(&def, i.id, rows), i.size)), trim::leaf_finish(&mut finishes, &mut mats))
+        } else {
+            (mesh_cache.entry(key).or_insert_with(|| meshes.add(Cuboid::new(sz.x, sz.y, sz.z))).clone(), mat)
+        };
         let mut ec = commands.spawn((ic, Mesh3d(mesh), MeshMaterial3d(mat), Transform::from_translation(center), name));
         if i.kind == InteractiveKind::Lamp {
             ec.insert(NotShadowCaster); // the bulb sits on its own light
